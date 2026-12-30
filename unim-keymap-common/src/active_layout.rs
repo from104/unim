@@ -64,18 +64,14 @@ pub fn read_english_layout_name() -> String {
     FALLBACK_EN_LAYOUT.to_string()
 }
 
-/// 활성 영문 자판 코드 + `LayoutProfile`. 빌트인에 없으면 (name, None) — 호출자가 폴백.
+/// 활성 영문 자판 코드 + `LayoutProfile`. 엔진과 같은 해석이라 없는 자판이면 QWERTY 배열이 온다.
 #[must_use]
 pub fn load_active_english_profile() -> (String, Option<LayoutProfile>) {
     let mut registry = ProfileRegistry::new();
     let _ = registry.scan();
     let name = read_english_layout_name();
-    let resolve = |n: &str| {
-        let raw = registry.find_raw(n)?;
-        unim::keystroke::profile::resolve_inherits(&raw, &registry).ok()
-    };
-    let profile = resolve(&name).or_else(|| resolve("en_qwerty"));
-    (name, profile)
+    let profile = unim::keystroke::resolve_english_layout(&registry, &name);
+    (name, Some(profile))
 }
 
 /// 영문 자판 코드를 사용자에게 보일 짧은 라벨로 변환 (`en_qwerty` → "QWERTY").

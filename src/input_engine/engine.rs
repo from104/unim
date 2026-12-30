@@ -338,9 +338,8 @@ impl InputEngine {
                 config.engine.korean.active_rule_sets.as_deref(),
             );
 
-        let english_keymap = Self::create_english_keymap(&config.engine.english.layout);
+        let english_keymap = EnglishKeymap::for_layout(&registry, &config.engine.english.layout);
 
-        let english_layout = &config.engine.english.layout;
         let commit_unit = config.engine.korean.commit_unit;
         let word_mode_apps = config.engine.korean.word_mode_apps.clone();
 
@@ -351,6 +350,8 @@ impl InputEngine {
             preedit_cache: String::new(),
             keyboard_map: Some(keyboard_map),
             key_meta_map,
+            top_row_labels: english_keymap.top_row_labels(),
+            home_row_labels: english_keymap.home_row_labels(),
             english_keymap,
             korean_layout: config.engine.korean.layout.clone(),
             english_layout: config.engine.english.layout.clone(),
@@ -406,8 +407,6 @@ impl InputEngine {
             ),
             popup_state: None,
             popup_pending_action: None,
-            top_row_labels: crate::config::english_layout_top_row_labels(english_layout).to_string(),
-            home_row_labels: crate::config::english_layout_home_row_labels(english_layout).to_string(),
             chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(&registry, config)),
             chord_merge_base: None,
             content_purpose: ContentPurpose::Normal,
@@ -497,7 +496,14 @@ impl InputEngine {
         HashMap<char, JamoEnum>,
         HashMap<char, crate::keystroke::profile::KeyMeta>,
     ) {
-        let en_keymap = crate::config::english_layout_keymap_name(english_layout);
+        // 같은 글자를 내는 글쇠가 둘이면 글자로 자모를 찾을 수 없다. 이때 한글은 QWERTY 자리로 찾는다
+        // (`korean_key_char`).
+        let shared = EnglishKeymap::for_layout(registry, english_layout).has_shared_chars();
+        let en_keymap = if shared {
+            crate::config::english_layout_keymap_name(crate::config::ENGLISH_LAYOUT_QWERTY)
+        } else {
+            crate::config::english_layout_keymap_name(english_layout)
+        };
         let r = crate::keystroke::resolve_korean_keymap_with_rules(
             registry,
             korean_layout,
@@ -507,28 +513,12 @@ impl InputEngine {
         (r.keyboard_map, r.key_meta)
     }
 
-    /// 키보드 맵을 생성합니다.
-    ///
-    /// # Arguments
-    ///
-    /// * `korean_layout` - 한국어 키보드 레이아웃
-    /// * `english_layout` - 영어 키보드 레이아웃
-    pub(super) fn create_keyboard_map(
-        korean_layout: &KoreanLayout,
-        english_layout: &EnglishLayout,
-    ) -> HashMap<char, JamoEnum> {
-        Self::create_keymaps(korean_layout, english_layout).0
-    }
-
-    /// 영어 키맵을 생성합니다.
-    ///
-    /// # Arguments
-    ///
-    /// * `layout` - 영어 키보드 레이아웃 프로필 이름
-    pub(super) fn create_english_keymap(layout: &EnglishLayout) -> EnglishKeymap {
-        let keymap_file = crate::config::english_layout_keymap_name(layout);
-        let json = crate::keystroke::get_keymap_json(&keymap_file);
-        EnglishKeymap::from_json(json)
+    /// 영문 배열과 거기서 나오는 라벨을 함께 바꾼다.
+    fn apply_english_layout(&mut self, registry: &crate::keystroke::profile::ProfileRegistry, layout: EnglishLayout) {
+        self.english_keymap = EnglishKeymap::for_layout(registry, &layout);
+        self.top_row_labels = self.english_keymap.top_row_labels();
+        self.home_row_labels = self.english_keymap.home_row_labels();
+        self.english_layout = layout;
     }
 
     /// ATF 핫키 표기 목록을 `AtfHotkey` 벡터로 파싱한다 (파싱 실패분은 경고 로그 후 제외).
@@ -1340,6 +1330,8 @@ impl InputEngine {
             ComposerType::TwoBul
         };
 
+        // 영문 자판 이름이 같아도 사용자 자판 파일의 내용이 바뀌었을 수 있다.
+        self.apply_english_layout(&registry, config.engine.english.layout.clone());
         // 키맵 갱신 (layout 동일이어도 영어 레이아웃과 짝이 맞도록 안전하게 재생성)
         let (keyboard_map, key_meta_map) =
             Self::create_keymaps_with(
@@ -1387,11 +1379,12 @@ impl InputEngine {
             self.flush_preedit();
 
             // 한국어 키보드 맵 재생성 (영어 레이아웃과 연동)
-            self.keyboard_map = Some(Self::create_keyboard_map(&self.korean_layout, &layout));
+            let (keyboard_map, key_meta_map) = Self::create_keymaps(&self.korean_layout, &layout);
+            self.keyboard_map = Some(keyboard_map);
+            self.key_meta_map = key_meta_map;
 
             // 영어 키맵 재생성
-            self.english_keymap = Self::create_english_keymap(&layout);
-            self.english_layout = layout;
+            self.apply_english_layout(&crate::keystroke::profile::ProfileRegistry::new(), layout);
         }
     }
 }

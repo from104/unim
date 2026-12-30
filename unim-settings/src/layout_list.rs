@@ -1,4 +1,4 @@
-//! 「한글 자판」: 분류해서 보여 주는 목록, 자판 폴더 변화 반영, 키맵 스튜디오로 편집
+//! 「한글 자판」(분류해서 보여 준다)과 「영문 자판」 목록, 자판 폴더 변화 반영, 키맵 스튜디오로 편집
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -8,20 +8,22 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use unim::config::Config;
+use unim::config::{Config, ENGLISH_LAYOUT_BUILTINS, english_layout_keymap_name};
 use unim::keystroke::profile::{ProfileRegistry, user_dir_fingerprint};
+use unim::keystroke::user_english_layouts;
 use unim_keymap_common::category::LayoutCategory;
 
 use super::layout_import::report;
 use super::layouts::{
-    KoreanLayout, KoreanNames, category_title, collect_korean_layouts, forget_moachigi_support, layout_rows, load_profile,
+    KoreanLayout, LayoutNames, category_title, collect_korean_layouts, english_layouts, forget_moachigi_support, layout_rows, load_profile,
     push_moachigi_to_ui, rule_set_items_for, toggle_category,
 };
 use super::{LayoutRow, RuleSetItem, SettingsWindow, Tr, string_model};
 
 pub(super) struct LayoutList {
     config: Rc<RefCell<Config>>,
-    names: KoreanNames,
+    names: LayoutNames,
+    english: LayoutNames,
     rule_model: Rc<VecModel<RuleSetItem>>,
     items: RefCell<Vec<KoreanLayout>>,
     rows: Rc<VecModel<LayoutRow>>,
@@ -37,12 +39,14 @@ pub(super) struct LayoutList {
 pub(super) fn wire(
     ui: &SettingsWindow,
     config: &Rc<RefCell<Config>>,
-    names: &KoreanNames,
+    names: &LayoutNames,
+    english: &LayoutNames,
     rule_model: &Rc<VecModel<RuleSetItem>>,
 ) -> (Rc<LayoutList>, slint::Timer) {
     let list = Rc::new(LayoutList {
         config: config.clone(),
         names: names.clone(),
+        english: english.clone(),
         rule_model: rule_model.clone(),
         items: RefCell::default(),
         rows: Rc::default(),
@@ -87,6 +91,10 @@ pub(super) fn wire(
         let (w, list) = (ui.as_weak(), list.clone());
         ui.on_layout_edit(move || list.edit(&w.unwrap()));
     }
+    {
+        let (w, list) = (ui.as_weak(), list.clone());
+        ui.on_english_layout_edit(move || list.edit_english(&w.unwrap()));
+    }
     // 키맵 스튜디오에서 저장했거나 폴더에 직접 넣은 자판이 바로 보이게 한다.
     let timer = slint::Timer::default();
     {
@@ -125,7 +133,8 @@ impl LayoutList {
         forget_moachigi_support();
         let cfg = self.config.borrow();
         let current = cfg.engine.korean.effective_layout_name();
-        let items = collect_korean_layouts(&current, &ProfileRegistry::new());
+        let registry = ProfileRegistry::new();
+        let items = collect_korean_layouts(&current, &registry);
         let index = items.iter().position(|l| l.name == current).unwrap_or(0);
         *self.names.borrow_mut() = items.iter().map(|l| l.name.clone()).collect();
         ui.set_korean_layouts(string_model(items.iter().map(|l| l.label.clone()).collect()));
@@ -133,6 +142,12 @@ impl LayoutList {
         ui.set_korean_layout_index(to_row(index));
         ui.set_korean_layout_version(ui.get_korean_layout_version().wrapping_add(1));
         self.render(ui);
+        let english = english_layouts(&cfg.engine.english.layout, &registry);
+        let index = english.iter().position(|(n, _)| *n == cfg.engine.english.layout).unwrap_or(0);
+        let (names, labels) = english.into_iter().unzip();
+        *self.english.borrow_mut() = names;
+        ui.set_english_layouts(string_model(labels));
+        ui.set_english_layout_index(to_row(index));
         // 지금 쓰는 자판이나 그 부모가 바뀌었을 수 있다. 화면의 자판 옵션을 새 파일에 맞춘다
         // (엔진은 자판 폴더의 변화를 스스로 본다).
         let p = load_profile(&current);
@@ -150,12 +165,30 @@ impl LayoutList {
         ));
     }
 
-    pub(super) fn label_of(&self, name: &str) -> Option<SharedString> {
-        self.items.borrow().iter().find(|l| l.name == name).map(|l| l.label.clone())
+    pub(super) fn label_of(&self, ui: &SettingsWindow, name: &str) -> Option<SharedString> {
+        let korean = self.items.borrow().iter().find(|l| l.name == name).map(|l| l.label.clone());
+        korean.or_else(|| {
+            let row = self.english.borrow().iter().position(|n| n == name)?;
+            ui.get_english_layouts().row_data(row)
+        })
     }
 
     /// 고른 자판을 키맵 스튜디오에서 연다. 내장 자판은 스튜디오가 사본 만들기를 바로 띄운다.
     fn edit(&self, ui: &SettingsWindow) {
+        let Some(layout) = current_index(ui).and_then(|i| self.items.borrow().get(i).cloned()) else { return };
+        self.open_studio(ui, &layout.name, layout.category.is_some(), layout.user);
+    }
+
+    fn edit_english(&self, ui: &SettingsWindow) {
+        let index = usize::try_from(ui.get_english_layout_index()).unwrap_or(0);
+        let Some(name) = self.english.borrow().get(index).cloned() else { return };
+        let builtin = ENGLISH_LAYOUT_BUILTINS.contains(&name.as_str());
+        let found = builtin || user_english_layouts(&ProfileRegistry::new()).iter().any(|p| p.name == name);
+        self.open_studio(ui, &english_layout_keymap_name(&name), found, !builtin);
+    }
+
+    /// `found` 는 자판 파일을 읽을 수 있는지, `user` 는 사용자 자판인지.
+    fn open_studio(&self, ui: &SettingsWindow, name: &str, found: bool, user: bool) {
         let tr = ui.global::<Tr>();
         self.check_studio(ui);
         // 거듭 눌러 같은 자판을 두 창에서 고치는 일을 막는다(따로 켠 스튜디오까지는 알지 못한다).
@@ -163,16 +196,15 @@ impl LayoutList {
             report(ui, tr.get_ls_already_open());
             return;
         }
-        let Some(layout) = current_index(ui).and_then(|i| self.items.borrow().get(i).cloned()) else { return };
-        if layout.category.is_none() {
+        if !found {
             report(ui, tr.get_ls_no_file());
             return;
         }
         // 자판 이름은 셸을 거치지 않고 인자 하나로 넘어간다.
-        match Command::new(sibling_program("unim-keymap-studio")).arg("--edit").arg(&layout.name).spawn() {
+        match Command::new(sibling_program("unim-keymap-studio")).arg("--edit").arg(name).spawn() {
             Ok(child) => {
                 *self.studio.borrow_mut() = Some(child);
-                report(ui, if layout.user { tr.get_ls_opened() } else { tr.get_ls_opened_copy() });
+                report(ui, if user { tr.get_ls_opened() } else { tr.get_ls_opened_copy() });
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => report(ui, tr.get_ls_missing()),
             Err(e) => report(ui, tr.invoke_ls_failed(e.to_string().into())),

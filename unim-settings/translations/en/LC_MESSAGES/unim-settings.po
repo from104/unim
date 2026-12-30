@@ -1769,8 +1769,14 @@ msgstr "This file cannot be used as a layout: {}"
 msgid "파일이 너무 커서 읽지 않았습니다. 자판 파일이 맞는지 확인하세요."
 msgstr "The file is too large and was not read. Check that it is a layout file."
 
-msgid "한글 자판 파일이 아닙니다. 여기서는 한글 자판만 추가할 수 있습니다."
-msgstr "This is not a Korean layout file. Only Korean layouts can be added here."
+msgid "한글 자판도 영문 자판도 아닙니다. 파일의 language 값을 확인하세요."
+msgstr "This is neither a Korean nor an English layout. Check the language value in the file."
+
+msgid "‘{}’ 자판을 추가했습니다. 「영문 자판」에서 고르면 쓸 수 있습니다."
+msgstr "Added the ‘{}’ layout. Select it under “English Layout” to use it."
+
+msgid "키맵 스튜디오에서 이 영문 자판 편집"
+msgstr "Edit this English layout in Keymap Studio"
 
 msgid "UNIM 에 들어 있는 자판과 이름이 같아 추가할 수 없습니다. 파일의 name 값을 바꾸세요."
 msgstr "A built-in UNIM layout already uses this name. Change the name value in the file."
@@ -1781,8 +1787,8 @@ msgstr "Layout names may contain only letters, digits, - and _. Change the name 
 msgid "파일에서 자판 추가"
 msgstr "Add a layout from a file"
 
-msgid "내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(.json)을 「한글 자판」 목록에 넣습니다."
-msgstr "Adds a layout file (.json) that you downloaded or exported from Keymap Studio to the “Korean Layout” list."
+msgid "내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(.json)을 자판 목록에 넣습니다."
+msgstr "Adds a layout file (.json) that you downloaded or exported from Keymap Studio to the layout lists."
 
 msgid "파일 고르기"
 msgstr "Choose file"
@@ -1823,8 +1829,8 @@ msgstr "Other layouts"
 msgid "키맵 스튜디오를 열었습니다. 저장하면 이 목록에 바로 반영됩니다."
 msgstr "Keymap Studio is open. What you save there shows up in this list right away."
 
-msgid "내장 자판은 고칠 수 없어 키맵 스튜디오에서 사본을 만듭니다. 저장한 사본은 「한글 자판」에서 고르면 쓸 수 있습니다."
-msgstr "Built-in layouts cannot be changed, so Keymap Studio makes a copy. After you save the copy, pick it in “Korean Layout” to use it."
+msgid "내장 자판은 고칠 수 없어 키맵 스튜디오에서 사본을 만듭니다. 저장한 사본은 자판 목록에서 고르면 쓸 수 있습니다."
+msgstr "Built-in layouts cannot be changed, so Keymap Studio makes a copy. After you save the copy, pick it in the layout list to use it."
 
 msgid "키맵 스튜디오가 이미 열려 있습니다. 그 창의 자판 목록에서 고르거나, 창을 닫고 다시 누르세요."
 msgstr "Keymap Studio is already open. Pick the layout from the list in that window, or close it and try again."

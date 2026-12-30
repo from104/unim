@@ -64,6 +64,7 @@ export component SettingsWindow inherits Window {
     callback korean-layout-group-toggled(int);
     // 고른 한글 자판을 키맵 스튜디오에서 연다.
     callback layout-edit();
+    callback english-layout-edit();
     callback open-screen-keyboard();
     // 파일에서 자판 추가: 결과 안내(실패하면 까닭)와 파일 선택 창이 열려 있는 동안의 잠금.
     in-out property <string> layout-import-result;
@@ -858,8 +859,30 @@ export component SettingsWindow inherits Window {
                             text: @tr("Shift 를 거의 누르지 않도록 배열돼 한 손 입력이나 고정키(sticky keys) 사용, 손목 부담이 큰 사용자에게 적합합니다.");
                         }
                         SettingRow {
+                            title: @tr("영문 자판");
+                            description: @tr("영문 입력 시 사용할 자판 배열을 선택합니다.");
+                            HorizontalLayout {
+                                spacing: Theme.space-2;
+                                UnimSelect {
+                                    min-width: 240px;
+                                    model: root.english-layouts;
+                                    current-index <=> root.english-layout-index;
+                                    accessible-label: @tr("영문 자판");
+                                    selected => { root.auto-save(); }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    UnimButton {
+                                        text: @tr("편집");
+                                        accessible-label: @tr("키맵 스튜디오에서 이 영문 자판 편집");
+                                        clicked => { root.english-layout-edit(); }
+                                    }
+                                }
+                            }
+                        }
+                        SettingRow {
                             title: @tr("파일에서 자판 추가");
-                            description: @tr("내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(.json)을 「한글 자판」 목록에 넣습니다.");
+                            description: @tr("내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(.json)을 자판 목록에 넣습니다.");
                             UnimButton {
                                 text: @tr("파일 고르기");
                                 enabled: !root.layout-import-busy;
@@ -869,17 +892,6 @@ export component SettingsWindow inherits Window {
                         }
                         if root.layout-import-result != "" && Search.query == "": CardNote {
                             text: root.layout-import-result;
-                        }
-                        SettingRow {
-                            title: @tr("영문 자판");
-                            description: @tr("영문 입력 시 사용할 자판 배열을 선택합니다.");
-                            UnimSelect {
-                                min-width: 200px;
-                                model: root.english-layouts;
-                                current-index <=> root.english-layout-index;
-                                accessible-label: @tr("영문 자판");
-                                selected => { root.auto-save(); }
-                            }
                         }
                     }
                     // ── 페이지 1: 입력 동작 ──

@@ -536,6 +536,15 @@ unsafe fn combobox_get_sel(hwnd: HWND) -> usize { unsafe {
     if r < 0 { 0 } else { r.cast_unsigned() }
 }}
 
+/// `CB_SETCURSEL` 에 -1 로 넘어가 아무것도 고르지 않은 상태로 만든다. 이 창은 내장 자판만 보여 주므로,
+/// 사용자 자판을 쓰는 중이면 고르지 않은 채 두어야 저장할 때 첫 내장 자판으로 바뀌지 않는다.
+const NOT_LISTED: usize = usize::MAX;
+
+/// 고른 항목. 아무것도 고르지 않은 상태면 `None`.
+unsafe fn combobox_selected(hwnd: HWND) -> Option<usize> { unsafe {
+    usize::try_from(SendMessageW(hwnd, CB_GETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0).ok()
+}}
+
 unsafe fn edit_get_text(hwnd: HWND) -> String { unsafe {
     let len = GetWindowTextLengthW(hwnd);
     if len <= 0 {
@@ -717,7 +726,7 @@ unsafe fn build_page_general(page: HWND, config: &Config) -> i32 { unsafe {
     create_static(page, "한국어 자판:", lm, y, lbl_w, row_h);
     let kor_sel = KOREAN_LAYOUT_BUILTINS.iter()
         .position(|&s| s == config.engine.korean.layout)
-        .unwrap_or(0);
+        .unwrap_or(NOT_LISTED);
     create_combobox(page, ID_CMB_KOR_LAYOUT, lm + lbl_w + 4, y, cmb_w, 200,
         KOREAN_LAYOUT_BUILTINS, kor_sel);
     y += row_h + gap;
@@ -726,7 +735,7 @@ unsafe fn build_page_general(page: HWND, config: &Config) -> i32 { unsafe {
     create_static(page, "영문 자판:", lm, y, lbl_w, row_h);
     let eng_sel = ENGLISH_LAYOUT_BUILTINS.iter()
         .position(|&s| s == config.engine.english.layout)
-        .unwrap_or(0);
+        .unwrap_or(NOT_LISTED);
     create_combobox(page, ID_CMB_ENG_LAYOUT, lm + lbl_w + 4, y, cmb_w, 200,
         ENGLISH_LAYOUT_BUILTINS, eng_sel);
     y += row_h + gap;
@@ -1428,22 +1437,17 @@ unsafe fn collect_general(state: &mut DlgState) { unsafe {
     let pg = state.hwnd_page_general;
 
     // 한국어 자판
-    if let Some(h) = get_ctrl(pg, ID_CMB_KOR_LAYOUT) {
-        let idx = combobox_get_sel(h);
-        if idx < KOREAN_LAYOUT_BUILTINS.len() {
-            let new_layout = KOREAN_LAYOUT_BUILTINS[idx].to_string();
-            if new_layout != state.config.engine.korean.layout {
-                state.config.engine.korean.layout = new_layout;
-            }
-        }
+    if let Some(h) = get_ctrl(pg, ID_CMB_KOR_LAYOUT)
+        && let Some(name) = combobox_selected(h).and_then(|i| KOREAN_LAYOUT_BUILTINS.get(i))
+    {
+        state.config.engine.korean.layout = (*name).to_string();
     }
 
     // 영문 자판
-    if let Some(h) = get_ctrl(pg, ID_CMB_ENG_LAYOUT) {
-        let idx = combobox_get_sel(h);
-        if idx < ENGLISH_LAYOUT_BUILTINS.len() {
-            state.config.engine.english.layout = ENGLISH_LAYOUT_BUILTINS[idx].to_string();
-        }
+    if let Some(h) = get_ctrl(pg, ID_CMB_ENG_LAYOUT)
+        && let Some(name) = combobox_selected(h).and_then(|i| ENGLISH_LAYOUT_BUILTINS.get(i))
+    {
+        state.config.engine.english.layout = (*name).to_string();
     }
 
     // 한글 확정 단위 (음절/단어/스마트) — 콤보 인덱스 = CommitUnit::all() 순서.

@@ -21,6 +21,7 @@ use unim::config::{
     VoiceModel, normalize_english_layout_name,
 };
 use unim::keystroke::profile::{ProfileRegistry, resolve_inherits};
+use unim::keystroke::user_english_layouts;
 use unim::voice_models;
 
 type Setter = Result<(), CliError>;
@@ -208,7 +209,7 @@ pub static KEYS: &[Key] = &[
         c.engine.korean.keypad_repeat_timeout_ms = ms.ok_or_else(|| invalid(v, keypad_timeout()))?;
         Ok(())
     }),
-    Key::new("layout", "english-layout", "choice", || words(ENGLISH_LAYOUT_BUILTINS), |c| {
+    Key::new("layout", "english-layout", "choice", english_layouts, |c| {
         json!(c.engine.english.layout)
     }, |c, v| {
         c.engine.english.layout = english_layout(v)?;
@@ -485,11 +486,21 @@ fn set_korean_layout(c: &mut Config, v: &str) -> Setter {
     Ok(())
 }
 
-/// `layout list` 에 나오는 이름(`en_dvorak`)도 받는다.
+fn english_layouts() -> Vec<String> {
+    let mut names = words(ENGLISH_LAYOUT_BUILTINS);
+    names.extend(user_english_layouts(&ProfileRegistry::new()).into_iter().map(|p| p.name));
+    names
+}
+
+/// `layout list` 에 나오는 이름(`en_dvorak`, 직접 만든 영문 자판)도 받는다.
 pub fn english_layout(v: &str) -> Result<String, CliError> {
     let v = v.trim();
     let name = normalize_english_layout_name(v.strip_prefix("en_").unwrap_or(v));
-    if ENGLISH_LAYOUT_BUILTINS.contains(&name.as_str()) { Ok(name) } else { Err(invalid(v, words(ENGLISH_LAYOUT_BUILTINS))) }
+    if ENGLISH_LAYOUT_BUILTINS.contains(&name.as_str()) {
+        return Ok(name);
+    }
+    let allowed = english_layouts();
+    if allowed.iter().any(|n| n == v) { Ok(v.to_string()) } else { Err(invalid(v, allowed)) }
 }
 
 /// `default` 는 자판이 정한 대로, 빈 값은 모두 끔, 그 밖은 켤 묶음 이름 목록.

@@ -86,8 +86,8 @@ pub(super) fn build_emoji_show_payload(english_layout: &str) -> EmojiShowPayload
         u32::try_from(recent.len()).unwrap_or(u32::MAX),
     ));
     categories.extend(unim::emoji::list_categories());
-    let top_row = unim::config::english_layout_top_row_labels(english_layout).to_string();
-    let home_row = unim::config::english_layout_home_row_labels(english_layout).to_string();
+    let top_row = unim::config::english_layout_top_row_labels(english_layout);
+    let home_row = unim::config::english_layout_home_row_labels(english_layout);
     (
         "Recent".to_string(),
         recent.clone(),

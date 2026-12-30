@@ -6,39 +6,38 @@ use std::rc::Rc;
 use super::{LayoutRow, RuleSetItem, SettingsWindow, Tr};
 use slint::{ComponentHandle, SharedString};
 use unim::config::{
-    Config, UnpackLoneDouble, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
+    Config, ENGLISH_LAYOUT_BUILTINS, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, UnpackLoneDouble, english_layout_display_name,
 };
 use unim::keystroke::profile::builtin::BUILTIN_NAMES;
 use unim::keystroke::profile::{resolve_inherits, LayoutProfile, ProfileRegistry};
+use unim::keystroke::user_english_layouts;
 use unim_keymap_common::category::{LayoutCategory, layout_category};
 
-/// 「한글 자판」 목록의 정규 이름(콤보 인덱스 → 이름). 파일에서 자판을 추가하면 다시 만든다.
-pub(super) type KoreanNames = Rc<RefCell<Vec<String>>>;
+/// 자판 목록의 정규 이름(콤보 인덱스 → 이름). 자판 폴더가 바뀌면 다시 만든다.
+pub(super) type LayoutNames = Rc<RefCell<Vec<String>>>;
 
-/// 내장 자판 목록 + 현재값 → (정규 이름 Vec, 표시용 Vec, 선택 인덱스).
-/// 현재값이 내장이 아니면(사용자 프로필) 목록 맨 앞에 보존한다.
-pub(super) fn build_layout_lists(
-    current: &str,
-    builtins: &[&str],
-    disp: fn(&str) -> &'static str,
-) -> (Vec<String>, Vec<SharedString>, i32) {
-    let mut canon: Vec<String> = builtins.iter().map(std::string::ToString::to_string).collect();
-    if !current.is_empty() && !canon.iter().any(|c| c == current) {
-        canon.insert(0, current.to_string());
-    }
-    let display: Vec<SharedString> = canon
+/// 「영문 자판」 목록 `(정규 이름, 보이는 이름)`. 내장 자판 뒤에 사용자 자판이 이름순으로 온다.
+///
+/// 지금 쓰는 자판 `current` 가 없으면(파일을 지웠거나 깨짐) 맨 앞에 남겨 두어, 목록을 연 것만으로 설정이
+/// 바뀌지 않게 한다.
+pub(super) fn english_layouts(current: &str, reg: &ProfileRegistry) -> Vec<(String, SharedString)> {
+    let mut out: Vec<(String, SharedString)> = ENGLISH_LAYOUT_BUILTINS
         .iter()
-        .map(|c| {
-            let d = disp(c);
-            if d.is_empty() {
-                SharedString::from(c.as_str())
-            } else {
-                SharedString::from(format!("{d} ({c})"))
-            }
-        })
+        .map(|n| ((*n).to_string(), format!("{} ({n})", english_layout_display_name(n)).into()))
+        .chain(user_english_layouts(reg).into_iter().map(|p| (p.name.clone(), layout_label(&p, &p.name))))
         .collect();
-    let index = i32::try_from(canon.iter().position(|c| c == current).unwrap_or(0)).unwrap_or(i32::MAX);
-    (canon, display, index)
+    if !current.is_empty() && !out.iter().any(|(n, _)| n == current) {
+        out.insert(0, (current.into(), current.into()));
+    }
+    out
+}
+
+/// `친화명 (정규이름)`. 친화명이 없으면 이름만.
+fn layout_label(p: &LayoutProfile, name: &str) -> SharedString {
+    match p.metadata.display_name.as_ref().map(|d| d.resolve("ko").trim().to_string()) {
+        Some(d) if !d.is_empty() && d != name => format!("{d} ({name})").into(),
+        _ => name.into(),
+    }
 }
 
 /// 「한글 자판」 목록의 한 자판.
@@ -66,11 +65,7 @@ pub(super) fn collect_korean_layouts(current: &str, reg: &ProfileRegistry) -> Ve
         .into_iter()
         .filter_map(|name| {
             let p = reg.find_raw(&name).filter(|p| p.language == "korean")?;
-            let shown = p.metadata.display_name.as_ref().map(|d| d.resolve("ko").trim().to_string());
-            let label = match shown {
-                Some(d) if !d.is_empty() && d != name => format!("{d} ({name})").into(),
-                _ => name.as_str().into(),
-            };
+            let label = layout_label(&p, &name);
             Some(KoreanLayout {
                 category: Some(layout_category(&p, reg)),
                 user: reg.is_user_override(&name),

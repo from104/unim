@@ -9,11 +9,13 @@ use serde_json::json;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use unim::config::english_layout_keymap_name;
 use unim::hangul::composer_with_2bul::HangulComposer2Bul;
 use unim::hangul::composer_with_3bul::HangulComposer3Bul;
-use unim::keystroke::get_keymap_json;
 use unim::keystroke::keyboard_map::KeyboardMap;
 use unim::keystroke::keystrokes_to_korean::keystrokes_to_korean;
+use unim::keystroke::profile::ProfileRegistry;
+use unim::keystroke::{english_layout_doc, get_keymap_json};
 use unim::typefix::{KorToEng, KoreanSimulator};
 
 /// 한 줄을 바꾸는 함수.
@@ -26,7 +28,7 @@ pub fn run(args: &ConvertArgs, json: bool) -> CliResult {
     };
     let korean = layout::resolve_korean(&args.korean_keyboard).map_err(|e| in_option("--korean-keyboard", e))?;
     let english = english_layout(&args.english_keyboard).map_err(|e| in_option("--english-keyboard", e))?;
-    let mut convert = converter(&korean, &format!("en_{english}"), args.decompose);
+    let mut convert = converter(&korean, &english_layout_keymap_name(&english), args.decompose);
     let output = args.output.as_deref().filter(|p| *p != Path::new("-"));
 
     let mut converted = String::new();
@@ -146,7 +148,9 @@ fn converter(korean: &str, english: &str, decompose: bool) -> Converter {
         return Box::new(move |line| to_keys.convert(line));
     }
     let map = |three_set| {
-        KeyboardMap::create_keyboard_map_from_str(get_keymap_json(english), get_keymap_json(korean), three_set)
+        let english = english_layout_doc(&ProfileRegistry::new(), english);
+        let korean = serde_json::from_str(get_keymap_json(korean)).unwrap_or_default();
+        KeyboardMap::create_keyboard_map_from_values(&english, &korean, three_set)
     };
     match korean {
         "ko_2bulstd" => {

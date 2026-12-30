@@ -11,7 +11,7 @@ use unim::config::{
 };
 use super::RELAXED_CHORD_WINDOW_MS;
 use super::atf_page::push_atf_to_ui;
-use super::layouts::{KoreanNames, is_noshift_layout, layout_supports_moachigi, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};
+use super::layouts::{LayoutNames, is_noshift_layout, layout_supports_moachigi, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};
 use super::general_page::revert_controls;
 use super::persist::{SaveOutcome, persist_and_report};
 
@@ -106,8 +106,8 @@ pub(super) fn push_preset_state(ui: &SettingsWindow, cfg: &Config) {
 pub(super) fn wire_accessibility_preset(
     ui: &SettingsWindow,
     config: &Rc<RefCell<Config>>,
-    kor_canon: &KoreanNames,
-    eng_canon: &Rc<Vec<String>>,
+    kor_canon: &LayoutNames,
+    eng_canon: &LayoutNames,
     rule_model: &Rc<VecModel<RuleSetItem>>,
 ) {
     // ── 접근성 프리셋(0='한 손 사용', 1='넉넉한 타이밍') 일괄 적용 ──
@@ -181,7 +181,7 @@ pub(super) fn wire_accessibility_preset(
         if persist_and_report(&ui, &cfg, "accessibility_preset", status) == SaveOutcome::Failed {
             *cfg = prev;
             ui.set_toggle_keys(cfg.engine.toggle_keys.join(", ").into());
-            revert_controls(&ui, &cfg, &kor_canon.borrow(), &eng_canon, &rule_model);
+            revert_controls(&ui, &cfg, &kor_canon.borrow(), &eng_canon.borrow(), &rule_model);
         }
     });
 }

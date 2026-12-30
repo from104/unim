@@ -20,8 +20,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use slint::{ModelRc, SharedString, StandardListViewItem, VecModel};
 use unim::config::{
-    english_layout_display_name, AutoTypeFixConfig, Config,
-    ENGLISH_LAYOUT_BUILTINS,
+    AutoTypeFixConfig, Config,
 };
 use unim::hanja::{HanjaUserDict, HanjaUserEntry};
 use unim::typefix_blacklist::Blacklist;
@@ -48,7 +47,7 @@ mod translation_tests;
 pub(crate) use key_check::{collect_invalid_keys, invalid_keys_status};
 use persist::{SaveOutcome, persist_and_report, set_config_baseline};
 pub(crate) use persist::persist_config;
-use layouts::{build_layout_lists, is_noshift_layout, load_profile, push_moachigi_to_ui};
+use layouts::{is_noshift_layout, load_profile, push_moachigi_to_ui};
 use voice_page::{probe_microphones, wire_voice};
 pub(crate) use voice_page::VOICE_ENGINES_AVAILABLE;
 use presets::{push_preset_state, wire_accessibility_preset};
@@ -272,19 +271,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // I6: 되돌리기용 스냅샷 1개(마지막 삭제만 복원 가능).
     let delete_snapshot: Rc<RefCell<Option<DeleteSnapshot>>> = Rc::new(RefCell::new(None));
 
-    // 자판 목록 구성 (정규 이름은 저장 시 인덱스→이름 변환에 사용).
-    let (eng_canon, eng_disp, eng_idx);
-    {
-        let cfg = config.borrow();
-        (eng_canon, eng_disp, eng_idx) = build_layout_lists(
-            &cfg.engine.english.layout,
-            ENGLISH_LAYOUT_BUILTINS,
-            english_layout_display_name,
-        );
-    }
-    // 한글 자판 목록은 layout_list::wire 가 채운다.
-    let kor_canon: layouts::KoreanNames = Rc::default();
-    let eng_canon = Rc::new(eng_canon);
+    // 자판 목록은 layout_list::wire 가 채운다(정규 이름은 저장 시 인덱스→이름 변환에 사용).
+    let kor_canon: layouts::LayoutNames = Rc::default();
+    let eng_canon: layouts::LayoutNames = Rc::default();
 
     let rule_model = init_rule_model(&ui, &config.borrow());
     let app_rule_model = init_app_rule_model(&ui, &config.borrow());
@@ -293,9 +282,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let cfg = config.borrow();
         let e = &cfg.engine;
-
-        ui.set_english_layouts(string_model(eng_disp));
-        ui.set_english_layout_index(eng_idx);
 
         init_compose_options(&ui, e);
 
@@ -329,7 +315,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
 
     wire_auto_save(&ui, &config, &kor_canon, &eng_canon, &rule_model);
-    let (layout_list, layout_timer) = layout_list::wire(&ui, &config, &kor_canon, &rule_model);
+    let (layout_list, layout_timer) = layout_list::wire(&ui, &config, &kor_canon, &eng_canon, &rule_model);
     layout_import::wire(&ui, &layout_list);
     wire_rule_sets(&ui, &config, &rule_model);
     wire_app_rules(&ui, &config, &app_rule_model);

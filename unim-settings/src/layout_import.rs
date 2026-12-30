@@ -1,4 +1,4 @@
-//! 「자판」: 파일에서 한글 자판 추가
+//! 「자판」: 파일에서 자판 추가
 //!
 //! 검사와 저장은 키맵 스튜디오의 가져오기와 같은 코드(`unim-keymap-common`)를 쓴다.
 
@@ -88,7 +88,9 @@ fn name_of(file: &Imported) -> &str {
 /// 파일을 읽어 `(자판, 같은 이름이 이미 있는지)` 를 돌려준다. 쓸 수 없으면 보여 줄 까닭.
 fn check(path: &Path, registry: &ProfileRegistry, tr: &Tr) -> Result<(Imported, bool), SharedString> {
     match read_any_layout_file(path, registry) {
-        Ok(Imported::Layout(l)) if l.profile.language != "korean" => Err(tr.get_li_not_korean()),
+        Ok(Imported::Layout(l)) if !matches!(l.profile.language.as_str(), "korean" | "english") => {
+            Err(tr.get_li_other_language())
+        },
         Ok(file) => {
             let replaces = match &file {
                 Imported::Layout(l) => l.replaces_existing,
@@ -127,9 +129,15 @@ fn save(ui: &SettingsWindow, st: &Import, file: &Imported, replace: bool) {
         Imported::Layout(l) => &l.profile,
     };
     // 목록에 보이는 그대로 부른다.
-    let label = st.list.label_of(&profile.name).unwrap_or_else(|| profile.name.as_str().into());
+    let label = st.list.label_of(ui, &profile.name).unwrap_or_else(|| profile.name.as_str().into());
 
-    let mut text = if replace { tr.invoke_li_replaced(label) } else { tr.invoke_li_added(label) };
+    let mut text = if replace {
+        tr.invoke_li_replaced(label)
+    } else if profile.language == "english" {
+        tr.invoke_li_english_added(label)
+    } else {
+        tr.invoke_li_added(label)
+    };
     if let Some(why) = inactive_rule_set_warning(profile, &ProfileRegistry::new()) {
         text = format!("{text}\n{}", tr.invoke_li_inactive_broken(why.into())).into();
     }

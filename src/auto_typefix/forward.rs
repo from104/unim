@@ -122,7 +122,7 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
 
     // keycode → ASCII 문자열 (지정된 영문 레이아웃 기준)
     let ascii = buffer.to_ascii_string(english_layout);
-    if ascii.is_empty() {
+    if ascii.is_empty() || buffer.has_ambiguous_key(english_layout) {
         return AtfOutcome::NoMatch;
     }
 
