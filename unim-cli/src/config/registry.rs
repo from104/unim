@@ -209,6 +209,10 @@ pub static KEYS: &[Key] = &[
     }),
     flag!("layout", "korean-keypad-popup", korean.keypad_popup),
     int!("layout", "korean-keypad-popup-opacity", korean.keypad_popup_opacity, 50, 100),
+    Key::new("layout", "english-keypad", "bool", || words(&["true", "false"]), |c| json!(c.engine.english.keypad), |c, v| {
+        c.engine.set_english_keypad(parse_bool(v)?);
+        Ok(())
+    }),
     Key::new("layout", "english-layout", "choice", english_layouts, |c| {
         json!(c.engine.english.layout)
     }, |c, v| {

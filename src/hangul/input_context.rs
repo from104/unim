@@ -7,6 +7,7 @@ use crate::hangul::composer_with_2bul::HangulComposer2Bul;
 use crate::hangul::composer_with_3bul::HangulComposer3Bul;
 use crate::hangul::jamo::{Cho, Jong, Jung, JamoEnum};
 use crate::hangul::keypad::KeypadComposer;
+use crate::keystroke::profile::keypad_english::LatinTap;
 use crate::input_engine::chord_compose::{ChordEntry, ChordEntryKind, compose_chord};
 use crate::unim_log;
 
@@ -75,6 +76,8 @@ pub struct HangulInputContext {
     /// 키패드 자판 조합기. 설정이 꺼져 있으면 `None`. 조합 중에는 그 글을 `word_buffer`(앞 음절)와
     /// `preedit`(마지막 음절)에 비춰 두고 `composer` 는 비어 있다.
     pad: Option<KeypadComposer>,
+    /// 숫자패드로 치는 중인 영문 글자. `preedit` 에 비춰 둔다.
+    latin: Option<LatinTap>,
 }
 
 impl Default for HangulInputContext {
@@ -98,6 +101,7 @@ impl HangulInputContext {
             word_keys: Vec::new(),
             pull: VowelPull::default(),
             pad: None,
+            latin: None,
         }
     }
 
@@ -134,6 +138,7 @@ impl HangulInputContext {
                     word_keys: Vec::new(),
                     pull: VowelPull::default(),
                     pad: None,
+                    latin: None,
                 };
                 if profile.unpack_lone_double_default() && unpack_targets.is_empty() {
                     unim_log!(
@@ -172,6 +177,7 @@ impl HangulInputContext {
                     word_keys: Vec::new(),
                     pull: VowelPull::new(targets),
                     pad: None,
+                    latin: None,
                 };
                 if profile.unpack_lone_double_default() && unpack_targets.is_empty() {
                     unim_log!(

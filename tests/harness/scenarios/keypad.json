@@ -44,5 +44,20 @@
     {"pad": "4"},
     {"pad": "*"},
     {"pad": "-", "expect": {"committed": "間架間架", "preedit": "", "rendered": "間架間架"}}
+   ]},
+  {"name": "pad-english", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
+   "config": {"english_keypad": "true"},
+   "desc": "숫자패드 영문 — 거듭 누르기, + 확정, * 대소문자, - 지우기, 본 자판과 섞어 치기, / 한/영",
+   "steps": [
+    {"pad": "/44*", "expect": {"preedit": "H"}},
+    {"pad": "-44", "expect": {"committed": "", "preedit": "h"}},
+    {"pad": "99555+555666", "expect": {"committed": "hell", "preedit": "o"}},
+    {"pad": "0", "expect": {"committed": "hello"}},
+    {"pad": "8", "expect": {"committed": "hello ", "preedit": "a"}},
+    {"keys": ["x"], "expect": {"committed": "hello ax", "preedit": ""}},
+    {"pad": "-", "expect": {"committed": "hello a"}},
+    {"pad": "8", "expect": {"preedit": "a"}},
+    {"key": "space", "expect": {"committed": "hello aa ", "preedit": ""}},
+    {"pad": "/8", "expect": {"committed": "hello aa 8"}}
    ]}
 ]

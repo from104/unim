@@ -1,6 +1,6 @@
-//! 숫자패드 팝업(`--pad`): 실제 숫자패드로 한글을 칠 때 자판 배열을 비치는 작은 창으로 보여 준다.
+//! 숫자패드 팝업(`--pad`): 실제 숫자패드로 글자를 칠 때 자판 배열을 비치는 작은 창으로 보여 준다.
 //!
-//! 한글 상태이고, 키패드 자판을 골라 두었고, `NumLock` 이 켜져 있고, 글을 넣을 칸이 있을 때만 뜬다. 「−」나
+//! 지금 한/영 상태의 숫자패드 입력(한글 자판, 영문 배열)이 켜져 있고, `NumLock` 이 켜져 있고, 글을 넣을 칸이 있을 때만 뜬다. 「−」나
 //! `NumLock` 두 번으로 접으면 작은 단추만 남는다. 실제로 누른 글쇠는 입력기가 알려 줄 때만
 //! 비추며(비밀번호 칸은 뺀다), 스스로 엿듣지 않는다.
 //!
@@ -115,7 +115,7 @@ impl Drop for Running {
 
 /// 이 설정이면 팝업 프로세스가 있어야 하는가.
 fn enabled(config: &Config) -> bool {
-    config.engine.korean.keypad_popup && !config.engine.keypad_layout().is_empty()
+    config.engine.keypad_popup_wanted()
 }
 
 /// 지금 설정으로 팝업 프로세스가 있어야 하는가.
@@ -190,7 +190,13 @@ impl Pad {
             Event::Command(Command::Show) => self.fold(false),
             Event::Command(Command::Hide) => self.fold(true),
             Event::Command(Command::Toggle) => self.fold(!self.memory.folded),
-            Event::Mode(korean) => self.korean = korean,
+            Event::Mode(korean) => {
+                self.korean = korean;
+                // 접힌 단추의 폭은 자판 이름을 따른다.
+                if self.visible {
+                    self.resize();
+                }
+            }
             Event::RealKey(code, stroke) => {
                 if self.visible && !self.memory.folded && self.look.real_keys {
                     self.real.stroke(code, stroke, now);
@@ -239,8 +245,7 @@ impl Pad {
 
     /// 지금 떠 있어야 하는가.
     fn wanted(&self, now: Ms) -> bool {
-        self.korean
-            && self.keypad.on()
+        self.keypad.on(self.korean)
             && !self.locked
             && self.num.on(now)
             && self.left_at.is_none_or(|at| now < at + LEAVE_MS)
@@ -250,7 +255,7 @@ impl Pad {
     fn update(&mut self) {
         let now = self.now();
         // 칠 일이 없을 때는 상태를 자주 들여다보지 않는다.
-        session::num_lock_matters(self.korean && self.keypad.on() && !self.locked && self.left_at.is_none());
+        session::num_lock_matters(self.keypad.on(self.korean) && !self.locked && self.left_at.is_none());
         if self.pressed.is_some_and(|(_, until)| now >= until) {
             self.pressed = None;
         }
@@ -403,7 +408,7 @@ impl Pad {
         let Some(ui) = self.ui.upgrade() else { return };
         let unit = self.unit();
         let text = self.look.text_scale(self.system.1);
-        let name = self.keypad.name().unwrap_or_default();
+        let name = self.keypad.name(self.korean).unwrap_or_default();
         let (w, h) = if self.memory.folded {
             let label = text_width(&name, 14.0) * text.min(1.3);
             ((label + 56.0) * unit / BASE_KEY, PILL_HEIGHT * unit / BASE_KEY)
@@ -474,7 +479,7 @@ impl Pad {
         let code = match c.action {
             Action::Key(code) => code,
             Action::PadLayout => {
-                let name = self.keypad.name().unwrap_or_default();
+                let name = self.keypad.name(self.korean).unwrap_or_default();
                 return CellView {
                     style: legend::TOOL,
                     weight: 700,
@@ -496,7 +501,7 @@ impl Pad {
             _ => return CellView::default(),
         };
         if let Some((row, col)) = board::pad_place(code, self.keypad.by_digit) {
-            let mut v = legend::pad(self.keypad.label(row, col), board::pad_digit(code), 24.0);
+            let mut v = legend::pad(self.keypad.label(row, col, self.korean), board::pad_digit(code), 24.0);
             // 글쇠가 좁아 큰 글자 옆에는 자리가 없다.
             v.right = std::mem::take(&mut v.rest);
             return v;
@@ -595,7 +600,8 @@ impl Pad {
                     self.pressed = Some((index, self.now() + FLASH_MS));
                 }
             }
-            Action::PadLayout => {
+            // 영문 배열은 하나뿐이다.
+            Action::PadLayout if self.korean => {
                 // 끄는 차례는 건너뛴다 — 끄면 이 창도 없어진다.
                 let next = [self.keypad.next(), Keypad::default().next()].into_iter().find(|n| !n.is_empty());
                 if next.is_some_and(|n| session::set_keypad_layout(&n)) {
@@ -623,6 +629,9 @@ mod tests {
         config.engine.keypad_enabled = false;
         assert!(!enabled(&config));
         config.engine.keypad_enabled = true;
+        config.engine.korean.keypad_layout.clear();
+        config.engine.english.keypad = true;
+        assert!(enabled(&config));
         config.engine.korean.keypad_popup = false;
         assert!(!enabled(&config));
     }

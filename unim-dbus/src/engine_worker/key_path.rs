@@ -272,7 +272,8 @@ impl WorkerState {
                 engine.is_toggle_key(key) || (pad && key == KeyCode::KpDivide),
                 key.is_character_key() || pad,
             ),
-            engine.input_category() == unim::config::InputCategory::Korean,
+            // 영문 숫자패드 글쇠도 반복되면 글자가 바뀐다.
+            pad || engine.input_category() == unim::config::InputCategory::Korean,
         );
         // 억제 여부 무관 갱신 — 연속 반복이 계속 창 안에 머물러 계속 억제되도록.
         self.last_key_presses.insert(context_id, (keycode, now));

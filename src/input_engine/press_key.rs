@@ -433,6 +433,11 @@ impl InputEngine {
             self.set_input_category(InputCategory::English);
         }
 
+        // 영문 모드의 조합은 숫자패드로 치는 중인 글자뿐이다(`KeypadOp::Latin`).
+        if self.input_category == InputCategory::English && self.korean_context.is_composing() {
+            return self.english_pad_key(keycode, modifier, config);
+        }
+
         // Hanja 키는 언어 모드 무관 dispatch — preedit/조합 상태에 따라 분기.
         //   * 조합 중 (Korean only): 한자 변환 — 대상①(최근 확정 음절+preedit 최장 사전
         //     접미) 또는 종전(마지막 음절) (HANJA_WORD_SPEC §2.2·§2.3)
@@ -992,6 +997,22 @@ impl InputEngine {
         } else {
             InputResult::committed()
         }
+    }
+
+    /// 숫자패드로 영문 글자를 치는 중에 온 다른 키: 지우기는 그 글자를 지우고, 나머지는 글자를 먼저
+    /// 확정한 뒤 평소대로 처리한다.
+    fn english_pad_key(&mut self, keycode: KeyCode, modifier: ModifierState, config: &Config) -> InputResult {
+        if keycode == KeyCode::Backspace {
+            return self.korean_backspace();
+        }
+        self.flush_preedit();
+        // 앞뒤 글은 방금 확정한 글자를 모른다. 한자 키가 낡은 글로 낱말을 찾지 않게 한다.
+        self.note_surrounding_commit();
+        // 조합 중이던 Esc 는 한글과 같이 앱으로 간다. 확정한 뒤 다시 보며 음성을 멈추지 않게 한다.
+        let voice = std::mem::take(&mut self.voice.active);
+        let r = self.press_key_inner(keycode, modifier, config);
+        self.voice.active = voice;
+        InputResult { preedit_changed: true, commit_changed: true, ..r }
     }
 
     /// 영어 키 입력을 처리합니다.

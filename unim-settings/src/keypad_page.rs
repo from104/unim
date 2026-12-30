@@ -1,9 +1,10 @@
-//! 「자판」: 숫자패드로 쓰는 키패드 자판(천지인·나랏글·스카이)
+//! 「자판」: 숫자패드로 쓰는 키패드 자판(천지인·나랏글·스카이)과 영문 배열
 
 use std::cell::RefCell;
 
 use slint::{ComponentHandle, SharedString};
 use unim::config::{EngineConfig, KeypadArrangement};
+use unim::keystroke::profile::keypad_english;
 use unim::keystroke::profile::{PadPos, ProfileRegistry};
 
 use super::{SettingsWindow, Tr, string_model};
@@ -26,7 +27,7 @@ fn pick<T: Clone>(all: &[T], index: i32) -> Option<T> {
 
 /// 카드의 목록과 지금 값을 채운다.
 pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, e: &EngineConfig) {
-    // 꺼 두었으면 「사용 안 함」으로 보인다. 골라 둔 자판은 설정에 남는다.
+    // 단축키로 꺼 두었으면 한글·영문 모두 꺼진 것으로 보인다. 골라 둔 자판은 설정에 남는다.
     let (k, layout) = (&e.korean, e.keypad_layout().to_string());
     let tr = ui.global::<Tr>();
     let reg = ProfileRegistry::new();
@@ -75,6 +76,7 @@ pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, e: &EngineConfig) {
     ui.set_keypad_index(index_of(&names, &layout));
     ui.set_keypad_arrangement_index(index_of(KeypadArrangement::all(), &k.keypad_arrangement));
     ui.set_keypad_repeat_index(index_of(&times, &k.keypad_repeat_timeout_ms));
+    ui.set_english_keypad(e.english_keypad());
     ui.set_keypad_popup(k.keypad_popup);
     ui.set_keypad_popup_opacity(k.keypad_popup_opacity.into());
     CHOICES.with(|c| *c.borrow_mut() = (names, times));
@@ -88,6 +90,12 @@ fn push_figure(ui: &SettingsWindow, reg: &ProfileRegistry, e: &EngineConfig) {
         .map(|p| figure_positions(e.korean.keypad_arrangement).map(|pos| p.label(pos).into()).collect())
         .unwrap_or_default();
     ui.set_keypad_figure(string_model(labels));
+    let tr = ui.global::<Tr>();
+    let latin = |pos| match keypad_english::label(pos) {
+        "" => tr.get_keypad_space(),
+        l => l.into(),
+    };
+    ui.set_english_keypad_figure(string_model(figure_positions(e.korean.keypad_arrangement).map(latin).collect()));
 }
 
 /// 숫자패드에 보이는 차례(7·8·9, 4·5·6, 1·2·3, 0·.·*)로 늘어놓은 자판의 자리.
@@ -103,8 +111,12 @@ fn figure_positions(a: KeypadArrangement) -> impl Iterator<Item = PadPos> {
 pub(super) fn pull_keypad_from_ui(ui: &SettingsWindow, e: &mut EngineConfig) {
     CHOICES.with(|c| {
         let (names, times) = &*c.borrow();
-        if let Some(n) = pick(names, ui.get_keypad_index()).filter(|n| n != e.keypad_layout()) {
-            e.set_keypad_layout(&n);
+        // 꺼 둔 것을 하나만 켜도 나머지는 화면에 보이던 대로(꺼진 채로) 둔다.
+        let layout = pick(names, ui.get_keypad_index()).unwrap_or_else(|| e.keypad_layout().to_string());
+        let latin = ui.get_english_keypad();
+        if layout != e.keypad_layout() || latin != e.english_keypad() {
+            e.set_keypad_layout(&layout);
+            e.set_english_keypad(latin);
         }
         if let Some(ms) = pick(times, ui.get_keypad_repeat_index()) {
             e.korean.keypad_repeat_timeout_ms = ms;

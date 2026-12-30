@@ -20,6 +20,7 @@ pub mod builder;
 pub mod builtin;
 pub mod inherit;
 pub mod keypad;
+pub mod keypad_english;
 pub mod loader;
 pub mod localized;
 pub mod registry;

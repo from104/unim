@@ -1859,6 +1859,9 @@ msgstr "The file for this layout is missing or cannot be read, so it was not ope
 msgid "‘{}’ 자판을 추가했습니다. 「숫자패드 자판」에서 고르면 쓸 수 있습니다."
 msgstr "Added the layout \"{}\". Choose it under \"Numeric keypad layout\" to use it."
 
+msgid "띄어쓰기"
+msgstr "space"
+
 msgid "쓰지 않음"
 msgstr "Off"
 
@@ -1877,8 +1880,14 @@ msgstr "Numeric keypad layout"
 msgid "숫자패드로 한글 입력"
 msgstr "Type Hangul on the numeric keypad"
 
-msgid "휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, 숫자를 칠 때는 / 를 눌러 영문으로 바꾸세요."
-msgstr "Types Hangul on the numeric keypad with a phone layout (Cheonjiin, Naratgul or Sky). Works for one-handed typing, alongside the Korean layout above. Active only while NumLock is on. To type digits, press / to switch to English."
+msgid "휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, / 를 누르면 한/영이 바뀝니다."
+msgstr "Types Hangul on the numeric keypad with a phone layout (Cheonjiin, Naratgul or Sky). Works for one-handed typing, alongside the Korean layout above. Active only while NumLock is on. Press / to switch between Korean and English."
+
+msgid "숫자패드로 영문 입력"
+msgstr "Type English on the numeric keypad"
+
+msgid "영문 상태에서 숫자패드가 휴대폰 글쇠판(abc, def …)이 됩니다. 거듭 누르면 글자가 바뀌고 끝에 숫자가 나옵니다. 0 은 띄어쓰기, * 는 대소문자, + 는 다음 글자입니다. 꺼 두면 영문 상태의 숫자패드는 숫자를 칩니다."
+msgstr "In English mode the numeric keypad becomes a phone keypad (abc, def …). Pressing a key again changes the letter and ends with the digit. 0 types a space, * switches case and + moves on to the next letter. When off, the keypad types digits in English mode."
 
 msgid "글쇠 배치"
 msgstr "Key arrangement"
@@ -1889,14 +1898,14 @@ msgstr "The top row is 1 2 3 on a phone but 7 8 9 on a numeric keypad. Choose wh
 msgid "배열을 작은 창으로 보기"
 msgstr "Show the layout in a small window"
 
-msgid "숫자패드로 한글을 칠 수 있는 동안 화면 구석에 비치는 배열을 띄웁니다. Num Lock 을 두 번 누르거나 창의 「−」를 누르면 접힙니다."
-msgstr "While the numeric keypad can type Hangul, a see-through window in the corner shows the layout. Press Num Lock twice or the window's “−” to fold it."
+msgid "숫자패드로 글자를 칠 수 있는 동안 화면 구석에 비치는 배열을 띄웁니다. Num Lock 을 두 번 누르거나 창의 「−」를 누르면 접힙니다."
+msgstr "While the numeric keypad can type letters, a see-through window in the corner shows the layout. Press Num Lock twice or the window's “−” to fold it."
 
 msgid "쉬었다 치면 새 글자로"
 msgstr "New letter after a pause"
 
-msgid "같은 글쇠를 거듭 누르면 글자가 바뀝니다(ㄱ, ㅋ, ㄲ). 정한 시간만큼 쉬었다 누르면 새 글자로 봅니다. 나누지 않으면 + 로 확정합니다."
-msgstr "Pressing the same key again changes the letter (ㄱ, ㅋ, ㄲ). After a pause this long, it starts a new letter instead. With Never, press + to commit."
+msgid "같은 글쇠를 거듭 누르면 글자가 바뀝니다(ㄱ, ㅋ, ㄲ / a, b, c). 정한 시간만큼 쉬었다 누르면 새 글자로 봅니다. 나누지 않으면 + 로 확정합니다."
+msgstr "Pressing the same key again changes the letter (ㄱ, ㅋ, ㄲ / a, b, c). After a pause this long, it starts a new letter instead. With Never, press + to commit."
 
 msgid "+ 확정·공백   - 지우기   / 한/영   Enter 줄 바꿈"
 msgstr "+ commit or space   - delete   / Korean/English   Enter new line"
@@ -1919,8 +1928,8 @@ msgstr "e.g. Ctrl+Shift+O"
 msgid "숫자패드 입력 단축키"
 msgstr "Numeric keypad typing shortcut"
 
-msgid "숫자패드로 글자를 치는 기능을 켜거나 끕니다. 비워 두면 쓰지 않습니다. 골라 둔 숫자패드 자판이 없으면 천지인으로 켜집니다."
-msgstr "Turns typing on the numeric keypad on or off. Leave empty for none. If no numeric keypad layout is chosen, Cheonjiin is turned on."
+msgid "숫자패드로 한글과 영문을 치는 기능을 함께 켜거나 끕니다. 끄면 숫자가 들어갑니다. 비워 두면 쓰지 않습니다. 골라 둔 것이 없으면 천지인으로 켜집니다."
+msgstr "Turns typing Hangul and English on the numeric keypad on or off together. When off, the keypad types digits. Leave empty for none. If nothing is chosen, Cheonjiin is turned on."
 
 msgid "예: Ctrl+Shift+K"
 msgstr "e.g. Ctrl+Shift+K"

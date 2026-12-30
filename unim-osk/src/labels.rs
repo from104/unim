@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use rust_i18n::t;
 use unim::config::{Config, KeypadArrangement};
+use unim::keystroke::profile::keypad_english;
 use unim::keystroke::profile::{
     KeyMeta, KeypadProfile, LayoutProfile, PadPos, ProfileRegistry, build_key_meta_char_map,
 };
@@ -135,6 +136,8 @@ impl Layouts {
 pub struct Keypad {
     profile: Option<KeypadProfile>,
     pub by_digit: bool,
+    /// 영문 상태에서 숫자패드로 영문을 치는가.
+    english: bool,
 }
 
 impl Keypad {
@@ -143,14 +146,19 @@ impl Keypad {
         Self {
             profile: ProfileRegistry::new().find_keypad(config.engine.keypad_layout()),
             by_digit: k.keypad_arrangement == KeypadArrangement::Digit,
+            english: config.engine.english_keypad(),
         }
     }
 
-    pub fn on(&self) -> bool {
-        self.profile.is_some()
+    /// 이 한/영 상태에서 숫자패드로 글자를 치는가.
+    pub fn on(&self, korean: bool) -> bool {
+        if korean { self.profile.is_some() } else { self.english }
     }
 
-    pub fn name(&self) -> Option<String> {
+    pub fn name(&self, korean: bool) -> Option<String> {
+        if !korean {
+            return Some(keypad_english::ENGLISH_KEYPAD_LABEL.to_string());
+        }
         Some(self.profile.as_ref()?.display_name(&rust_i18n::locale()))
     }
 
@@ -161,7 +169,11 @@ impl Keypad {
         names.get(at.map_or(0, |i| i + 1)).cloned().unwrap_or_default()
     }
 
-    pub fn label(&self, row: u8, col: u8) -> Option<String> {
+    pub fn label(&self, row: u8, col: u8, korean: bool) -> Option<String> {
+        if !korean {
+            let label = keypad_english::label(PadPos { row, col });
+            return Some(if label.is_empty() { t!("pad_space").into_owned() } else { label.to_string() });
+        }
         self.profile.as_ref().map(|p| p.label(PadPos { row, col })).filter(|l| !l.is_empty())
     }
 }
@@ -280,7 +292,7 @@ mod tests {
         }
         assert_eq!(seen, ["ko_pad_cheonjiin", "ko_pad_naratgul", "ko_pad_sky"]);
         let pad = Keypad::load(&config);
-        assert_eq!(pad.label(0, 0).as_deref(), Some("ㄱㅋㄲ"));
-        assert!(!Keypad::default().on() && Keypad::default().label(0, 0).is_none());
+        assert_eq!(pad.label(0, 0, true).as_deref(), Some("ㄱㅋㄲ"));
+        assert!(!Keypad::default().on(true) && Keypad::default().label(0, 0, true).is_none());
     }
 }

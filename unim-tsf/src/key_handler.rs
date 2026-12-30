@@ -219,7 +219,7 @@ pub fn test_key_down(
         return true;
     }
 
-    // 키패드 자판이 켜져 있으면 숫자패드 글쇠도 소비한다(영문 모드에서는 `/` 만).
+    // 키패드 자판이 켜져 있으면 숫자패드 글쇠도 소비한다(영문 숫자패드가 꺼져 있으면 영문 모드에서는 `/` 만).
     if engine.wants_keypad(keycode, modifiers) {
         return true;
     }
@@ -299,7 +299,7 @@ pub fn test_key_down(
                 | KeyCode::Right
                 | KeyCode::Up
                 | KeyCode::Down
-        )
+        ) || keycode.is_character_key() // 숫자패드로 치는 중인 영문 글자를 먼저 확정해야 차례가 맞는다
     } else {
         // 음성(Windows): 듣는 중 맨 Esc 는 엔진이 소비하고 멈춤 신호를 세우므로(`try_voice_stop`)
         // OnKeyDown 이 불리게 먹는다. 조합·팝업 중이면 위에서 이미 갈렸고, 비밀번호 칸은 엔진이 안 먹는다.
@@ -1323,6 +1323,9 @@ impl KeyDown<'_> {
             && self.engine.input_category() == InputCategory::English
             && before.prev_mode == InputCategory::English
             && preedit.is_empty()
+            // 숫자패드로 친 글자는 이미 조합으로 떠 있었고 교정 대상도 아니다.
+            && !k.pad
+            && !before.was_composing
             && commit.chars().count() == 1
             && commit
                 .chars()
@@ -1343,6 +1346,13 @@ impl KeyDown<'_> {
         // 두 번째 sync 세션을 거부해 공백이 사라진다(`confirm_english_hold_with`).
         let mut commit_merged = false;
         if self.comp_mgr.english_hold_active() {
+            // 보유 중에 숫자패드로 영문 글자를 시작했다. 같은 까닭으로 확정과 새 조합도 한 세션으로 묶는다.
+            if !preedit.is_empty() && !before.was_composing {
+                let held = self.comp_mgr.english_hold_text() + commit;
+                self.comp_mgr.clear_english_hold();
+                self.comp_mgr.commit_and_restart(self.context, self.tid, &held, preedit, self.comp_sink);
+                return;
+            }
             if !commit.is_empty() && preedit.is_empty() && !before.was_composing {
                 self.comp_mgr.confirm_english_hold_with(self.context, self.tid, commit);
                 commit_merged = true;

@@ -83,6 +83,10 @@ impl InputEngine {
                 self.flush_preedit();
                 self.input_category = InputCategory::English;
                 self.update_status_file();
+            } else if self.korean_context.is_composing() {
+                // 숫자패드로 치던 영문 글자가 다음 키와 함께 비밀번호 칸에 들어가지 않게 버린다.
+                self.korean_context.clear();
+                self.preedit_cache.clear();
             }
         } else if let Some(saved) = self.saved_category.take() {
             // 비-비밀번호 진입(필드 벗어남): 저장한 직전 카테고리 복구 + 클리어.
