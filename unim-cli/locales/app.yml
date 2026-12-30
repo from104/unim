@@ -804,6 +804,12 @@ voice_model_state_partial:
 voice_model_state_system:
   ko: "설치됨 (시스템)"
   en: "installed (system)"
+voice_keyword_full:
+  ko: "키워드는 %{max}개까지 넣을 수 있습니다"
+  en: "You can keep up to %{max} keywords"
+voice_keyword_models:
+  ko: "키워드를 받는 모델: %{models}"
+  en: "Models that take keywords: %{models}"
 voice_option_bad_model:
   ko: "옵션을 둘 수 없는 모델: %{id} (카탈로그 id 또는 local:<파일 이름>)"
   en: "Model cannot take options: %{id} (catalog id or local:<file name>)"
@@ -1171,6 +1177,24 @@ help.voice.model.option.language:
 help.voice.model.option.itn:
   ko: "숫자 변환: on, off, default (되는 모델만)"
   en: "Number conversion: on, off, default (only models that support it)"
+help.voice.model.option.keywords:
+  ko: "음성 키워드를 이 모델에 알려 줄지: on, off (되는 모델만)"
+  en: "Give this model the voice keywords: on, off (only models that support it)"
+help.voice.keyword:
+  ko: "음성 키워드 관리: 이름·전문 용어처럼 모델에 미리 알려 줄 낱말"
+  en: "Manage voice keywords: names and terms to tell the speech model in advance"
+help.voice.keyword.list:
+  ko: "키워드와 키워드를 받는 모델 보기"
+  en: "List the keywords and the models that take them"
+help.voice.keyword.add:
+  ko: "키워드 넣기 (쉼표로도 나눔)"
+  en: "Add keywords (commas also separate them)"
+help.voice.keyword.remove:
+  ko: "키워드 지우기"
+  en: "Remove keywords"
+help.voice.keyword.clear:
+  ko: "모두 지우기"
+  en: "Remove everything"
 help.arg.id:
   ko: "모델 id (`voice model list` 참고)"
   en: "Model id (see `voice model list`)"

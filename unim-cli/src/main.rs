@@ -18,6 +18,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 mod text;
+mod voice_keyword;
 mod voice_model;
 
 use args::{Command, ConfigCommand, DictCommand, VoiceCommand};
@@ -48,6 +49,7 @@ fn run(command: Command, prompt: Prompt) -> CliResult {
         Command::Snippet { command } => snippet::run(command, prompt),
         Command::Voice { command } => match command {
             VoiceCommand::Model { command } => voice_model::run(command, prompt),
+            VoiceCommand::Keyword { command } => voice_keyword::run(command, prompt),
             VoiceCommand::Toggle => daemon::voice("toggle"),
             VoiceCommand::Start => daemon::voice("start"),
             VoiceCommand::Stop => daemon::voice("stop"),

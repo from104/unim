@@ -826,12 +826,31 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 <tr><td>Punctuation</td><td>Keep · Remove at sentence end · Remove all</td><td>Keep</td><td>All models</td></tr>
 <tr><td>Transcription language</td><td>Korean · English · Auto-detect</td><td>Korean</td><td>Cohere 2.0 · Nano · Qwen3 0.6B base (the dysarthria models are Korean only)</td></tr>
 <tr><td>Number conversion</td><td>Model default · On · Off</td><td>Model default</td><td>Models with a number conversion switch (none in the catalog today; shown for models you add yourself)</td></tr>
+<tr><td>Use keywords</td><td>On · Off</td><td>On</td><td>Models that accept keywords (see <a href="#user-guide--voice-keywords">Voice keywords</a>)</td></tr>
 </tbody></table>
 </div>
 <p>If a period at the end of every pause gets in the way, choose Remove at sentence end. Commas and points between digits (<code>3,000</code>, <code>1.5</code>) are kept. From the CLI:</p>
 <pre><code class="language-bash">unim-cli voice model option qwen3-asr-0.6b                          # current values and choices
 unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
 unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+unim-cli voice model option qwen3-asr-0.6b --keywords off           # on · off
+</code></pre>
+<h6 id="user-guide--voice-keywords">Voice keywords</h6>
+<p>List words that are often misheard, such as names, group names and technical terms, and the recognition model is told about them in advance. Add them in the settings app under Voice input, Voice keywords; separate several with commas. A changed list is used the next time voice input starts.</p>
+<div class="tablewrap"><table><thead><tr><th>Model</th><th>Keywords</th></tr></thead><tbody>
+<tr><td>Qwen3-ASR 0.6B, Qwen3 dysarthria, Whisper dysarthria, TinyASR</td><td>Used</td></tr>
+<tr><td>Cohere Transcribe 2.0, 2.0 Nano</td><td>Not used (the model has no input for keywords)</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>Up to 100 keywords, 40 characters each. Whisper and TinyASR use only the first part of a long list, so put the important words first.</li>
+<li>Keywords are hints, so a word can still be misheard. A list of words you rarely say can make recognition slightly worse, so add only words you say often that are misheard.</li>
+<li>Keywords are stored in <code>config.json</code> and passed only to the recognition model on this computer.</li>
+</ul>
+<pre><code class="language-bash">unim-cli voice keyword add 가치이룸센터 "운영위원회, D-Bus"
+unim-cli voice keyword list
+unim-cli voice keyword remove D-Bus
+unim-cli voice keyword clear --yes
 </code></pre>
 <h6 id="user-guide--attribution-notice-for-the-dysarthria-models">Attribution notice for the dysarthria models</h6>
 <p>The two dysarthria models are for dictation, transcription support and research. They are not to be used alone for clinical or diagnostic purposes. The publisher (PL-HFT) requires the following notice, reproduced verbatim in Korean (an English version is in section 7 of each model card).</p>

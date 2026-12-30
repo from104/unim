@@ -892,6 +892,7 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 | 문장부호 | 그대로 · 문장 끝만 지우기 · 모두 지우기 | 그대로 | 모든 모델 |
 | 받아쓰기 언어 | 한국어 · 영어 · 자동 판별 | 한국어 | Cohere 2.0 · Nano · Qwen3 0.6B 기본판 (구음장애판은 한국어만) |
 | 숫자 변환 | 모델 기본 · 켬 · 끔 | 모델 기본 | 숫자 변환 스위치가 있는 모델(지금 카탈로그에는 없고 직접 넣은 모델에만 보인다) |
+| 키워드 쓰기 | 켬 · 끔 | 켬 | 키워드를 받는 모델(아래 [음성 키워드](#음성-키워드)) |
 
 말을 쉴 때마다 문장 끝에 마침표가 찍히는 것이 거슬리면 「문장 끝만 지우기」를 고른다. 숫자 사이의 쉼표·점(`3,000`, `1.5`)은 지우지 않는다. CLI 로는 다음처럼 정한다.
 
@@ -899,6 +900,27 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 unim-cli voice model option qwen3-asr-0.6b                          # 지금 값과 고를 수 있는 값
 unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
 unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+unim-cli voice model option qwen3-asr-0.6b --keywords off           # on · off
+```
+
+##### 음성 키워드
+
+이름, 모임 이름, 전문 용어처럼 자주 잘못 알아듣는 낱말을 적어 두면 인식 모델에 미리 알려 준다. 설정 앱 「음성 입력 → 음성 키워드」에 넣고, 쉼표로 여러 개를 한 번에 넣을 수 있다. 바꾼 목록은 다음에 음성 입력을 켤 때부터 쓴다.
+
+| 모델 | 키워드 |
+|---|---|
+| Qwen3-ASR 0.6B, Qwen3 구음장애판, Whisper 구음장애판, TinyASR | 쓴다 |
+| Cohere Transcribe 2.0, 2.0 Nano | 쓰지 못한다(모델에 키워드를 받는 자리가 없다) |
+
+- 100개까지, 한 개는 40자까지 넣을 수 있다. 다만 Whisper 와 TinyASR 은 앞에서부터 일부만 쓰므로 중요한 낱말을 먼저 넣는다.
+- 키워드는 힌트일 뿐이라 넣어도 틀릴 수 있다. 평소 말하지 않는 낱말만 넣어 두면 오히려 조금 더 틀릴 수 있으니, 자주 말하는데 잘못 알아듣는 낱말만 넣는다.
+- 키워드는 `config.json` 에 저장되고 이 컴퓨터 안의 인식 모델에만 넘어간다.
+
+```bash
+unim-cli voice keyword add 가치이룸센터 "운영위원회, D-Bus"
+unim-cli voice keyword list
+unim-cli voice keyword remove D-Bus
+unim-cli voice keyword clear --yes
 ```
 
 ###### 구음장애판 모델 출처 고지

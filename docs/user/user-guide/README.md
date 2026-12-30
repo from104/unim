@@ -890,6 +890,7 @@ In the settings app, pick a model under Voice input, Model options, and that mod
 | Punctuation | Keep · Remove at sentence end · Remove all | Keep | All models |
 | Transcription language | Korean · English · Auto-detect | Korean | Cohere 2.0 · Nano · Qwen3 0.6B base (the dysarthria models are Korean only) |
 | Number conversion | Model default · On · Off | Model default | Models with a number conversion switch (none in the catalog today; shown for models you add yourself) |
+| Use keywords | On · Off | On | Models that accept keywords (see [Voice keywords](#voice-keywords)) |
 
 If a period at the end of every pause gets in the way, choose Remove at sentence end. Commas and points between digits (`3,000`, `1.5`) are kept. From the CLI:
 
@@ -897,6 +898,27 @@ If a period at the end of every pause gets in the way, choose Remove at sentence
 unim-cli voice model option qwen3-asr-0.6b                          # current values and choices
 unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
 unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+unim-cli voice model option qwen3-asr-0.6b --keywords off           # on · off
+```
+
+##### Voice keywords
+
+List words that are often misheard, such as names, group names and technical terms, and the recognition model is told about them in advance. Add them in the settings app under Voice input, Voice keywords; separate several with commas. A changed list is used the next time voice input starts.
+
+| Model | Keywords |
+|---|---|
+| Qwen3-ASR 0.6B, Qwen3 dysarthria, Whisper dysarthria, TinyASR | Used |
+| Cohere Transcribe 2.0, 2.0 Nano | Not used (the model has no input for keywords) |
+
+- Up to 100 keywords, 40 characters each. Whisper and TinyASR use only the first part of a long list, so put the important words first.
+- Keywords are hints, so a word can still be misheard. A list of words you rarely say can make recognition slightly worse, so add only words you say often that are misheard.
+- Keywords are stored in `config.json` and passed only to the recognition model on this computer.
+
+```bash
+unim-cli voice keyword add 가치이룸센터 "운영위원회, D-Bus"
+unim-cli voice keyword list
+unim-cli voice keyword remove D-Bus
+unim-cli voice keyword clear --yes
 ```
 
 ###### Attribution notice for the dysarthria models

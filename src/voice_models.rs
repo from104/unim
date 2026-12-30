@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use unim_asr::catalog::*;
+pub use unim_asr::keywords;
 
 use crate::config::VoiceModel;
 

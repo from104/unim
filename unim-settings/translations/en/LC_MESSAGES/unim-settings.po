@@ -1921,3 +1921,39 @@ msgstr "Small window opacity"
 
 msgid "100%면 비치지 않고, 낮출수록 뒤가 더 비칩니다. 글자는 늘 또렷합니다."
 msgstr "At 100% nothing shows through; lower values let more of what is behind show. The letters always stay sharp."
+
+msgid "지금 쓰는 모델({0})은 키워드를 받지 않아 적용되지 않습니다. Qwen3-ASR, Whisper, TinyASR 모델을 고르면 쓸 수 있어요."
+msgstr "The current model ({0}) does not take keywords, so they are not used. Choose a Qwen3-ASR, Whisper or TinyASR model to use them."
+
+msgid "지금 쓰는 모델({0})은 「모델 옵션」에서 키워드 쓰기를 꺼 두었습니다."
+msgstr "\"Use keywords\" is turned off for the current model ({0}) in Model options."
+
+msgid "키워드는 {0}개까지 넣을 수 있어요."
+msgstr "You can add up to {0} keywords."
+
+msgid "쓸 수 없는 키워드: {0} (40자까지, < > [ ] | 는 넣을 수 없어요)"
+msgstr "Cannot use: {0} (up to 40 characters, without < > [ ] |)"
+
+msgid "이미 있는 키워드입니다."
+msgstr "That keyword is already in the list."
+
+msgid "키워드 쓰기"
+msgstr "Use keywords"
+
+msgid "아래 「음성 키워드」를 이 모델에 알려 줍니다."
+msgstr "Tells this model the \"Voice keywords\" below."
+
+msgid "음성 키워드"
+msgstr "Voice keywords"
+
+msgid "키워드 추가"
+msgstr "Add keywords"
+
+msgid "이름이나 전문 용어처럼 잘못 알아듣는 낱말을 미리 알려 줍니다. 쉼표로 여러 개를 넣을 수 있어요. 다음에 음성 입력을 켤 때부터 반영됩니다."
+msgstr "Tell the model in advance about names and terms it tends to mishear. Separate several with commas. Takes effect the next time voice input starts."
+
+msgid "예: 홍길동, UNIM"
+msgstr "e.g. Hong Gildong, UNIM"
+
+msgid "추가할 키워드"
+msgstr "Keywords to add"

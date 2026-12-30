@@ -381,6 +381,33 @@ fn merge_ui_owned_merges_model_options_per_key() {
 }
 
 #[test]
+fn merge_ui_owned_merges_keywords_per_word() {
+    let kw = |w: &[&str]| w.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let mut base = Config::default();
+    base.engine.voice.keywords = kw(&["홍길동", "센터"]);
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = Some(base.clone()));
+    // 밖(CLI)에서 UNIM 을 더했고, 창에서는 센터를 빼고 키보드를 더했다
+    let mut disk = base.clone();
+    disk.engine.voice.keywords.push("UNIM".into());
+    let mut ui = base.clone();
+    ui.engine.voice.keywords = kw(&["홍길동", "키보드", "unim"]);
+    // 밖에서 바꾼 음성 모델·모델 옵션도 남는다
+    disk.engine.voice.beep = false;
+    disk.engine.voice.model_options.entry("m".into()).or_default().keywords = Some(false);
+    ui.engine.voice.model_options.entry("m".into()).or_default().punctuation = unim::config::Punctuation::StripAll;
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.voice.keywords, kw(&["홍길동", "UNIM", "키보드"]));
+    let m = &disk.engine.voice.model_options["m"];
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = Some(ui.clone()));
+    ui.engine.voice.keywords.pop(); // 창의 unim 을 지우면 밖에서 넣은 UNIM 도 지운다
+    let mut later = disk.clone();
+    merge_ui_owned(&mut later, &ui);
+    assert_eq!(later.engine.voice.keywords, kw(&["홍길동", "키보드"]));
+    assert!(!disk.engine.voice.beep && m.keywords == Some(false) && m.punctuation == unim::config::Punctuation::StripAll);
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
+}
+
+#[test]
 fn merge_ui_owned_overwrites_ui_and_preserves_non_ui() {
     let mut disk = Config::default();
     // UI-소유 필드 — disk 값은 in-memory 값으로 덮어써져야 함.

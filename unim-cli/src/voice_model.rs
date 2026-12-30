@@ -23,8 +23,8 @@ pub fn run(command: VoiceModelCommand, prompt: Prompt) -> CliResult {
         VoiceModelCommand::List => list(),
         VoiceModelCommand::Download { id, yes } => download(&id, yes, prompt),
         VoiceModelCommand::Remove { id, yes } => remove(&id, yes, prompt),
-        VoiceModelCommand::Option { id, punctuation, language, itn } => {
-            option(&id, punctuation.as_deref(), language.as_deref(), itn.as_deref())
+        VoiceModelCommand::Option { id, punctuation, language, itn, keywords } => {
+            option(&id, punctuation.as_deref(), language.as_deref(), itn.as_deref(), keywords.as_deref())
         }
     }
 }
@@ -219,7 +219,13 @@ fn remove(id: &str, yes: bool, prompt: Prompt) -> CliResult {
 }
 
 /// 모델 옵션을 보이거나 바꾼다. 모델이 못 하는 값은 거절한다(설정 앱과 같은 규칙).
-fn option(id: &str, punctuation: Option<&str>, language: Option<&str>, itn: Option<&str>) -> CliResult {
+fn option(
+    id: &str,
+    punctuation: Option<&str>,
+    language: Option<&str>,
+    itn: Option<&str>,
+    keywords: Option<&str>,
+) -> CliResult {
     let unknown = || CliError::new("unknown_model", t!("voice_option_bad_model", id = id));
     let model = VoiceModel::parse(id).filter(|m| *m != VoiceModel::Auto).ok_or_else(unknown)?;
     let caps = voice_models::option_caps(&model).ok_or_else(unknown)?;
@@ -240,6 +246,7 @@ fn option(id: &str, punctuation: Option<&str>, language: Option<&str>, itn: Opti
         .collect();
     let punctuations: Vec<&str> = Punctuation::ALL.iter().map(Punctuation::as_str).collect();
     let itns: &[&str] = if caps.itn { &["default", "on", "off"] } else { &["default"] };
+    let switches: &[&str] = if caps.keywords { &["on", "off"] } else { &["off"] };
     let bad = |name: &str, value: &str, allowed: &[&str]| {
         CliError::new("invalid_value", format!("--{name}: {}", t!("invalid_value", value = value)))
             .allowed(allowed.iter().map(ToString::to_string).collect())
@@ -262,10 +269,19 @@ fn option(id: &str, punctuation: Option<&str>, language: Option<&str>, itn: Opti
                 _ => return Err(bad("itn", v, itns)),
             };
         }
+        if let Some(v) = keywords {
+            // 켬이 기본이라 `on` 은 항목을 비운다.
+            o.keywords = match v.trim().to_ascii_lowercase().as_str() {
+                "on" | "true" if caps.keywords => None,
+                // 못 받는 모델은 이미 꺼진 것과 같다
+                "off" | "false" => caps.keywords.then_some(false),
+                _ => return Err(bad("keywords", v, switches)),
+            };
+        }
         Ok(())
     };
     let name = model.as_str().to_string();
-    let current = if punctuation.is_none() && language.is_none() && itn.is_none() {
+    let current = if punctuation.is_none() && language.is_none() && itn.is_none() && keywords.is_none() {
         store::read::<Config>()?.engine.voice.options_for(&name)
     } else {
         store::update::<Config, _>(|config| {
@@ -290,12 +306,16 @@ fn option(id: &str, punctuation: Option<&str>, language: Option<&str>, itn: Opti
     if caps.itn {
         rows.push(row("itn", itn_now, itns));
     }
+    let keywords_now = if caps.keywords && current.keywords_on() { "on" } else { "off" };
+    if caps.keywords {
+        rows.push(row("keywords", keywords_now, switches));
+    }
     Ok(Reply::new(
         format!("{name}\n{}", text::table(&rows)),
         json!({
             "id": name,
-            "options": { "punctuation": current.punctuation.as_str(), "language": current.language.as_str(), "itn": itn_now },
-            "allowed": { "punctuation": punctuations, "language": languages, "itn": itns },
+            "options": { "punctuation": current.punctuation.as_str(), "language": current.language.as_str(), "itn": itn_now, "keywords": keywords_now },
+            "allowed": { "punctuation": punctuations, "language": languages, "itn": itns, "keywords": switches },
         }),
     ))
 }

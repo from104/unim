@@ -160,8 +160,14 @@ fn plan_for(engines: &[&'static dyn Engine], path: &Path) -> Result<Plan, String
 
 /// 모델 옵션의 엔진 쪽(언어·숫자 변환)을 올라간 모델에 적용한다. 모델이 못 하는 옵션은 무시하고 그 까닭을
 /// 돌려준다(로그용). 문장부호는 엔진이 아니라 [`crate::pipeline::transcribe_with`] 가 처리한다.
-pub fn apply_options(engine: &mut dyn SpeechEngine, o: &crate::VoiceModelOptions) -> Vec<String> {
-    engine.set_prefs(&RunPrefs { language: o.language.code().map(str::to_string), itn: o.itn })
+/// `keywords` 는 이 모델에 알려 줄 낱말([`active_keywords`]).
+pub fn apply_options(engine: &mut dyn SpeechEngine, o: &crate::VoiceModelOptions, keywords: &[String]) -> Vec<String> {
+    engine.set_prefs(&RunPrefs { language: o.language.code().map(str::to_string), itn: o.itn, keywords: keywords.to_vec() })
+}
+
+/// 설정한 키워드 목록 가운데 이 모델에 실제로 알려 줄 것. 모델이 키워드를 못 받거나 옵션에서 껐으면 비어 있다.
+pub fn active_keywords(engine: &dyn SpeechEngine, o: &crate::VoiceModelOptions, list: &[String]) -> Vec<String> {
+    if o.keywords_on() && engine.capabilities().keywords { crate::keywords::usable_keywords(list) } else { Vec::new() }
 }
 
 /// 모델 파일을 그 엔진으로 올리고 예열까지 마친다.
