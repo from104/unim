@@ -18,7 +18,7 @@ use unim_keymap_common::keyboard_widget::cell_label_at;
 use unim_keymap_common::state::{new_shared_registry, SharedRegistry};
 use unim_keymap_common::{layout_user_path, SaveError};
 
-use crate::helpers::config_override::settings_override_for;
+use crate::helpers::config_override::{override_applies, settings_override_for};
 use crate::helpers::jamo_catalog::{self, Scope};
 use unim_keymap_common::import::{read_layout_file, ImportError};
 use unim_keymap_common::name_validator::{validate_new_name, validate_save_name, NameConflict};
@@ -26,10 +26,14 @@ use crate::keyboard::{self, SPECIAL_HANGUL, SPECIAL_HANJA};
 use crate::logic;
 use crate::state::editor_state::{is_builtin_selection, localized_lang};
 use crate::state::{ComboKind, EditorState};
+use crate::try_typing::{self, TrySession};
 use crate::{ComboRow, DropRow, KeyCap, MetaRow, RuleSetRow, StudioWindow, TagChip, TagRow};
 
 /// 알림 하나를 보여 주는 시간.
 const TOAST_DURATION: Duration = Duration::from_millis(4500);
+
+/// 시범 입력 탭의 번호(studio.slint 의 current-tab).
+const TRY_TAB: i32 = 4;
 
 /// 대화상자 번호(studio.slint 의 Dlg 와 같다).
 mod dlg {
@@ -98,6 +102,24 @@ struct DropSection {
     items: Vec<(String, String, String)>, // (name, label, badge)
 }
 
+/// 시범 입력 탭의 상태.
+#[derive(Default)]
+struct TryState {
+    /// 엔진이 받지 않는 자판이면 비어 있다.
+    session: Option<TrySession>,
+    /// 엔진이 없는 동안 들고 있는 글.
+    kept: String,
+    /// 글을 친 자판. 다른 자판을 열면 글을 비운다.
+    name: Option<String>,
+    /// 자판 그림에서 누른 Shift. 다음 글자 하나에만 쓴다.
+    shift: bool,
+    /// 모아치기로 칠지. 정하지 않았으면 설정 앱의 값을 따른다.
+    chord: Option<bool>,
+    /// 누르고 있는 글쇠의 반복을 무시할지(설정 `ignore_key_repeat`). 실제 입력처럼 한글의 글자키만이다.
+    ignore_repeat: bool,
+    timer: slint::Timer,
+}
+
 pub struct App {
     ui: slint::Weak<StudioWindow>,
     registry: SharedRegistry,
@@ -121,6 +143,7 @@ pub struct App {
     rs_model: Rc<VecModel<RuleSetRow>>,
     meta_model: Rc<VecModel<MetaRow>>,
     drop_model: Rc<VecModel<DropRow>>,
+    trial: TryState,
 }
 
 type Shared = Rc<RefCell<App>>;
@@ -164,6 +187,7 @@ pub fn install(ui: &StudioWindow, edit: Option<&str>) -> Shared {
         rs_model: Rc::new(VecModel::default()),
         meta_model: Rc::new(VecModel::default()),
         drop_model: Rc::new(VecModel::default()),
+        trial: TryState::default(),
     }));
 
     {
@@ -254,6 +278,7 @@ fn wire(ui: &StudioWindow, app: &Shared) {
     wire_basic(ui, app);
     wire_keys(ui, app);
     wire_extended(ui, app);
+    wire_try(ui, app);
     wire_dialogs(ui, app);
     wire_close(ui, app);
 }
@@ -515,6 +540,78 @@ fn wire_extended(ui: &StudioWindow, app: &Shared) {
             };
         }
         render_extended(a);
+    });
+}
+
+/// 시범 입력 탭.
+fn wire_try(ui: &StudioWindow, app: &Shared) {
+    on!(ui, app, on_try_open, |a| { start_try(a) });
+    on_bg!(ui, app, on_try_key, |a, row: i32, col: i32| {
+        if let Some(key) = try_typing::key_at(row, col) {
+            let shift = a.borrow().trial.shift;
+            press_try(a, key, shift, Some((row, col)));
+        }
+    });
+    on_bg!(ui, app, on_try_special, |a, name: SharedString| {
+        if name == "Shift" {
+            let b = &mut *a.borrow_mut();
+            b.trial.shift = !b.trial.shift;
+            if let Some(ui) = b.ui() {
+                ui.set_try_shift(b.trial.shift);
+            }
+        } else if let Some(key) = try_typing::special_key(&name) {
+            press_try(a, key, false, None);
+        }
+    });
+    on_bg!(ui, app, on_try_clear, |a| {
+        clear_try(a);
+        start_try(a);
+    });
+    on_bg!(ui, app, on_try_chord_toggled, |a, v: bool| {
+        a.borrow_mut().trial.chord = Some(v);
+        start_try(a);
+    });
+    #[cfg(any(target_os = "linux", windows))]
+    wire_try_hardware_keys(ui, app);
+}
+
+/// 시범 입력 탭의 실제 글쇠. 글자가 아니라 글쇠 자리로 받아야 운영체제의 자판이나 입력기 상태와
+/// 상관없이 편집 중인 자판대로 쳐진다. Slint 는 글자만 알려 주므로 그 앞의 winit 이벤트를 본다.
+#[cfg(any(target_os = "linux", windows))]
+fn wire_try_hardware_keys(ui: &StudioWindow, app: &Shared) {
+    use i_slint_backend_winit::winit::{event::WindowEvent, keyboard::ModifiersState, platform::scancode::PhysicalKeyExtScancode};
+    use i_slint_backend_winit::{EventResult, WinitWindowAccessor};
+
+    let weak = Rc::downgrade(app);
+    let mut mods = ModifiersState::empty();
+    ui.window().on_winit_window_event(move |_, event| {
+        let input = match event {
+            WindowEvent::ModifiersChanged(m) => {
+                mods = m.state();
+                return EventResult::Propagate;
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state.is_pressed() => event,
+            _ => return EventResult::Propagate,
+        };
+        // Ctrl·Alt·Super 조합은 창의 단축키다.
+        if !(mods - ModifiersState::SHIFT).is_empty() {
+            return EventResult::Propagate;
+        }
+        let Some(a) = weak.upgrade() else { return EventResult::Propagate };
+        let ready = {
+            let b = a.borrow();
+            matches!(b.ctx, Ctx::None)
+                && b.ui().is_some_and(|ui| ui.get_try_ready())
+        };
+        let key = input.physical_key.to_scancode().and_then(try_typing::key_from_scancode);
+        let (true, Some((key, at))) = (ready, key) else { return EventResult::Propagate };
+        if input.repeat && key.is_character_key() && a.borrow().trial.ignore_repeat {
+            return EventResult::PreventDefault;
+        }
+        // 화면의 Shift 를 걸어 두고 실제 글쇠를 쳐도 된다.
+        let shift = mods.shift_key() || a.borrow().trial.shift;
+        press_try(&a, key, shift, at.map(|(r, c)| (i32::from(r), i32::from(c))));
+        EventResult::PreventDefault
     });
 }
 
@@ -790,6 +887,89 @@ fn refresh(app: &Shared) {
     render_keys(app);
     render_combos(app);
     render_extended(app);
+    if app.borrow().ui().is_some_and(|ui| ui.get_current_tab() == TRY_TAB) {
+        start_try(app);
+    }
+}
+
+// ───────────────────────────── 시범 입력 ─────────────────────────────
+
+/// 지금 편집 상태로 엔진을 새로 만든다(탭을 열 때, 탭에서 자판을 바꿨을 때). 친 글은 이어 쓴다.
+fn start_try(app: &Shared) {
+    if app.borrow().trial.name != app.borrow().current_name {
+        clear_try(app);
+    }
+    {
+        let b = &mut *app.borrow_mut();
+        let Some(ui) = b.ui() else { return };
+        b.trial.timer.stop();
+        b.trial.shift = false;
+        b.trial.name.clone_from(&b.current_name);
+        let kept = b.trial.session.take().map_or_else(|| std::mem::take(&mut b.trial.kept), TrySession::finish);
+        let user = unim::config::Config::load_from_default_path().engine;
+        b.trial.ignore_repeat = user.ignore_key_repeat && b.editor.as_ref().is_some_and(|e| e.buf.language == "korean");
+        let user = user.korean;
+        let chord = b.trial.chord.unwrap_or_else(|| try_typing::chord_ms(&user).is_some());
+        let mut problem = String::new();
+        if let Some(ed) = b.editor.as_ref() {
+            ui.set_override_active(override_applies(&user.layout, user.active_rule_sets.as_ref(), &ed.buf.name));
+            match TrySession::new(&ed.to_save_profile(), &b.registry.borrow(), &user, chord, kept.clone()) {
+                Ok(s) => b.trial.session = Some(s),
+                Err(e) => {
+                    b.trial.kept = kept;
+                    problem = e;
+                }
+            }
+        }
+        ui.set_try_shift(false);
+        ui.set_try_row(-1);
+        ui.set_try_col(-1);
+        ui.set_try_problem(ss(problem));
+        ui.set_try_can_chord(b.editor.as_ref().is_some_and(|e| e.buf.language == "korean" && e.buf.moachigi.is_some()));
+        ui.set_try_chord(chord);
+    }
+    show_try(&app.borrow());
+}
+
+/// 친 글을 비운다.
+fn clear_try(app: &Shared) {
+    let mut b = app.borrow_mut();
+    b.trial.session = None;
+    b.trial.kept.clear();
+}
+
+/// 시범 입력에 글쇠 하나를 넣는다. `at` 은 자판 그림에 비출 자리.
+fn press_try(app: &Shared, key: unim::keycode::KeyCode, shift: bool, at: Option<(i32, i32)>) {
+    let b = &mut *app.borrow_mut();
+    let Some(ui) = b.ui() else { return };
+    b.trial.shift = false;
+    ui.set_try_shift(false);
+    let Some(s) = b.trial.session.as_mut() else { return };
+    s.press(key, shift);
+    let (row, col) = at.unwrap_or((-1, -1));
+    ui.set_try_row(row);
+    ui.set_try_col(col);
+    match s.chord_pending() {
+        Some((epoch, ms)) => {
+            let w = Rc::downgrade(app);
+            b.trial.timer.start(slint::TimerMode::SingleShot, Duration::from_millis(ms.into()), move || {
+                let Some(a) = w.upgrade() else { return };
+                if let Some(s) = a.borrow_mut().trial.session.as_mut() {
+                    s.chord_timeout(epoch);
+                }
+                show_try(&a.borrow());
+            });
+        }
+        None => b.trial.timer.stop(),
+    }
+    show_try(b);
+}
+
+fn show_try(b: &App) {
+    let Some(ui) = b.ui() else { return };
+    let (text, preedit) = b.trial.session.as_ref().map_or((b.trial.kept.as_str(), ""), |s| (s.text(), s.preedit()));
+    ui.set_try_text(ss(text));
+    ui.set_try_preedit(ss(preedit));
 }
 
 fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>, sections: &[DropSection]) {
@@ -1738,8 +1918,13 @@ fn save_current(app: &Shared) -> bool {
             toast(app, t!("toast_saved", path = path.display().to_string()));
             warn_ignored_row1(app);
             {
-                let mut b = app.borrow_mut();
-                b.current_name = b.editor.as_ref().map(|e| e.buf.name.clone());
+                let b = &mut *app.borrow_mut();
+                let saved = b.editor.as_ref().map(|e| e.buf.name.clone());
+                // 이름을 바꿔 저장해도 같은 자판이다. 시범 입력에 친 글을 남긴다.
+                if b.trial.name == b.current_name {
+                    b.trial.name.clone_from(&saved);
+                }
+                b.current_name = saved;
                 b.registry.borrow_mut().scan();
             }
             rebuild_dropdown(app);

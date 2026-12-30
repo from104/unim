@@ -47,6 +47,10 @@ export component KeyboardView inherits Rectangle {
     changed focus-request => { fs.focus(); }
     // 탭을 열 때 보드가 포커스를 잡아 방향키가 바로 먹게 한다.
     in property <bool> auto-focus;
+    // 시범 입력: 글쇠를 고르는 대신 친다. 보드는 포커스를 받지 않고, 스페이스·백스페이스·엔터·Shift 도 눌린다.
+    in property <bool> typing: false;
+    in property <bool> shift-on: false;
+    callback special(string);
     init => { if root.auto-focus { fs.focus(); } }
 
     property <float> sx: root.board-width / root.base-width;
@@ -56,6 +60,7 @@ export component KeyboardView inherits Rectangle {
     height: root.board-height;
 
     fs := FocusScope {
+        enabled: !root.typing;
         key-pressed(e) => {
             if e.text == Key.LeftArrow { root.move(0, -1); return accept; }
             if e.text == Key.RightArrow { root.move(0, 1); return accept; }
@@ -71,7 +76,14 @@ export component KeyboardView inherits Rectangle {
 
     for k in root.keys: cell := Rectangle {
         property <bool> letter: k.row >= 0;
-        property <bool> selected: self.letter && k.row == root.sel-row && k.col == root.sel-col;
+        // 시범 입력에서 누를 수 있는 특수키.
+        property <bool> pressable: root.typing
+            && (k.special == "Space" || k.special == "Backspace" || k.special == "Enter" || k.special == "Shift");
+        property <bool> selected: self.letter ? k.row == root.sel-row && k.col == root.sel-col
+            : self.pressable && root.shift-on && k.special == "Shift";
+        function press() {
+            if self.letter { root.activated(k.row, k.col); } else { root.special(k.special); }
+        }
         property <bool> focused: self.letter && fs.has-focus && k.row == root.focus-row && k.col == root.focus-col;
         x: (k.x - root.key-gap / 2) * root.sx + root.key-gap / 2;
         y: (k.y - root.key-gap / 2) * root.sy + root.key-gap / 2;
@@ -79,17 +91,17 @@ export component KeyboardView inherits Rectangle {
         height: (k.h + root.key-gap) * root.sy - root.key-gap;
         border-radius: Theme.kbd-key-radius;
         background: self.selected ? Theme.accent-soft
-            : (self.letter && ta.has-hover) ? Theme.raised
+            : ta.has-hover ? Theme.raised
             : self.letter ? Theme.key : Theme.key-mod;
         border-width: self.selected ? Theme.focus-width : 1px;
         border-color: self.selected ? Theme.accent
-            : (self.focused || (self.letter && ta.has-hover)) ? Theme.accent.with-alpha(0.7)
+            : (self.focused || ta.has-hover) ? Theme.accent.with-alpha(0.7)
             : Theme.key-line;
         accessible-role: button;
-        accessible-enabled: self.letter;
+        accessible-enabled: self.letter || self.pressable;
         accessible-label: k.a11y;
         accessible-action-default => {
-            if self.letter { root.activated(k.row, k.col); }
+            if self.letter || self.pressable { cell.press(); }
         }
 
         // 선택 고리(3px) / 포커스 고리.
@@ -142,11 +154,11 @@ export component KeyboardView inherits Rectangle {
         }
 
         ta := TouchArea {
-            enabled: cell.letter;
-            mouse-cursor: cell.letter ? pointer : default;
+            enabled: cell.letter || cell.pressable;
+            mouse-cursor: self.enabled ? pointer : default;
             clicked => {
                 fs.focus();
-                root.activated(k.row, k.col);
+                cell.press();
             }
         }
     }

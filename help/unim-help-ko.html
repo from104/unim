@@ -1084,9 +1084,14 @@ unim-typing-practice &amp;    # 타자 연습
 <ul>
 <li><strong>헤더 3단 드롭다운</strong>: 「언어 &gt; 출처 &gt; 자판」 순서로 좁혀 선택. 예: 한국어 &gt; 사용자 정의 &gt;
 <code>my_3bul_variant</code>.</li>
-<li><strong>4개 탭</strong>: 「기본」(메타 정보) · 「자판」(키별 매핑 그리드) · 「조합」(자모 결합 규칙) ·
-「확장」(rule_set 토글). <strong>「조합」·「확장」 탭은 한글 자판을 선택했을 때만 나타난다</strong> (영문
+<li><strong>5개 탭</strong>: 「기본」(메타 정보) · 「자판」(키별 매핑 그리드) · 「조합」(자모 결합 규칙) ·
+「확장」(rule_set 토글) · 「시범 입력」(아래). <strong>「조합」·「확장」 탭은 한글 자판을 선택했을 때만 나타난다</strong> (영문
 자판에는 자모 조합 개념이 없으므로).</li>
+<li><strong>시범 입력</strong>: 고친 자판을 저장하지 않고 바로 쳐 본다. 실제 키보드로 치거나 화면의 자판을 눌러도
+되고, 시스템에서 쓰는 자판과 한/영 상태는 바뀌지 않는다. 글쇠는 QWERTY 자리로 받는다. 규칙 세트와
+홀로 쌍자음 풀어쓰기는 설정이 아니라 자판에 적힌 대로 따르고, 한글 자판에 없는 기호는 QWERTY 대로
+나온다. 모아치기 자판에는 「모아치기로 치기」 스위치가 나온다. 자동 오타 교정·한자
+변환·상용구는 되지 않는다.</li>
 <li><strong>헤더 우측 버튼</strong>: [도움말] (F1) · [설정] · [메뉴]. 버전은 [메뉴] → 「프로그램 정보」에서 본다.</li>
 <li><strong>저장 정책</strong>: 빌트인 자판은 읽기 전용이라 「다른 이름으로 저장」만 가능. 사용자 자판은
 「저장」 + 「다른 이름으로 저장」 둘 다 된다. 새로 만든 사용자 자판은
@@ -1103,7 +1108,7 @@ unim-typing-practice &amp;    # 타자 연습
 <tr><td>Ctrl + Shift + S</td><td>다른 이름으로 저장</td></tr>
 <tr><td>Ctrl + E</td><td>내보내기 (export)</td></tr>
 <tr><td>Ctrl + I</td><td>가져오기 (import)</td></tr>
-<tr><td>Ctrl + 1 / 2 / 3 / 4</td><td>탭 전환 (기본 / 자판 / 조합 / 확장)</td></tr>
+<tr><td>Ctrl + 1 / 2 / 3 / 4 / 5</td><td>탭 전환 (기본 / 자판 / 조합 / 확장 / 시범 입력)</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--5122-unim-typing-practice--타자-연습">5.12.2 unim-typing-practice — 타자 연습</h4>
 <!-- screenshot: typing-practice -->
@@ -1396,7 +1401,7 @@ xbindkeys      # 다시 시작
 <tr><td>Ctrl + Shift + S</td><td>다른 이름으로 저장</td></tr>
 <tr><td>Ctrl + E</td><td>내보내기</td></tr>
 <tr><td>Ctrl + I</td><td>가져오기</td></tr>
-<tr><td>Ctrl + 1 / 2 / 3 / 4</td><td>탭 전환 (기본 / 자판 / 조합 / 확장)</td></tr>
+<tr><td>Ctrl + 1 / 2 / 3 / 4 / 5</td><td>탭 전환 (기본 / 자판 / 조합 / 확장 / 시범 입력)</td></tr>
 </tbody></table>
 </div><h4 id="keyboard-shortcuts--unim-typing-practice-타자-연습">unim-typing-practice (타자 연습)</h4>
 <div class="tablewrap"><table><thead><tr><th>키</th><th>동작</th></tr></thead><tbody>
@@ -1708,7 +1713,7 @@ cargo --version              # 1.95.0 이상
 <p>두 개의 GTK4 보조 도구가 함께 설치된다.</p>
 <ul>
 <li><strong><code>unim-keymap-studio</code> (자판 스튜디오)</strong>: 한국어/영문 자판을 시각적으로 보고 편집한다.
-헤더의 3단 드롭다운(언어 &gt; 출처 &gt; 자판)으로 대상을 고르고, 4개 탭(기본 / 자판 / 조합 / 확장)으로
+헤더의 3단 드롭다운(언어 &gt; 출처 &gt; 자판)으로 대상을 고르고, 5개 탭(기본 / 자판 / 조합 / 확장 / 시범 입력)으로
 내용을 본다. 「조합」·「확장」 탭은 한글 자판일 때만 나타난다. 헤더 우측에는 [도움말]·[설정]·[메뉴].
 <ul>
 <li><strong>빌트인 자판</strong>은 읽기 전용이라 「다른 이름으로 저장」만 가능하고, <strong>사용자 자판</strong>은

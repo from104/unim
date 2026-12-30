@@ -1083,9 +1083,15 @@ unim-typing-practice &amp;    # typing practice
 <ul>
 <li><strong>Three-stage header dropdown</strong>: narrow down by "language &gt; source &gt; layout". E.g. Korean &gt;
 User &gt; <code>my_3bul_variant</code>.</li>
-<li><strong>Four tabs</strong>: Basic (metadata) · Keymap (per-key mapping grid) · Combos (jamo-combination
-rules) · Extended (rule_set toggles). The <strong>Combos</strong> and <strong>Extended</strong> tabs appear <strong>only for
+<li><strong>Five tabs</strong>: Basic (metadata) · Keymap (per-key mapping grid) · Combos (jamo-combination
+rules) · Extended (rule_set toggles) · Try typing (below). The <strong>Combos</strong> and <strong>Extended</strong> tabs appear <strong>only for
 Korean layouts</strong> (English layouts have no jamo-combination concept).</li>
+<li><strong>Try typing</strong>: type with your edits right away, without saving. Use your keyboard or press the keys on
+screen; the layout and the Korean/English state your system uses do not change. Keys are read by their
+QWERTY position. Rule sets and lone double-consonant
+unpacking follow what the layout stores, not your settings, and symbols a Korean layout leaves out come
+from QWERTY. Chord layouts get a "Type chords" switch.
+AutoTypeFix, Hanja conversion and snippets do not work here.</li>
 <li><strong>Header-right buttons</strong>: [Help] (F1) · [Settings] · [Menu]. The version is under [Menu] → "About".</li>
 <li><strong>Save policy</strong>: built-in layouts are read-only, so only "Save As" is offered. User layouts
 support both "Save" and "Save As". A new user layout is written as JSON under
@@ -1103,7 +1109,7 @@ settings file is saved (any setting) or at the next login — it does not watch 
 <tr><td>Ctrl + Shift + S</td><td>Save As</td></tr>
 <tr><td>Ctrl + E</td><td>Export</td></tr>
 <tr><td>Ctrl + I</td><td>Import</td></tr>
-<tr><td>Ctrl + 1 / 2 / 3 / 4</td><td>Switch tab (Basic / Keymap / Combos / Extended)</td></tr>
+<tr><td>Ctrl + 1 / 2 / 3 / 4 / 5</td><td>Switch tab (Basic / Keymap / Combos / Extended / Try typing)</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--5122-unim-typing-practice--typing-practice">5.12.2 unim-typing-practice — typing practice</h4>
 <!-- screenshot: typing-practice -->
@@ -1385,7 +1391,7 @@ needed). For usage details see
 <tr><td>Ctrl + Shift + S</td><td>Save As</td></tr>
 <tr><td>Ctrl + E</td><td>Export</td></tr>
 <tr><td>Ctrl + I</td><td>Import</td></tr>
-<tr><td>Ctrl + 1 / 2 / 3 / 4</td><td>Switch tab (Basic / Keymap / Combos / Extended)</td></tr>
+<tr><td>Ctrl + 1 / 2 / 3 / 4 / 5</td><td>Switch tab (Basic / Keymap / Combos / Extended / Try typing)</td></tr>
 </tbody></table>
 </div><h4 id="keyboard-shortcuts--unim-typing-practice-typing-practice">unim-typing-practice (typing practice)</h4>
 <div class="tablewrap"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
@@ -1696,7 +1702,7 @@ cargo --version              # 1.95.0+
 <ul>
 <li><strong><code>unim-keymap-studio</code> (Keymap Studio)</strong>: view and edit Korean/English layouts visually.
 A three-stage header dropdown (language &gt; source &gt; layout) selects the target, and four tabs
-(Basic / Keymap / Combos / Extended) show the content. The <strong>Combos</strong> and <strong>Extended</strong> tabs
+(Basic / Keymap / Combos / Extended / Try typing) show the content. The <strong>Combos</strong> and <strong>Extended</strong> tabs
 appear only for Korean layouts. The header's right side holds [Help] / [Settings] / [Menu].
 <ul>
 <li><strong>Built-in layouts</strong> are read-only, so only "Save As" is available; <strong>user layouts</strong> support

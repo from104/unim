@@ -503,7 +503,7 @@ Two GTK4 companion tools ship alongside UNIM.
 
 - **`unim-keymap-studio` (Keymap Studio)**: view and edit Korean/English layouts visually.
   A three-stage header dropdown (language > source > layout) selects the target, and four tabs
-  (Basic / Keymap / Combos / Extended) show the content. The **Combos** and **Extended** tabs
+  (Basic / Keymap / Combos / Extended / Try typing) show the content. The **Combos** and **Extended** tabs
   appear only for Korean layouts. The header's right side holds [Help] / [Settings] / [Menu].
   - **Built-in layouts** are read-only, so only "Save As" is available; **user layouts** support
     both "Save" and "Save As".

@@ -1306,9 +1306,15 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
 
 - **Three-stage header dropdown**: narrow down by "language > source > layout". E.g. Korean >
   User > `my_3bul_variant`.
-- **Four tabs**: Basic (metadata) · Keymap (per-key mapping grid) · Combos (jamo-combination
-  rules) · Extended (rule_set toggles). The **Combos** and **Extended** tabs appear **only for
+- **Five tabs**: Basic (metadata) · Keymap (per-key mapping grid) · Combos (jamo-combination
+  rules) · Extended (rule_set toggles) · Try typing (below). The **Combos** and **Extended** tabs appear **only for
   Korean layouts** (English layouts have no jamo-combination concept).
+- **Try typing**: type with your edits right away, without saving. Use your keyboard or press the keys on
+  screen; the layout and the Korean/English state your system uses do not change. Keys are read by their
+  QWERTY position. Rule sets and lone double-consonant
+  unpacking follow what the layout stores, not your settings, and symbols a Korean layout leaves out come
+  from QWERTY. Chord layouts get a "Type chords" switch.
+  AutoTypeFix, Hanja conversion and snippets do not work here.
 - **Header-right buttons**: [Help] (F1) · [Settings] · [Menu]. The version is under [Menu] → "About".
 - **Save policy**: built-in layouts are read-only, so only "Save As" is offered. User layouts
   support both "Save" and "Save As". A new user layout is written as JSON under
@@ -1328,7 +1334,7 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
 | Ctrl + Shift + S | Save As |
 | Ctrl + E | Export |
 | Ctrl + I | Import |
-| Ctrl + 1 / 2 / 3 / 4 | Switch tab (Basic / Keymap / Combos / Extended) |
+| Ctrl + 1 / 2 / 3 / 4 / 5 | Switch tab (Basic / Keymap / Combos / Extended / Try typing) |
 
 ### 5.12.2 unim-typing-practice — typing practice
 

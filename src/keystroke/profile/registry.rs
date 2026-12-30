@@ -93,6 +93,12 @@ impl ProfileRegistry {
         reg
     }
 
+    /// 파일에 쓰지 않은 자판을 메모리에만 얹는다(키맵 스튜디오의 시범 입력). 같은 이름의 사용자 자판을
+    /// 가리며, 다시 스캔하면 사라진다.
+    pub fn insert_profile(&mut self, profile: LayoutProfile) {
+        self.user_profiles.insert(profile.name.clone(), profile);
+    }
+
     /// 현재 사용 중인 사용자 디렉토리 경로.
     #[must_use]
     pub fn user_dir(&self) -> Option<&Path> {
