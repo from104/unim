@@ -69,6 +69,8 @@ struct App {
     settings: Settings,
     page: Page,
     board: Board,
+    /// 창을 둔 자리와 크기(물리 픽셀).
+    placed: Option<(i32, i32, i32, i32)>,
     layouts: Layouts,
     keypad: Keypad,
     korean: bool,
@@ -143,6 +145,7 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
             settings,
             page: Page::Keys,
             board: Board { width: 1.0, height: 1.0, ..Board::default() },
+            placed: None,
             layouts: Layouts::load(),
             keypad: Keypad::default(),
             korean: false,
@@ -355,6 +358,12 @@ impl App {
             None => window::dock_position(area, size, self.settings.dock),
         };
         ui.window().with_winit_window(|w| w.set_outer_position(PhysicalPosition::new(x, y)));
+        // 「글쇠 크기」처럼 창이 달라지는 누름 뒤에는 멈춰 있는 포인터 밑으로 다른 칸이 온다.
+        let placed = Some((x, y, size.0, size.1));
+        if std::mem::replace(&mut self.placed, placed) != placed && self.drag.is_none() {
+            let now = self.now();
+            self.pointer.shifted(now);
+        }
     }
 
     fn apply_opacity(&self) {

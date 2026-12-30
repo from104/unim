@@ -117,6 +117,13 @@ impl Pointer {
         self.anchor = None;
     }
 
+    /// 칸은 그대로인데 창의 자리나 크기가 바뀌었다. 이미 움직임을 기다리는 중이면 그대로 둔다.
+    pub fn shifted(&mut self, now: Ms) {
+        if now >= self.guard_until {
+            self.replaced(now);
+        }
+    }
+
     /// 포인터가 `at`(논리 픽셀)으로 옮겨졌다. 칸 밖이면 `None`.
     pub fn moved(&mut self, target: Option<Target>, at: (f32, f32), now: Ms) {
         if now < self.guard_until {
@@ -302,6 +309,25 @@ mod tests {
         let pad = Some(Target { cell: 3, repeats: false, on_release: false, dwell: Dwell::Cycles });
         p.moved(pad, (0.0, 0.0), 0);
         assert_eq!((p.tick(1000), p.tick(1600), p.tick(1700)), (Some(3), None, Some(3)));
+    }
+
+    /// 머물러 누른 칸이 창을 키워 다른 칸이 밑에 와도, 움직이기 전에는 그 칸을 누르지 않는다.
+    #[test]
+    fn a_resized_window_waits_for_movement() {
+        let mut p = Pointer::new(PointerConfig { dwell: true, dwell_again_ms: Some(500), ..BASE });
+        p.moved(t(1), (10.0, 10.0), 0);
+        assert_eq!(p.tick(1000), Some(1));
+        p.shifted(1000);
+        p.moved(t(2), (10.0, 14.0), 1050);
+        p.moved(t(2), (10.0, 14.0), 1400);
+        assert_eq!(p.tick(9000), None);
+        p.moved(t(2), (20.0, 14.0), 9000);
+        assert_eq!(p.tick(10_000), Some(2));
+        // 막 뜬 창의 보호 시간은 늘리지 않는다.
+        p.appeared(20_000);
+        p.shifted(20_000);
+        p.moved(t(1), (0.0, 0.0), 20_100);
+        assert_eq!(p.tick(24_000), Some(1));
     }
 
     /// 끌 수 있는 칸은 「누를 때 입력」을 켜도 뗄 때 입력한다.
