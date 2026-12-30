@@ -273,4 +273,117 @@ fn the_shortcut_turns_the_keypad_on_and_off() {
     let mut fresh = Config::default().engine;
     assert!(fresh.toggle_keypad());
     assert_eq!(fresh.keypad_layout(), "ko_pad_cheonjiin");
+    // 영문만 골랐으면 영문을 끄고 켜며, 한글 자판을 새로 고르지 않는다.
+    let mut latin = Config::default().engine;
+    latin.set_english_keypad(true);
+    assert!(!latin.toggle_keypad() && !latin.english_keypad() && !latin.keypad_popup_wanted());
+    assert!(latin.toggle_keypad() && latin.english_keypad());
+    assert_eq!(latin.keypad_layout(), "");
+}
+
+/// 영문 숫자패드만 켠 영문 모드.
+fn english() -> T {
+    let mut c = config("");
+    c.engine.english.keypad = true;
+    let mut t = T::with(c);
+    t.0.set_input_category(InputCategory::English);
+    t
+}
+
+#[test]
+fn english_multi_tap() {
+    let mut t = english();
+    // 자리 맞춤: 8=abc, 9=def, 4=ghi, 5=jkl, 6=mno. 차례 끝에는 글쇠의 숫자가 온다.
+    assert_eq!(t.pad("8").shown(), "|a");
+    assert_eq!(t.pad("88").shown(), "|c");
+    assert_eq!(t.pad("8").shown(), "|8");
+    assert_eq!(t.pad("8").shown(), "|a");
+    // 다른 글쇠는 앞 글자를 확정하고, `+` 는 같은 글쇠의 다음 글자를 시작하게 한다.
+    assert_eq!(t.pad("6").shown(), "a|m");
+    assert_eq!(t.pad("+").shown(), "am|");
+    assert_eq!(t.pad("6").shown(), "am|m");
+    assert_eq!(t.pad("0").shown(), "amm| ");
+    assert_eq!(t.pad(".").shown(), "amm |.");
+    // 숫자 맞춤이면 2=abc.
+    let mut c = t.1.clone();
+    c.engine.korean.keypad_arrangement = KeypadArrangement::Digit;
+    let mut t = T::with(c);
+    t.0.set_input_category(InputCategory::English);
+    assert_eq!(t.pad("2").shown(), "|a");
+    assert_eq!(t.pad("1").shown(), "a|'");
+}
+
+#[test]
+fn english_case_and_erase() {
+    let mut t = english();
+    assert_eq!(t.pad("*").shown(), "|");
+    assert_eq!(t.pad("8*").shown(), "|A");
+    assert_eq!(t.pad("8").shown(), "|B");
+    assert_eq!(t.pad("*").shown(), "|b");
+    // 지우기는 글자를 통째로 지우고, 글자가 없으면 앱에 Backspace 를 부탁한다.
+    assert_eq!(t.pad("-").shown(), "|");
+    assert!(!t.0.take_key_backspace());
+    t.pad("-");
+    assert!(t.0.take_key_backspace());
+    t.key(kp('8'), ModifierState { caps_lock: true, ..NUM });
+    assert_eq!(t.shown(), "|A");
+}
+
+#[test]
+fn english_letter_is_kept_when_another_key_comes() {
+    let ctrl = ModifierState { control: true, ..NUM };
+    for (key, m, want, eaten) in [
+        (KeyCode::X, NUM, "ax|", true),
+        (KeyCode::Space, NUM, "a |", true),
+        (KeyCode::Enter, NUM, "a|", false),
+        (KeyCode::KpEnter, NUM, "a|", false),
+        (KeyCode::Left, NUM, "a|", false),
+        (KeyCode::C, ctrl, "a|", false),
+        (KeyCode::Korean, NUM, "a|", true),
+        (KeyCode::F9, NUM, "a|", true),
+        (KeyCode::Backspace, NUM, "|", true),
+    ] {
+        let mut t = english();
+        let r = t.pad("8").key(key, m);
+        assert_eq!((t.shown().as_str(), r.consumed), (want, eaten), "{key:?}");
+    }
+}
+
+#[test]
+fn slash_moves_between_hangul_and_english_pads() {
+    let mut t = T::new("ko_pad_cheonjiin");
+    t.1.engine.english.keypad = true;
+    t.0.rebuild_korean_context(&t.1);
+    assert_eq!(t.pad("478/8/478").shown(), "가a|가");
+    // 영문만 켰을 때 한글 모드의 숫자는 숫자이고 `/` 로만 돌아온다.
+    let mut t = english();
+    t.pad("/");
+    assert_eq!(t.0.input_category, InputCategory::Korean);
+    assert!(!t.key(KeyCode::Kp8, NUM).consumed);
+    assert_eq!(t.pad("/8").shown(), "|a");
+}
+
+#[test]
+fn english_pad_yields_to_password_and_timeout() {
+    let mut t = english();
+    t.0.set_content_purpose(ContentPurpose::Password);
+    assert!(!t.key(KeyCode::Kp8, NUM).consumed);
+    // 치던 글자는 같은 칸이 비밀번호 칸으로 바뀌면 버린다.
+    let mut t = english();
+    t.pad("8");
+    t.0.set_content_purpose(ContentPurpose::Password);
+    t.key(KeyCode::X, NUM);
+    assert_eq!(t.shown(), "x|");
+    // 음성을 듣는 중이어도 글자를 치던 Esc 는 앱으로 간다. 다음 Esc 가 음성을 멈춘다.
+    let mut t = english();
+    t.0.set_voice_active(true);
+    assert!(!t.pad("8").key(KeyCode::Escape, NUM).consumed);
+    assert_eq!(t.shown(), "a|");
+    assert!(t.key(KeyCode::Escape, NUM).consumed);
+    let mut t = english();
+    t.1.engine.korean.keypad_repeat_timeout_ms = 500;
+    t.0.rebuild_korean_context(&t.1);
+    t.pad("8");
+    std::thread::sleep(std::time::Duration::from_millis(520));
+    assert_eq!(t.pad("8").shown(), "a|a");
 }

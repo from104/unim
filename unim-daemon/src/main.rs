@@ -351,8 +351,7 @@ impl PadPopup {
             return None;
         }
         (self.started, self.seen, self.again) = (true, stamp, None);
-        let engine = unim::config::Config::load_from_default_path().engine;
-        if !engine.korean.keypad_popup || engine.keypad_layout().is_empty() {
+        if !unim::config::Config::load_from_default_path().engine.keypad_popup_wanted() {
             return None;
         }
         // 따로 설치하는 꾸러미라 없을 수 있다.

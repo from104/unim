@@ -169,7 +169,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///           snippet.{enabled, trigger, `exclude_apps`, `register_keys`, `undo_keys`}},
 ///   engine.korean.{layout, `active_rule_sets`, `layout_rule_sets`, `bidirectional_combine`,
 ///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `keypad_layout`, `keypad_popup`, `keypad_popup_opacity`, `keypad_arrangement`, `keypad_repeat_timeout_ms`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
-///   engine.english.layout.
+///   engine.english.{layout, keypad}.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
 ///
@@ -252,8 +252,10 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         bk.map(|k| &k.keypad_layout),
         &u.korean.keypad_layout,
     );
-    // 창을 열어 둔 사이 단축키로 껐어도, 여기서 자판을 새로 골랐으면 켠다.
-    if bk.is_some_and(|k| k.keypad_layout != u.korean.keypad_layout) && !u.korean.keypad_layout.is_empty() {
+    // 창을 열어 둔 사이 단축키로 껐어도, 여기서 자판을 새로 고르거나 영문을 켰으면 켠다.
+    let picked = bk.is_some_and(|k| k.keypad_layout != u.korean.keypad_layout) && !u.korean.keypad_layout.is_empty();
+    let latin = be.is_some_and(|e| !e.english.keypad) && u.english.keypad;
+    if picked || latin {
         d.keypad_enabled = true;
     }
     merge_field(
@@ -288,6 +290,7 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         bk.map(|k| &k.word_mode_apps),
         &u.korean.word_mode_apps,
     );
+    merge_field(&mut d.english.keypad, be.map(|e| &e.english.keypad), &u.english.keypad);
     merge_field(&mut d.english.layout, be.map(|e| &e.english.layout), &u.english.layout);
     // ignore_key_repeat: 양 플랫폼 UI-소유 (Linux 데몬 집행 + UI 노출과 정합).
     merge_field(&mut d.ignore_key_repeat, be.map(|e| &e.ignore_key_repeat), &u.ignore_key_repeat);

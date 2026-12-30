@@ -263,6 +263,9 @@ key.korean-keypad-popup:
 key.korean-keypad-popup-opacity:
   ko: "그 창이 비치지 않는 정도(%), 100 이면 비치지 않음"
   en: "Opacity of that window in percent; 100 is solid"
+key.english-keypad:
+  ko: "영문 상태에서 숫자패드로 영문을 침 (휴대폰처럼 거듭 누르기), NumLock 이 켜졌을 때만 동작"
+  en: "Type English letters on the numeric keypad with phone-style multi-tap, active only while NumLock is on"
 key.english-layout:
   ko: "영문 자판"
   en: "English layout"

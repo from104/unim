@@ -225,6 +225,8 @@ fn notify_value(config: &Config, key: &str) -> Option<String> {
 fn general_value(config: &Config, key: &str) -> Option<String> {
     let value = match key {
         "english_layout" => config.engine.english.layout.clone(),
+        // 영문 모드에서 숫자패드로 영문 치기(휴대폰 배열)
+        "english_keypad" => config.engine.english.keypad.to_string(),
         "default_category" => match config.engine.default_category {
             InputCategory::Korean => "Korean".to_string(),
             InputCategory::English => "English".to_string(),
@@ -557,6 +559,7 @@ fn set_general(config: &mut Config, key: &str, value: &str) -> Result<()> {
             }
             config.engine.english.layout = unim::config::normalize_english_layout_name(trimmed);
         }
+        "english_keypad" => config.engine.set_english_keypad(parse_bool(value)?),
         "default_category" => {
             config.engine.default_category = match value {
                 "Korean" => InputCategory::Korean,

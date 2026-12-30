@@ -142,9 +142,27 @@ impl EngineConfig {
         self.keypad_enabled |= !name.is_empty();
     }
 
-    /// 숫자패드 입력을 켜거나 끄고 새 값을 돌려준다.
+    /// 영문 모드에서 숫자패드로 영문을 치는가. 꺼 두었으면 거짓.
+    #[must_use]
+    pub fn english_keypad(&self) -> bool {
+        self.keypad_enabled && self.english.keypad
+    }
+
+    /// 숫자패드로 영문 입력을 고른다. 고르면 꺼 두었던 숫자패드 입력도 켜진다.
+    pub fn set_english_keypad(&mut self, on: bool) {
+        self.english.keypad = on;
+        self.keypad_enabled |= on;
+    }
+
+    /// 숫자패드 배열 팝업(`unim-osk --pad`)이 떠 있어야 하는가.
+    #[must_use]
+    pub fn keypad_popup_wanted(&self) -> bool {
+        self.korean.keypad_popup && (!self.keypad_layout().is_empty() || self.english_keypad())
+    }
+
+    /// 숫자패드 입력(한글·영문)을 켜거나 끄고 새 값을 돌려준다.
     pub fn toggle_keypad(&mut self) -> bool {
-        if self.korean.keypad_layout.is_empty() {
+        if self.korean.keypad_layout.is_empty() && !self.english.keypad {
             self.set_keypad_layout(Self::FIRST_KEYPAD);
         } else {
             self.keypad_enabled = !self.keypad_enabled;

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use super::HangulInputContext;
 use crate::hangul::keypad::{KeypadComposer, PadPress};
+use crate::keystroke::profile::keypad_english::LatinTap;
 use crate::keystroke::profile::{KeypadProfile, PadPos};
 
 impl HangulInputContext {
@@ -32,10 +33,10 @@ impl HangulInputContext {
         }
     }
 
-    /// 키패드 글쇠로 조합 중인가.
+    /// 키패드 글쇠로 조합 중인가(한글 음절 또는 영문 글자).
     #[must_use]
     pub fn pad_composing(&self) -> bool {
-        self.pad.as_ref().is_some_and(KeypadComposer::is_composing)
+        self.latin.is_some() || self.pad.as_ref().is_some_and(KeypadComposer::is_composing)
     }
 
     /// 키패드 글쇠를 누른다. 본 자판으로 조합 중이던 글은 먼저 확정한다.
@@ -56,6 +57,34 @@ impl HangulInputContext {
         r
     }
 
+    /// 영문 숫자패드 글쇠를 누른다. 같은 글쇠를 이어 누르면 다음 글자로 바뀌고, 다른 글쇠면 앞 글자를
+    /// 확정하고 새 글자를 시작한다. `upper` 는 새 글자를 대문자로 시작할지(Caps Lock)다.
+    pub fn latin_press(&mut self, pos: PadPos, digit: char, upper: bool, new_run: bool) {
+        match self.latin.as_mut() {
+            Some(tap) if tap.pos == pos && !new_run => tap.advance(),
+            _ => {
+                if self.is_composing() {
+                    self.commit();
+                }
+                self.latin = Some(LatinTap::new(pos, digit, upper));
+            }
+        }
+        self.latin_sync();
+    }
+
+    /// 치는 중인 영문 글자의 대소문자를 바꾼다. 바꿀 글자가 없으면 `false`.
+    pub fn latin_swap_case(&mut self) -> bool {
+        let done = self.latin.as_mut().is_some_and(LatinTap::swap_case);
+        self.latin_sync();
+        done
+    }
+
+    fn latin_sync(&mut self) {
+        if let Some(tap) = &self.latin {
+            self.preedit = tap.ch().to_string();
+        }
+    }
+
     fn pad_sync(&mut self) {
         let Some(pad) = self.pad.as_mut() else { return };
         let done = pad.take_committed();
@@ -69,6 +98,11 @@ impl HangulInputContext {
     }
 
     pub(super) fn pad_backspace(&mut self) -> bool {
+        // 영문은 거듭 누르기를 한 번씩 되돌리지 않고 글자를 지운다(휴대폰과 같다).
+        if self.latin.take().is_some() {
+            self.preedit.clear();
+            return true;
+        }
         let done = self.pad_composing() && self.pad.as_mut().is_some_and(KeypadComposer::backspace);
         if done {
             self.pad_sync();
@@ -87,6 +121,7 @@ impl HangulInputContext {
     }
 
     pub(super) fn pad_clear(&mut self) {
+        self.latin = None;
         if let Some(pad) = self.pad.as_mut() {
             pad.clear();
         }

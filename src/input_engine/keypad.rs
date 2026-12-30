@@ -3,13 +3,16 @@
 //! 조합 규칙은 [`crate::hangul::keypad`] 에, 자판 명세는 `docs/dev/architecture/LAYOUT_PROFILE_V6.md`
 //! 에 있다. 여기서는 숫자패드 글쇠의 구실만 정한다.
 //!
-//! | 글쇠 | 한글 모드 | 팝업이 열렸을 때 |
-//! | --- | --- | --- |
-//! | 숫자·`*`·`.` | 자판 글쇠 12개 | 후보 번호, `0` 다음 쪽, `*` 한자키, `.` 마침표 |
-//! | `+` | 조합 중이면 확정, 아니면 공백 | 공백 |
-//! | `-` | 지우기 | 지우기 |
-//! | `/` | 한/영 전환(영문 모드에서도) | 닫기 |
-//! | Enter | Enter | Enter |
+//! | 글쇠 | 한글 모드 | 영문 모드(`english.keypad`) | 팝업이 열렸을 때 |
+//! | --- | --- | --- | --- |
+//! | 숫자·`*`·`.` | 자판 글쇠 12개 | 휴대폰 영문 배열, `0` 공백, `*` 대소문자 | 후보 번호, `0` 다음 쪽, `*` 한자키, `.` 마침표 |
+//! | `+` | 조합 중이면 확정, 아니면 공백 | 같음 | 공백 |
+//! | `-` | 지우기 | 지우기 | 지우기 |
+//! | `/` | 한/영 전환 | 한/영 전환 | 닫기 |
+//! | Enter | Enter | Enter | Enter |
+//!
+//! 한글과 영문은 따로 켠다. 하나만 켜도 `/` 는 두 모드 모두에서 한/영 전환이다 — 넘어간 모드에서 숫자패드로
+//! 돌아올 수 있어야 한다.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,6 +23,7 @@ use crate::config::{Config, InputCategory, KeypadArrangement};
 use crate::hangul::keypad::PadPress;
 use crate::keycode::{KeyCode, ModifierState};
 use crate::keystroke::profile::keypad::{PadAction, PadKey};
+use crate::keystroke::profile::keypad_english;
 use crate::keystroke::profile::{KeypadProfile, PadPos, ProfileRegistry};
 use crate::unim_log;
 
@@ -27,6 +31,8 @@ use crate::unim_log;
 #[derive(Debug, Clone)]
 pub(super) struct KeypadState {
     arrangement: KeypadArrangement,
+    /// 영문 모드에서 숫자패드로 영문을 치는가.
+    english: bool,
     /// 이만큼 쉬었다 누르면 새 글자로 본다. 0 = 끔.
     repeat_timeout: Duration,
     /// 앞 음절을 붙들어 둘 수 있는 앱인가(호스트가 정한다).
@@ -40,6 +46,7 @@ impl Default for KeypadState {
     fn default() -> Self {
         Self {
             arrangement: KeypadArrangement::default(),
+            english: false,
             repeat_timeout: Duration::ZERO,
             hold: true,
             last_press: None,
@@ -55,6 +62,8 @@ pub(super) enum KeypadOp {
     Key(KeyCode),
     /// 자판 글쇠.
     Pos(PadPos),
+    /// 영문 배열 글쇠와 거기 적힌 숫자.
+    Latin(PadPos, char),
     /// 조합 중인 글을 확정한다.
     Commit,
     /// 한/영 전환.
@@ -78,6 +87,7 @@ impl InputEngine {
     pub(super) fn apply_keypad_config(&mut self, config: &Config) {
         let k = &config.engine.korean;
         self.keypad.arrangement = k.keypad_arrangement;
+        self.keypad.english = config.engine.english_keypad();
         self.keypad.repeat_timeout = Duration::from_millis(k.keypad_repeat_timeout_ms.into());
         self.keypad.last_press = None;
         self.korean_context.set_keypad_hold(self.keypad.hold);
@@ -103,8 +113,8 @@ impl InputEngine {
 
     /// 이 글쇠를 키패드 자판이 가져가는가. 프런트의 소비 판정과 자동 오타 교정 제외에 쓴다.
     ///
-    /// `NumLock` 이 켜져 있고 다른 수정자가 없는 숫자패드 글쇠만 가져간다. 영문 모드에서는 한글로
-    /// 돌아오는 `/` 만, 비밀번호 칸에서는 아무것도 가져가지 않는다. Enter 는 넣지 않는다.
+    /// `NumLock` 이 켜져 있고 다른 수정자가 없는 숫자패드 글쇠만 가져간다. 지금 모드의 숫자패드
+    /// 입력이 꺼져 있으면 다른 모드로 가는 `/` 만, 비밀번호 칸에서는 아무것도 가져가지 않는다. Enter 는 넣지 않는다.
     #[must_use]
     pub fn wants_keypad(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
         keycode != KeyCode::KpEnter && self.keypad_op(keycode, modifier).is_some()
@@ -138,14 +148,16 @@ impl InputEngine {
             || modifier.alt
             || modifier.super_key
             || self.content_purpose.should_block_hangul()
-            || self.korean_context.keypad().is_none()
+            || !(self.keypad.english || self.korean_context.keypad().is_some())
         {
             return None;
         }
         if self.candidate_mode.hanja || self.candidate_mode.special_char || self.is_emoji_popup_active() {
             return Some(KeypadOp::Key(self.keypad_popup_key(keycode)));
         }
-        if self.input_category == InputCategory::English {
+        let english = self.input_category == InputCategory::English;
+        let on = if english { self.keypad.english } else { self.korean_context.keypad().is_some() };
+        if !on {
             return (keycode == KeyCode::KpDivide).then_some(KeypadOp::Toggle);
         }
         let digit = keycode.keypad_digit();
@@ -169,6 +181,12 @@ impl InputEngine {
                 }
             },
         };
+        if english {
+            return Some(match op {
+                KeypadOp::Pos(pos) => KeypadOp::Latin(pos, digit.map_or('.', |d| char::from(b'0' + d))),
+                op => op,
+            });
+        }
         // 한자 글쇠는 설정된 한자 키를 누른 것과 똑같이 다룬다(커서 앞 글 읽기·최근 확정 추적 포함).
         if let KeypadOp::Pos(pos) = op
             && let Some(hanja) = self.hanja_keys.first()
@@ -224,12 +242,12 @@ impl InputEngine {
                 self.flush_preedit();
                 return InputResult::committed();
             }
-            KeypadOp::Key(_) | KeypadOp::Pos(_) => {}
+            KeypadOp::Key(_) | KeypadOp::Pos(_) | KeypadOp::Latin(..) => {}
         }
-        let KeypadOp::Pos(pos) = op else { return InputResult::not_consumed() };
+        let (KeypadOp::Pos(pos) | KeypadOp::Latin(pos, _)) = op else { return InputResult::not_consumed() };
         self.note_voice_interrupt(keycode, modifier);
         self.finalize_chord_buffer();
-        if self.is_pad_hanja(pos) {
+        if op == KeypadOp::Pos(pos) && self.is_pad_hanja(pos) {
             return self.process_hanja_key();
         }
 
@@ -240,7 +258,16 @@ impl InputEngine {
                 .last_press
                 .is_some_and(|t| now.duration_since(t) >= self.keypad.repeat_timeout);
         self.keypad.last_press = Some(now);
-        let r = self.korean_context.pad_press(pos, new_run);
+        let r = match op {
+            KeypadOp::Latin(keypad_english::CASE_KEY, _) => {
+                if self.korean_context.latin_swap_case() { PadPress::Changed } else { PadPress::Ignored }
+            }
+            KeypadOp::Latin(_, digit) => {
+                self.korean_context.latin_press(pos, digit, modifier.caps_lock, new_run);
+                PadPress::Changed
+            }
+            _ => self.korean_context.pad_press(pos, new_run),
+        };
         self.take_context_committed();
         self.update_preedit_cache();
         unim_log!("ENGINE", "키패드 글쇠 -> preedit={}자", self.preedit_cache.chars().count());

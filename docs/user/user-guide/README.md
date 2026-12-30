@@ -1098,17 +1098,17 @@ The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` 
 | `0`-`9` `.` `*` | The twelve keys of the layout. The picture on the settings page shows the letters on each key |
 | `+` | Commits while composing, otherwise types a space. Use it to start a new letter with the same key |
 | `-` | Undoes one press. When nothing is being composed, deletes the previous character |
-| `/` | Switches Korean/English. To type digits, switch to English |
+| `/` | Switches Korean/English. Unless English on the keypad is on, the keypad types digits in English |
 | `Enter` | New line |
 
-- `Ctrl+Shift+K` turns typing on the numeric keypad on and off. The layout you chose is kept while it is off; if you have not chosen one, Cheonjiin is turned on. Change the shortcut under "Numeric keypad typing shortcut" in the settings app, or leave it empty for none.
+- `Ctrl+Shift+K` turns typing on the numeric keypad on and off. It turns English (below) off too, which helps when you type many digits. Your choices are kept while it is off; if you have chosen neither Hangul nor English, Cheonjiin is turned on. Change the shortcut under "Numeric keypad typing shortcut" in the settings app, or leave it empty for none.
 - While you type, a small see-through window in the corner shows the layout. Press `Num Lock` twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag its top row, except "−", to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.
 - Keys you press on the physical keypad light up in this window, except in password fields. To turn this off, open the screen keyboard's Settings and turn off "Show keys you press on the keyboard". Set how see-through the window is with "Small window opacity" (50 to 100%) in the settings app.
 <!-- @platform:linux -->
 - The window comes with the screen keyboard (`unim-osk`) package. On Wayland, pressing `Num Lock` twice works only if the keyboard has a Num Lock light.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- On Windows the window shows whenever Korean mode and NumLock are on, even outside text fields.
+- On Windows the window shows whenever NumLock is on in a mode where the keypad types letters, even outside text fields.
 <!-- @endplatform -->
 - Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.
 - While Hanja or symbol candidates are open, digits pick a candidate, `0` goes to the next page and `/` cancels.
@@ -1117,6 +1117,23 @@ The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` 
 <!-- @platform:windows -->
 - In apps that cannot compose two syllables at once, such as KakaoTalk and consoles, consonants that fit as a final come first.
 <!-- @endplatform -->
+
+#### English on the numeric keypad
+
+Turn on "Type English on the numeric keypad" in the settings app under Layout, and the keypad becomes a phone keypad in English mode. It works with or without a Hangul keypad layout. It is off by default, and the keypad then types digits in English mode.
+
+| Keypad key (same position) | What it does |
+|------|------|
+| `8` `9` `4` `5` `6` `1` `2` `3` | abc, def, ghi, jkl, mno, pqrs, tuv, wxyz. Press again for the next letter; the key's digit comes last |
+| `7` | `'` `-` `@` `/` `:` `_` `"` `(` `)` and the digit |
+| `.` | `.` `,` `?` `!` |
+| `0` | Space. Press again for the digit 0 |
+| `*` | Switches the case of the letter you are typing. With Caps Lock on, letters start in upper case |
+| `+` | Commits the letter you are typing. Use it to type another letter from the same key ("cab"). With no letter pending, types a space |
+| `-` | Deletes the letter you are typing, or the previous character |
+| `/` | Switches Korean/English |
+
+"hello" is `4` `4` `9` `9` `5` `5` `5` `+` `5` `5` `5` `6` `6` `6`. Key arrangement, "New letter after a pause" and the small layout window are shared with Hangul.
 
 ---
 
@@ -1170,7 +1187,7 @@ Eleven pages (left-hand navigation; "Voice Input" appears only in builds that su
 | **Layout** | Add a layout from a file | Pick a layout file (`.json`) that you downloaded or exported from Keymap Studio, and it appears in the list for its language right away. If a layout with the same name exists, you are asked before it is replaced |
 | **Layout options** | Per-layout rule set | Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here |
 | **Splitting double consonants** | Lone double consonant: follow layout / on / off | When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout) |
-| **Numeric keypad layout** | Type Hangul on the numeric keypad / Key arrangement / New letter after a pause / Show the layout in a small window | Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default `Off` |
+| **Numeric keypad layout** | Type Hangul on the numeric keypad / Type English on the numeric keypad / Key arrangement / New letter after a pause / Show the layout in a small window | Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky, and English with phone-style multi-tap (§4.8). Both are off by default |
 | **Moachigi (chord input)** | Enable moachigi / Bidirectional jamo combine / chord-window slider | Shown only for layouts that support moachigi |
 
 ### 5.2 Page 2 — Input Behavior
@@ -1539,6 +1556,8 @@ unim-cli config set hanja-output-format hangul-hanja
 
 # Numeric keypad layout (off, ko_pad_cheonjiin, ko_pad_naratgul, ko_pad_sky) — see 4.8
 unim-cli config set korean-keypad-layout ko_pad_cheonjiin
+# English on the numeric keypad
+unim-cli config set english-keypad true
 
 # AutoTypeFix toggle hotkeys (comma-separated; modifier combos allowed) — see 4.4
 unim-cli config set auto-typefix-toggle-keys "Shift+F8"

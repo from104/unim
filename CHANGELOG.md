@@ -15,11 +15,12 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Opacity of the screen keyboard and the numeric keypad window can be set from 50 to 100%. `Ctrl+Shift+O` opens and closes the screen keyboard; change or clear the shortcut under "Screen keyboard shortcut" in the settings app or with `unim-cli config set screen-keyboard-keys`
 - Drag any part of the screen keyboard's toolbar without a button, or the top row of the numeric keypad window except "−", to move the window
 
-#### Hangul on the numeric keypad
+#### Hangul and English on the numeric keypad
 
 - Type Hangul on the numeric keypad with a phone layout: Cheonjiin, Naratgul or Sky. Choose it in the settings app under Layout, "Numeric keypad layout", or with `unim-cli config set korean-keypad-layout ko_pad_cheonjiin`. It is off by default and works alongside the usual Korean layout while NumLock is on. `+` commits or types a space, `-` deletes, and `/` switches Korean/English. The top phone row can sit on 7 8 9 or on 1 2 3, and a pause can optionally start a new letter. In password fields the keypad types digits. Layout files of this kind use `"type": "keypad"` (schema_version 6), which UNIM 0.5.2 and older do not read
-- `Ctrl+Shift+K` turns typing on the numeric keypad on and off. The chosen keypad layout is kept while it is off, and Cheonjiin is used if none was chosen. Change or clear the shortcut under "Numeric keypad typing shortcut" in the settings app or with `unim-cli config set keypad-keys`
-- Numeric keypad: while you can type Hangul on the keypad, a see-through window in the corner shows the layout. Press Num Lock twice or "−" to fold it into a small button, drag it anywhere, or press its keys. Turn it off with "Show the layout in a small window" in the settings app or `unim-cli config set korean-keypad-popup false`. It needs the screen keyboard package
+- `Ctrl+Shift+K` turns typing on the numeric keypad on and off. It covers both Hangul and English. Your choices are kept while it is off, and Cheonjiin is used if nothing was chosen. Change or clear the shortcut under "Numeric keypad typing shortcut" in the settings app or with `unim-cli config set keypad-keys`
+- Type English on the numeric keypad. In English mode the keypad becomes a phone keypad (abc, def …) and repeated presses pick the letter. The digit comes last, `0` types a space, `*` switches case and `+` moves on to the next letter. Turn it on with "Type English on the numeric keypad" in the settings app under Layout, or with `unim-cli config set english-keypad true`. It is off by default
+- Numeric keypad: while you can type letters on the keypad, a see-through window in the corner shows the layout. Press Num Lock twice or "−" to fold it into a small button, drag it anywhere, or press its keys. Turn it off with "Show the layout in a small window" in the settings app or `unim-cli config set korean-keypad-popup false`. It needs the screen keyboard package
 
 #### Built-in layouts
 
