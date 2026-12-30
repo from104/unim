@@ -14,8 +14,8 @@ env:
   RUSTFLAGS: ${{ startsWith(github.ref, 'refs/tags/v') && '' || '-Dwarnings' }}
   # 고정 — 바꾸면 캐시 키도 같이 바뀐다.
   VULKAN_SDK_VERSION: '1.4.309.0'
-  # 캐시 저장 규칙은 windows-msi.yml 과 같다: develop push 만 저장하고 PR 은 읽는다.
-  CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+  # 캐시 저장 규칙은 windows-msi.yml 과 같다: develop 에서 돌린 실행만 저장한다.
+  CACHE_SAVE: ${{ github.ref == 'refs/heads/develop' }}
 
 jobs:
   build-voice:

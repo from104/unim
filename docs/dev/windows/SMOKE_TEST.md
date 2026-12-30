@@ -6,7 +6,7 @@ GitHub Actions artifact `unim-<version>-x64-msi` 를 받은 다음, Windows 11 x
 
 ## CI 자동 검증 (2026-09 도입)
 
-아래 절차 중 **기계가 판정할 수 있는 부분은 CI 가 매 빌드마다 이미 돌린다.**
+아래 절차 중 **기계가 판정할 수 있는 부분은 CI 가 MSI 를 빌드할 때(릴리스 직전·태그) 이미 돌린다.**
 `windows-msi.yml` 의 `Install + verify` / `Functional typing check` /
 `Uninstall + verify` 세 단계가 `scripts/ci/verify-msi.ps1` 을 phase 별로 호출하고,
 `install.log`·`uninstall.log`·스크린샷·타이핑 로그를 `unim-<version>-msi-verification`

@@ -137,8 +137,8 @@ flowchart TD
   아니다. 같은 저장소의 `pull_request` 이벤트도 명시적으로 제외(승인
   대기로 PR 마다 블로킹되는 것 방지 — `DEPLOY-TRUST-PLAN.md` §a-4 가 이미
   제안한 `if: github.event_name != 'pull_request'` 방침과 동일).
-- **정책 분기**: `refs/tags/v*` 푸시만 `release-signing`, 그 외(브랜치
-  푸시)는 `test-signing`.
+- **정책 분기**: `refs/tags/v*` 푸시만 `release-signing`, 그 외(수동
+  실행)는 `test-signing`.
 - **승인 지연에도 안전**: `Submit SignPath signing request` 스텝은
   `continue-on-error: true` — SignPath 재단 정책상 승인이 필수라 즉시
   완료되지 않을 수 있는데, 이 스텝이 실패/타임아웃해도 이후 스텝은

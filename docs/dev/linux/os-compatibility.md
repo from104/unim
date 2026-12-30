@@ -197,13 +197,13 @@ dbgsym 누출)이나 잘못된 설치 경로가 안 걸린다.
 
 세 층의 **트리거 빈도는 다르다** — 상시 보장으로 오독하지 않게 명시한다:
 
-| 층 | 상시(push/PR) | 릴리스(태그) |
+| 층 | 릴리스 직전(수동) | 릴리스(태그) |
 |---|---|---|
 | L1(패키지) | ✗ | `linux-deb.yml`/`linux-rpm.yml` 매트릭스 레그 |
 | L2(런타임 로드) | ✗ | 위와 동일 레그의 `--smoke` |
 | L3(기능 타이핑) | ✅ `linux-ci.yml` 의 `functional-x11` 잡 (ubuntu24.04 고정) | 위 레그들의 `--smoke` 가 `verify-installed.sh` 다음에 `functional-test.sh` 도 돈다 |
 
-즉 push/PR 마다 회귀를 잡는 상시 게이트는 L3 하나뿐이고, L1/L2 는 태그 릴리스
+즉 태그 전에 `linux-ci.yml` 로 회귀를 잡는 게이트는 L3 하나뿐이고, L1/L2 는 태그 릴리스
 시점에만(그것도 배포판 6종 각각에서) 검증된다. `tests/harness/scenarios/*.json`
 의 `known_fail`(앱별)로 등록된 시나리오는 L3 종료 코드를 더럽히지 않는다 —
 신규 회귀만 CI 를 빨갛게 한다(`tests/harness/harness.py` 참조).

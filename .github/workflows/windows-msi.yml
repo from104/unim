@@ -3,57 +3,19 @@ name: Windows MSI
 # 태그(v*) 푸시는 MSI 를 같은 GitHub Release 에 첨부한다 (linux-deb / linux-rpm
 # 과 같은 릴리스 페이지).
 #
-# push 에는 paths 필터를 두지 않는다 — paths 는 푸시에 포함된 커밋의 변경 파일로
-# 판정되는데, 기존 커밋을 가리키는 태그 푸시에는 변경 파일이 없어 릴리스 빌드가
-# 통째로 스킵될 수 있다. 릴리스 경로에 그런 모호함을 남기지 않으려고 브랜치
-# 푸시도 항상 빌드한다(공개 저장소라 러너 비용 없음). PR 에는 그대로 paths 를
-# 적용해 무관한 PR 에서 45분 잡이 도는 것만 막는다.
+# 브랜치 push 와 PR 에서는 돌지 않는다(2026-12-30 결정). 릴리스 직전에 손으로 돌려 확인하고,
+# 태그 push 가 배포본을 만든다 — 절차는 docs/dev/release/RELEASE.md 4.5절.
+#   gh workflow run windows-msi.yml --ref develop
+# 태그 push 에 paths 필터를 두지 말 것 — 기존 커밋을 가리키는 태그에는 변경 파일이 없어
+# 릴리스 빌드가 통째로 스킵될 수 있다.
 on:
   push:
     tags: ['v*']
-    branches: [main, develop]
-  pull_request:
-    paths:
-      - 'unim-tsf/**'
-      - 'unim-imm32/**'
-      - 'unim-windows-common/**'
-      - 'unim-popup-win/**'
-      - 'unim-settings/**'
-      - 'unim-typing-practice/**'
-      - 'unim-osk/**'
-      - 'unim-keymap-studio/**'
-      - 'unim-keymap-common/**'
-      - 'unim-capi/**'
-      - 'installer/**'
-      - 'NOTICE'
-      - 'LICENSES/**'
-      - 'data/icons/**'
-      - 'help/**'
-      - 'src/**'
-      - 'unim-asr/**'
-      # 음성 입력도 이 MSI 에 들어간다(windows-voice.yml 을 부른다).
-      - 'unim-voice/**'
-      - 'unim-voice-api/**'
-      - 'unim-voice-engines/**'
-      - 'unim-voice-ipc/**'
-      - 'build-support/**'
-      - 'scripts/fetch-sherpa-onnx.sh'
-      - 'scripts/ci/gen-voice-wxi.ps1'
-      - 'scripts/ci/stage-vcruntime.ps1'
-      - 'scripts/ci/check-msi-runtime.ps1'
-      - '.github/workflows/windows-voice.yml'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/windows-msi.yml'
-      # 설치·등록·기능 실측 스크립트 — 이 파일만 고쳐도 잡이 돌아야 한다.
-      # (push 쪽에는 paths 필터가 없다 — 위 주석의 태그 스킵 방지 정책 그대로.)
-      - 'scripts/ci/verify-msi.ps1'
-      - 'scripts/ci/verify-msi-upgrade.ps1'
   workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
-  # 상시 게이트(브랜치·PR)에서는 경고를 오류로 승격하지만, 태그 빌드는 이미
+  # 릴리스 직전 검사(수동 실행)에서는 경고를 오류로 승격하지만, 태그 빌드는 이미
   # 태그된 코드를 '그대로' 내보내야 하므로 승격하지 않는다 — 경고 하나로 릴리스가
   # 막히는 사고 방지 (linux-deb.yml 이 같은 이유로 -Dwarnings 를 뺀 것과 동일 정책).
   RUSTFLAGS: ${{ startsWith(github.ref, 'refs/tags/v') && '' || '-Dwarnings' }}
@@ -62,12 +24,11 @@ env:
   # 최적화를 1 로 낮춰 봐도 빌드가 빨라지지 않았다(2026-12-22 실측: 291초, 기존 239~330초).
   CARGO_PROFILE_DEV_DEBUG: 0
   # 캐시 저장 규칙: 저장소 전체 한도가 10GB 라, 여러 브랜치가 저장하면 서로 밀어내 모두가 처음부터
-  # 빌드한다(2026-12-22 실측: 밀려난 실행은 8분 → 29분). 한 벌이 약 5GB 라 develop push 만
-  # 저장하고, develop 으로 가는 PR 은 그것을 읽는다. 다른 브랜치로 가는 PR 과 수동 실행은
-  # 처음부터 빌드한다(10분 남짓).
-  CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+  # 빌드한다(2026-12-22 실측: 밀려난 실행은 8분 → 29분). 한 벌이 약 5GB 라 develop 에서
+  # 돌린 실행만 저장한다. 7일 동안 안 쓰인 캐시는 지워지므로 릴리스 직전 첫 실행은 대개 처음부터 빌드한다.
+  CACHE_SAVE: ${{ github.ref == 'refs/heads/develop' }}
 
-# 브랜치 push·PR 은 새 커밋이 오면 이전 실행을 취소한다(최신 커밋만 의미 있음).
+# 수동 실행은 같은 ref 에서 다시 돌리면 이전 실행을 취소한다(최신 커밋만 의미 있음).
 # 태그(릴리스)는 취소하지 않고 끝까지 완주시킨다.
 concurrency:
   group: windows-msi-${{ github.ref }}
@@ -645,7 +606,7 @@ jobs:
           # dist 로 진입 후 생성 → 매니페스트에 파일명만 남고 경로구분자 없음
           # (install.ps1·'sha256sum -c' 가 flat tmpdir 에서 그대로 대조. linux-deb.yml
           # SHA256SUMS 패턴 대칭). Git Bash 텍스트 모드의 CR 변환을 원천 차단하려고
-          # -b(바이너리 마커). 태그 조건 없이 매 빌드 실행 → 브랜치 push 로그로 사전 실증.
+          # -b(바이너리 마커). 태그 조건 없이 매 빌드 실행 → 릴리스 직전 수동 실행 로그로 사전 실증.
           ( cd dist && sha256sum -b unim-*-x64.msi > SHA256SUMS-msi )
           echo "── SHA256SUMS-msi ──"
           cat dist/SHA256SUMS-msi

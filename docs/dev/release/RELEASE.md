@@ -115,7 +115,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 
 ### 2.4 Windows MSI (VM QA — 실기/VM 필요, 에이전트 수행 불가)
 
-전체 절차는 [`docs/dev/windows/SMOKE_TEST.md`](../windows/SMOKE_TEST.md).
+전체 절차는 [`docs/dev/windows/SMOKE_TEST.md`](../windows/SMOKE_TEST.md). 시험할 MSI 는 4.5 절의 CI 가 만든다.
 
 - [ ] 4.9 NVDA/내레이터로 한/영 전환 통지가 실제로 읽히는지 1회 확인 (A11Y-03)
 
@@ -169,12 +169,35 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 
 ---
 
+## 4.5 릴리스 직전 CI
+
+CI 는 push 와 PR 에서 돌지 않는다. **버전 범프와 문서 확인까지 `develop` 에 들어간 뒤, `main` 머지와 태그 전에** 손으로 한 번 돌린다.
+그동안 쌓인 변경이 여기서 처음 전체 검사를 받으므로, 고칠 시간을 잡고 시작한다.
+
+```bash
+git push origin develop && git fetch origin   # 올리지 않은 커밋이 있으면 옛 커밋을 검사하게 된다
+for w in linux-ci windows-msi linux-deb linux-rpm; do gh workflow run $w.yml --ref develop; done
+
+# 결과 확인 — headSha 가 아래 커밋과 같은 실행만 본다
+git rev-parse origin/develop
+gh run list --branch develop --event workflow_dispatch --limit 8 \
+  --json workflowName,headSha,status,conclusion --jq '.[]|[.workflowName,.headSha,.status,.conclusion]|@tsv'
+```
+
+- [ ] 네 개 모두 태그할 `develop` 커밋에서 성공 (`linux-deb`·`linux-rpm` 은 tag 를 비운 리허설이라 릴리스를 만들지 않는다)
+- [ ] `windows-msi` 의 clippy·Defender 검사·설치·타자·제거 다섯 단계는 `continue-on-error` 라 실패해도 실행이 성공으로 나온다. 각 단계의 로그를 따로 본다
+- [ ] 여기서 나온 MSI 로 2.4 절의 VM 시험을 한다
+- [ ] 실패를 고쳐 커밋이 바뀌면 영향받는 검사를 새 커밋에서 다시 돌린다
+
+---
+
 ## 5. Git 태그 + 머지
 
 ```bash
 # develop → main
 git checkout main
 git merge --no-ff develop -m "release: vX.Y.Z"
+git diff --stat origin/develop HEAD   # 비어 있어야 한다(CI 가 검사한 내용과 같음)
 
 # 태그
 git tag -a vX.Y.Z -m "UNIM vX.Y.Z"
@@ -208,7 +231,6 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
       매니페스트가 가리키는 이름이 릴리스에 없으면 거기서 실패한다. GitHub 이 자산 이름의
       `~` 를 `.` 로 바꾸는 탓에 v0.4.2 deb 3배포판이 전부 404 였다(빌드는 그린이었다).
       `scripts/ci/build-deb.sh` 가 업로드 전에 파일명을 미리 정규화한다.
-- [ ] 릴리스 전 리허설: `workflow_dispatch`(tag 미입력) 또는 로컬 `scripts/build-linux-matrix.sh` 로 6레그 그린 확인
 - [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
 - [ ] **Windows 음성 입력** — 0.5.2 부터 본 MSI 에 들어 있다. `windows-msi.yml` 이 `windows-voice.yml` 을 불러 빌드하므로 음성 빌드(Vulkan 셰이더)가 실패하면 MSI 도 첨부되지 않는다. 별도 `unim-voice-*.msi`·`SHA256SUMS-voice-msi` 는 더 이상 올리지 않는다
 - [ ] 0.5.1 본 MSI + 음성 MSI 를 깐 VM 에서 `install.ps1` 로 올려 「UNIM Voice Input」 이 사라지고 음성 입력이 되는지, `UNIM_VERSION='v0.5.1'` 고정 설치에서는 종전처럼 음성 질문이 뜨는지 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
