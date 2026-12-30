@@ -15,6 +15,7 @@ use windows::Win32::Security::{
 use windows::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC_EX, MapVirtualKeyW};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, RegisterWindowMessageW,
 };
@@ -52,7 +53,9 @@ pub fn watched() -> bool {
 }
 
 /// `WM_KEYDOWN`·`WM_KEYUP` 의 lParam 에 담긴 글쇠의 자리를 [`watched`] 가 찾은 창에 알린다.
-pub fn send(lparam: isize, up: bool) {
+/// WPF 는 Shift 밖의 글쇠에 스캔 코드를 비워 보낸다. 그때는 가상 키(wParam)로 자리를 찾는다.
+pub fn send(vk: usize, lparam: isize, up: bool) {
+    let lparam = if (lparam >> 16).to_le_bytes()[0] == 0 { place_of(vk) } else { lparam };
     let Some(code) = evdev_code(lparam) else { return };
     let value = usize::from(code) | if up { UP } else { 0 };
     WINDOWS.with_borrow(|(_, windows)| {
@@ -111,6 +114,24 @@ fn integrity(process: HANDLE) -> Option<u32> {
         let count = *GetSidSubAuthorityCount(sid);
         (count > 0).then(|| *GetSidSubAuthority(sid, u32::from(count) - 1))
     }
+}
+
+/// 가상 키가 있는 자리를 lParam 모양(스캔 코드와 확장 비트)으로. 모르면 0.
+fn place_of(vk: usize) -> isize {
+    // PgUp·End·Home·화살표·Ins·Del, Win·메뉴, 숫자패드 `/`, NumLock. 숫자패드와 스캔 코드가 같아 확장 비트로 가른다.
+    let extended = matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | 0x5B..=0x5D | 0x6F | 0x90);
+    // 한/영·한자·Pause 는 표에 없거나 다른 글쇠와 겹치는 값으로 나온다.
+    match vk {
+        0x15 => return 0xF2 << 16,
+        0x19 => return 0xF1 << 16,
+        0x13 => return 0x45 << 16,
+        _ => {}
+    }
+    let Ok(vk) = u32::try_from(vk) else { return 0 };
+    // SAFETY: 자판 표를 조회만 하는 호출.
+    let scan = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX) };
+    let extended = extended || scan >> 8 == 0xE0;
+    (isize::from(scan.to_le_bytes()[0]) << 16) | (isize::from(extended) << 24)
 }
 
 /// 스캔 코드를 evdev 번호로. 확장 글쇠가 아니면 둘은 같은 표에서 나왔다.
