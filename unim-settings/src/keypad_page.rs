@@ -74,6 +74,7 @@ pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, k: &KoreanConfig) {
     ui.set_keypad_arrangement_index(index_of(KeypadArrangement::all(), &k.keypad_arrangement));
     ui.set_keypad_repeat_index(index_of(&times, &k.keypad_repeat_timeout_ms));
     ui.set_keypad_popup(k.keypad_popup);
+    ui.set_keypad_popup_opacity(k.keypad_popup_opacity.into());
     CHOICES.with(|c| *c.borrow_mut() = (names, times));
     push_figure(ui, &reg, k);
 }
@@ -111,6 +112,7 @@ pub(super) fn pull_keypad_from_ui(ui: &SettingsWindow, k: &mut KoreanConfig) {
         k.keypad_arrangement = a;
     }
     k.keypad_popup = ui.get_keypad_popup();
+    k.keypad_popup_opacity = u8::try_from(unim_num::f32_to_i32(ui.get_keypad_popup_opacity().round())).unwrap_or(100).clamp(50, 100);
     push_figure(ui, &ProfileRegistry::new(), k);
 }
 

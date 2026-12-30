@@ -145,6 +145,7 @@ pub(super) fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
 
     ui.set_toggle_keys(e.toggle_keys.join(", ").into());
     ui.set_hanja_keys(e.hanja_keys.join(", ").into());
+    ui.set_screen_keyboard_keys(e.screen_keyboard_keys.join(", ").into());
     // 단어 모드 앱 화이트리스트 (Smart 게이트 정확일치 대상, Windows 전용).
     ui.set_word_mode_apps(e.korean.word_mode_apps.join(", ").into());
     ui.set_auto_english_keys(e.auto_english.trigger_keys.join(", ").into());
@@ -250,6 +251,7 @@ pub(super) fn wire_auto_save(
         e.toggle_announce_beep = ui.get_toggle_announce_beep();
         // 조합키 자동반복 억제 (접근성, 지체장애).
         e.ignore_key_repeat = ui.get_ignore_key_repeat();
+        e.screen_keyboard_keys = split_keys(&ui.get_screen_keyboard_keys());
         // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
         e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
         e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());

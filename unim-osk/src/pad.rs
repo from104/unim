@@ -1,7 +1,8 @@
 //! 숫자패드 팝업(`--pad`): 실제 숫자패드로 한글을 칠 때 자판 배열을 비치는 작은 창으로 보여 준다.
 //!
 //! 한글 상태이고, 키패드 자판을 골라 두었고, `NumLock` 이 켜져 있고, 글을 넣을 칸이 있을 때만 뜬다. 「−」나
-//! `NumLock` 두 번으로 접으면 작은 단추만 남는다. 실제로 누른 글쇠는 보지도 비추지도 않는다.
+//! `NumLock` 두 번으로 접으면 작은 단추만 남는다. 실제로 누른 글쇠는 입력기가 알려 줄 때만
+//! 비추며(비밀번호 칸은 뺀다), 스스로 엿듣지 않는다.
 //!
 //! 화면 키보드와 다른 프로세스다. 데몬(Windows 는 팝업 허브)이 띄우고, 설정에서 끄면 스스로 끝난다.
 
@@ -20,18 +21,17 @@ use unim::config::Config;
 use crate::app::{BASE_KEY, DRAG_START, FLASH_MS, text_width};
 use crate::core::board::{self, Action, Board, Cell, Tool};
 use crate::core::num_lock::NumLock;
+use crate::core::real_keys::RealKeys;
 use crate::core::{Ms, down, up};
 use crate::inject::{Injector, Route};
 use crate::labels::Keypad;
 use crate::session::{self, Command, Event};
-use crate::settings::{Dock, Settings, Theme};
+use crate::settings::{Dock, Settings, Theme, whole_opacity};
 use crate::window::{self, Rect};
 use crate::{CellView, PadWindow, icons, legend};
 
 /// 입력 칸을 떠난 뒤 숨기까지. 창을 옮겨 다닐 때 깜박이지 않게 한다.
 const LEAVE_MS: Ms = 1500;
-/// 창 바탕을 비치게 그릴 수 없는 곳에서 쓰는 창 전체의 불투명도(%).
-const WHOLE_OPACITY: u32 = 85;
 const PILL_HEIGHT: f32 = 44.0;
 const SCREEN_CHECK: Duration = Duration::from_secs(1);
 
@@ -90,12 +90,18 @@ struct Pad {
     left_at: Option<Ms>,
     locked: bool,
     visible: bool,
+    /// 확장과 파이프로 이어져 있다.
+    pipe: bool,
     blends: bool,
+    /// 비치지 않는 정도(%).
+    opacity: u32,
     area: Option<Rect>,
     injector: Injector,
     press: Option<usize>,
     drag: Option<Drag>,
     pressed: Option<(usize, Ms)>,
+    /// 실제 숫자패드로 누르고 있는 글쇠.
+    real: RealKeys,
 }
 
 /// 도는 동안 쥐고 있는 것.
@@ -138,12 +144,15 @@ pub fn start(ui: &PadWindow, pipe: bool) -> Running {
             left_at: None,
             locked: false,
             visible: false,
+            pipe,
             blends: false,
+            opacity: 100,
             area: None,
             injector: Injector::start(pipe, |_| session::post(Event::SendFailed)),
             press: None,
             drag: None,
             pressed: None,
+            real: RealKeys::default(),
         })
     });
     let a = app.clone();
@@ -182,11 +191,17 @@ impl Pad {
             Event::Command(Command::Hide) => self.fold(true),
             Event::Command(Command::Toggle) => self.fold(!self.memory.folded),
             Event::Mode(korean) => self.korean = korean,
+            Event::RealKey(code, stroke) => {
+                if self.visible && !self.memory.folded && self.look.real_keys {
+                    self.real.stroke(code, stroke, now);
+                }
+            }
             Event::ConfigChanged => {
                 if !self.read_config() {
                     return;
                 }
                 self.system = session::system_look();
+                self.watch_real_keys();
                 self.resize();
                 self.apply_opacity();
             }
@@ -217,6 +232,7 @@ impl Pad {
             return false;
         }
         self.keypad = Keypad::load(&config);
+        self.opacity = config.engine.korean.keypad_popup_opacity.into();
         self.look = Settings::load();
         true
     }
@@ -244,7 +260,7 @@ impl Pad {
             _ => self.refresh(),
         }
         let leaving = self.visible && self.left_at.is_some();
-        if self.pressed.is_some() || self.num.waiting(now) || leaving {
+        if self.pressed.is_some() || self.real.any() || self.num.waiting(now) || leaving {
             let me = self.me.clone();
             self.timer.start(TimerMode::SingleShot, Duration::from_millis(60), move || {
                 if let Some(app) = me.upgrade() {
@@ -262,6 +278,7 @@ impl Pad {
         self.look = Settings::load();
         self.system = session::system_look();
         // 창을 만들 때 정해지므로 띄우기 전에 알려야 한다.
+        self.watch_real_keys();
         self.blends = window::blends();
         ui.set_blends(self.blends);
         self.resize();
@@ -324,8 +341,22 @@ impl Pad {
         self.drag = None;
         self.pressed = None;
         self.screen_timer.stop();
+        self.watch_real_keys();
         if let Some(ui) = self.ui.upgrade() {
             let _ = ui.hide();
+        }
+    }
+
+    /// 배열이 보이는 동안만 실제로 누른 글쇠를 받는다.
+    fn watch_real_keys(&mut self) {
+        let on = self.visible && !self.memory.folded && self.look.real_keys;
+        if !on {
+            self.real.clear();
+        }
+        // 파이프로 이어진 확장은 누름과 뗌을 모두 알려 준다.
+        session::watch_keys(on && !self.pipe);
+        if self.pipe {
+            session::report_visible(on);
         }
     }
 
@@ -337,12 +368,13 @@ impl Pad {
             self.memory.folded = folded;
             self.memory.save();
         }
+        self.watch_real_keys();
         self.resize();
     }
 
     fn apply_opacity(&self) {
         if let Some(ui) = self.ui.upgrade().filter(|_| !self.blends) {
-            let percent = if self.memory.folded || self.contrast() { 100 } else { WHOLE_OPACITY };
+            let percent = if self.memory.folded || self.contrast() { 100 } else { whole_opacity(self.opacity) };
             ui.window().with_winit_window(|w| window::set_opacity(w, percent, false));
         }
     }
@@ -387,6 +419,7 @@ impl Pad {
         ui.set_show_name(t!("a11y_pad_show", name = name).into_owned().into());
         ui.set_layout_name(name.into());
         ui.set_high_contrast(self.contrast());
+        ui.set_solid(if self.blends { unim_num::u32_to_f32(self.opacity) / 100.0 } else { 1.0 });
         match self.look.theme {
             Theme::Light => ui.invoke_set_dark(false),
             Theme::Dark => ui.invoke_set_dark(true),
@@ -414,13 +447,15 @@ impl Pad {
 
     // ── 그리기 ────────────────────────────────────────────────────────────
 
-    fn refresh(&self) {
+    fn refresh(&mut self) {
         let unit = self.unit();
+        let now = self.now();
+        let real = self.real.cells(&self.board, &[], now);
         let views = self.board.cells.iter().enumerate().map(|(i, c)| {
             let mut v = self.view_of(c);
             legend::fit(&mut v, c.w, self.look.text_scale(self.system.1));
             (v.x, v.y, v.w, v.h) = (c.x * unit, c.y * unit, c.w * unit, c.h * unit);
-            v.pressed = self.pressed.is_some_and(|(p, _)| p == i);
+            v.pressed = self.pressed.is_some_and(|(p, _)| p == i) || real.contains(&i);
             v
         });
         if self.model.row_count() != self.board.cells.len() {

@@ -57,6 +57,10 @@ export struct ShapeView {
 // 이 앱만의 색(docs/branding/design-tokens.md 「화면 키보드」). 고대비면 검정 바탕에 흰 글자, 노란 강조다.
 global Skin {
     in property <bool> contrast;
+    // 바탕이 비치지 않는 정도(0.5~1). 글자를 읽을 수 있게 글쇠는 덜 비친다.
+    in property <float> solid: 1;
+    out property <float> body-solid: contrast ? 1 : root.solid;
+    out property <float> key-solid: 1 - (1 - root.body-solid) * 0.47;
     property <bool> dark: Theme.dark;
     out property <color> body: contrast ? #000000 : dark ? #1a1d23 : #e3e7ee;
     out property <color> edge: contrast ? #ffffff : dark ? #2e323b : #cdd3de;
@@ -95,6 +99,12 @@ component Label inherits Text {
     wrap: no-wrap;
 }
 
+// 비치는 바탕 위에 바로 적는 글의 뒤를 받친다.
+component Backing inherits Rectangle {
+    background: Skin.body;
+    opacity: Skin.body-solid >= 1 ? 0 : 0.75;
+}
+
 component CellBox inherits Rectangle {
     in property <CellView> c;
     // 글자키 한 칸의 크기.
@@ -102,8 +112,6 @@ component CellBox inherits Rectangle {
     in property <float> text-scale;
     in property <string> font;
     in property <string> latin-font;
-    // 글쇠 바탕이 비치는 만큼(팝업).
-    in property <float> solid: 1;
     callback activated();
 
     property <length> u: root.unit / 48;
@@ -148,7 +156,7 @@ component CellBox inherits Rectangle {
         y: self.gap;
         width: parent.width - 2 * self.gap;
         height: parent.height - 2 * self.gap;
-        opacity: root.solid;
+        opacity: Skin.key-solid;
         Rectangle {
             visible: !Skin.contrast && !c.pressed;
             border-radius: 8 * root.u;
@@ -160,7 +168,9 @@ component CellBox inherits Rectangle {
             width: parent.width;
             height: parent.height - (Skin.contrast || c.pressed ? 0px : 1.5 * root.u);
             border-radius: 8 * root.u;
-            background: c.pressed ? Skin.pressed
+            // 강조색 글쇠는 늘 같은 색이라, 눌리면 더 어둡게 한다.
+            background: c.pressed && c.style == 2 && !Skin.contrast ? Skin.go-shade
+                : c.pressed ? Skin.pressed
                 : Skin.contrast && c.active ? Skin.chosen
                 : c.style == 2 ? Skin.go
                 : c.style == 1 ? Skin.fn : Skin.key;
@@ -350,6 +360,7 @@ export component OskWindow inherits Window {
     in property <string> ui-font;
     in property <string> latin-font;
     in property <bool> high-contrast <=> Skin.contrast;
+    in property <float> solid <=> Skin.solid;
     // 창 바깥이 비쳐서 모서리를 둥글릴 수 있다.
     in property <bool> rounded;
     in property <bool> view-only;
@@ -392,6 +403,22 @@ export component OskWindow inherits Window {
     Rectangle {
         background: Skin.body;
         border-radius: root.round;
+        opacity: Skin.body-solid;
+    }
+
+    if root.title-text != "": Backing {
+        x: 5 * root.u;
+        y: 5 * root.u;
+        width: parent.width - 10 * root.u;
+        height: root.bar-height - 7 * root.u;
+        border-radius: 10 * root.u;
+    }
+    if root.status != "": Backing {
+        x: 5 * root.u;
+        y: parent.height - 32 * root.u;
+        width: parent.width - 10 * root.u;
+        height: 28 * root.u;
+        border-radius: 10 * root.u;
     }
 
     for s in root.shapes: Rectangle {
@@ -400,7 +427,8 @@ export component OskWindow inherits Window {
         width: s.w;
         height: s.h;
         border-radius: s.kind == 2 ? 0px : (s.kind == 1 ? 12 : 11) * root.u;
-        background: s.kind == 0 ? Skin.trough : s.kind == 1 ? (Skin.card) : Skin.edge;
+        opacity: s.kind == 2 ? 1 : s.kind == 3 ? (Skin.body-solid >= 1 ? 0 : 0.75) : Skin.key-solid;
+        background: s.kind == 0 ? Skin.trough : s.kind == 1 ? (Skin.card) : s.kind == 3 ? Skin.body : Skin.edge;
         border-width: Skin.contrast && s.kind != 2 ? 1.5 * root.u : 0px;
         border-color: Skin.edge;
         // 안내 문구가 덮는 동안에는 판 고르기 홈을 그리지 않는다.
@@ -506,6 +534,7 @@ export component PadWindow inherits Window {
     in property <string> ui-font;
     in property <string> latin-font;
     in property <bool> high-contrast <=> Skin.contrast;
+    in property <float> solid <=> Skin.solid;
     // 바탕을 비치게 그릴 수 있다. 아니면 창 전체의 불투명도로 비치게 한다(Rust).
     in property <bool> blends;
     // 작은 단추만 남긴 상태.
@@ -537,19 +566,17 @@ export component PadWindow inherits Window {
         border-radius: !root.blends ? 0px : root.folded ? self.height / 2 : 14 * root.u;
         border-width: 1px;
         border-color: Skin.edge;
-        opacity: root.folded || Skin.contrast || !root.blends ? 1 : 0.7;
+        opacity: root.folded ? 1 : Skin.body-solid;
     }
 
     if !root.folded: Rectangle {
         // 머리 줄은 글쇠처럼 덜 비치게 해, 뒤에 글이 있어도 자판 이름이 읽힌다.
-        if root.blends && !Skin.contrast: Rectangle {
+        Backing {
             x: 6 * root.u;
             y: 6 * root.u;
             width: parent.width - 12 * root.u;
             height: 35 * root.u;
             border-radius: 9 * root.u;
-            background: Skin.body;
-            opacity: 0.75;
         }
         for c[i] in root.cells: CellBox {
             x: c.x;
@@ -561,7 +588,6 @@ export component PadWindow inherits Window {
             text-scale: root.text-scale;
             font: root.ui-font;
             latin-font: root.latin-font;
-            solid: Skin.contrast || !root.blends ? 1 : 0.86;
             activated => {
                 root.activate(i);
             }

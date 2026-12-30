@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use rust_i18n::t;
 use unim::config::{Config, KeypadArrangement};
-use unim::keystroke::profile::keypad::PadKey;
 use unim::keystroke::profile::{
     KeyMeta, KeypadProfile, LayoutProfile, PadPos, ProfileRegistry, build_key_meta_char_map,
 };
@@ -136,8 +135,6 @@ impl Layouts {
 pub struct Keypad {
     profile: Option<KeypadProfile>,
     pub by_digit: bool,
-    /// 이만큼 쉬었다 누르면 엔진이 새 글자로 본다. 0 = 끔.
-    pub repeat_timeout_ms: u16,
 }
 
 impl Keypad {
@@ -146,7 +143,6 @@ impl Keypad {
         Self {
             profile: ProfileRegistry::new().find_keypad(&k.keypad_layout),
             by_digit: k.keypad_arrangement == KeypadArrangement::Digit,
-            repeat_timeout_ms: k.keypad_repeat_timeout_ms,
         }
     }
 
@@ -167,17 +163,6 @@ impl Keypad {
 
     pub fn label(&self, row: u8, col: u8) -> Option<String> {
         self.profile.as_ref().map(|p| p.label(PadPos { row, col })).filter(|l| !l.is_empty())
-    }
-
-    /// 거듭 누르면 다른 글자가 되는 자리인가.
-    pub fn cycles(&self, row: u8, col: u8) -> bool {
-        match self.profile.as_ref().and_then(|p| p.key(PadPos { row, col })) {
-            Some(PadKey::Cycle(v) | PadKey::Symbols(v)) => v.len() > 1,
-            // ㅣ·ㅡ 는 거듭하면 홀모음만 늘어난다(ㅣㅣㅣ). ㅑ·ㅛ 를 만드는 ㆍ 만 이어 넣는다.
-            Some(PadKey::Stroke(c)) => *c == 'ㆍ',
-            Some(PadKey::Op(_)) => true,
-            Some(PadKey::Action(_)) | None => false,
-        }
     }
 }
 
@@ -295,10 +280,7 @@ mod tests {
         }
         assert_eq!(seen, ["ko_pad_cheonjiin", "ko_pad_naratgul", "ko_pad_sky"]);
         let pad = Keypad::load(&config);
-        assert_eq!((pad.label(0, 0).as_deref(), pad.cycles(0, 0)), (Some("ㄱㅋㄲ"), true));
-        config.engine.korean.keypad_layout = "ko_pad_cheonjiin".into();
-        let pad = Keypad::load(&config);
-        assert_eq!([0, 1, 2].map(|col| pad.cycles(0, col)), [false, true, false]);
+        assert_eq!(pad.label(0, 0).as_deref(), Some("ㄱㅋㄲ"));
         assert!(!Keypad::default().on() && Keypad::default().label(0, 0).is_none());
     }
 }

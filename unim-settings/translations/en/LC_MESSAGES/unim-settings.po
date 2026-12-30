@@ -1907,6 +1907,21 @@ msgstr "Numeric keypad picture"
 msgid "이름이 같은 다른 종류의 자판이 있습니다. 파일의 name 값을 바꾸세요."
 msgstr "A layout of a different kind already has this name. Change the name value in the file."
 
+msgid "화면 키보드 단축키"
+msgstr "Screen keyboard shortcut"
+
+msgid "화면 키보드를 켜거나 끕니다. 비워 두면 쓰지 않습니다. 정한 키는 앱으로 전달되지 않습니다."
+msgstr "Opens or closes the screen keyboard. Leave empty for none. The keys you set are not passed on to apps."
+
+msgid "예: Ctrl+Shift+F10, Super+F10"
+msgstr "e.g. Ctrl+Shift+F10, Super+F10"
+
+msgid "작은 창의 투명도"
+msgstr "Small window opacity"
+
+msgid "100%면 비치지 않고, 낮출수록 뒤가 더 비칩니다. 글자는 늘 또렷합니다."
+msgstr "At 100% nothing shows through; lower values let more of what is behind show. The letters always stay sharp."
+
 msgid "지금 쓰는 모델({0})은 키워드를 받지 않아 적용되지 않습니다. Qwen3-ASR, Whisper, TinyASR 모델을 고르면 쓸 수 있어요."
 msgstr "The current model ({0}) does not take keywords, so they are not used. Choose a Qwen3-ASR, Whisper or TinyASR model to use them."
 

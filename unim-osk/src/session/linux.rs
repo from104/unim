@@ -1,12 +1,15 @@
 //! Linux: D-Bus 이름 하나로 단일 인스턴스를 지키고, 데몬과 화면 잠금 신호를 따라간다.
 
 use std::io::BufRead;
+use std::sync::{Condvar, Mutex, Once, OnceLock, PoisonError};
+use std::time::Duration;
 
 use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
 use zbus::blocking::{Connection, MessageIterator, Proxy, connection};
 use zbus::fdo::RequestNameFlags;
 
 use super::{Command, Event, post};
+use crate::core::real_keys::Stroke;
 
 const NAME: &str = "org.atit.unim.ScreenKeyboard";
 const PATH: &str = "/org/atit/unim/ScreenKeyboard";
@@ -97,12 +100,93 @@ pub struct Instance {
     _conn: Connection,
 }
 
+/// 이름을 쥔 연결. 데몬은 이 연결에만 글쇠를 알려 준다.
+static OWNER: OnceLock<Connection> = OnceLock::new();
+/// 글쇠를 받고 싶은가.
+static KEYS: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+/// 부탁을 받아 준 데몬의 연결. 다른 프로그램이 꾸며 보낸 글쇠에 속지 않게 한다.
+static DAEMON: Mutex<Option<String>> = Mutex::new(None);
+/// 데몬은 10초 동안 다시 부탁하지 않으면 그만 보낸다. 데몬이 다시 떠도 이만큼 뒤에는 이어진다.
+const ASK_AGAIN: Duration = Duration::from_secs(4);
+
+/// 창이 떠 있는 동안 실제로 누른 글쇠를 받는다([`Event::RealKey`]).
+pub fn watch_keys(on: bool) {
+    static STARTED: Once = Once::new();
+    let mut wanted = KEYS.0.lock().unwrap_or_else(PoisonError::into_inner);
+    if std::mem::replace(&mut *wanted, on) != on {
+        KEYS.1.notify_all();
+    }
+    if on && let Some(conn) = OWNER.get() {
+        STARTED.call_once(|| {
+            std::thread::spawn(|| ask_for_keys(conn));
+            std::thread::spawn(|| read_keys(conn));
+        });
+    }
+}
+
+fn ask_for_keys(conn: &Connection) {
+    let mut asked = false;
+    let mut wanted = KEYS.0.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        let on = *wanted;
+        drop(wanted);
+        if on || asked {
+            // 옛 데몬에는 이 메서드가 없다. 그러면 비추지 않을 뿐이다.
+            let reply = conn.call_method(Some(BUS_NAME), INPUT_METHOD_PATH, Some(IM_INTERFACE), "WatchKeys", &on);
+            let daemon = reply.ok().and_then(|r| Some(r.header().sender()?.to_string()));
+            *DAEMON.lock().unwrap_or_else(PoisonError::into_inner) = daemon;
+        }
+        asked = on;
+        wanted = KEYS.0.lock().unwrap_or_else(PoisonError::into_inner);
+        while *wanted == on {
+            let (guard, late) = KEYS.1.wait_timeout(wanted, ASK_AGAIN).unwrap_or_else(PoisonError::into_inner);
+            wanted = guard;
+            if on && late.timed_out() {
+                break;
+            }
+        }
+    }
+}
+
+fn read_keys(conn: &Connection) {
+    /// 앱에 따라 조합 글쇠의 눌림은 오지 않는다. 함께 온 상태에서 읽는다.
+    const MODIFIERS: [(u32, [u16; 2]); 4] = [(1, [42, 54]), (4, [29, 97]), (8, [56, 100]), (64, [125, 126])];
+    // 상태만으로는 왼쪽인지 오른쪽인지 모른다. 마지막에 온 쪽으로 본다.
+    let mut last = MODIFIERS.map(|(_, sides)| sides[0]);
+    for m in MessageIterator::from(conn).flatten() {
+        let header = m.header();
+        if m.message_type() != zbus::message::Type::Signal
+            || header.interface().is_none_or(|i| i.as_str() != IM_INTERFACE)
+            || header.member().is_none_or(|n| n.as_str() != "KeyPressed")
+        {
+            continue;
+        }
+        let sender = header.sender().map(zbus::names::UniqueName::as_str);
+        if sender.is_none() || sender != DAEMON.lock().unwrap_or_else(PoisonError::into_inner).as_deref() {
+            continue;
+        }
+        let Ok((code, state)) = m.body().deserialize::<(u32, u32)>() else { continue };
+        let Ok(code) = u16::try_from(code) else { continue };
+        post(Event::RealKey(code, Stroke::Tap));
+        for ((bit, sides), last) in MODIFIERS.iter().zip(&mut last) {
+            if sides.contains(&code) {
+                *last = code;
+            } else if state & bit != 0 {
+                post(Event::RealKey(*last, Stroke::Tap));
+            }
+        }
+    }
+}
+
 /// 단일 인스턴스 이름을 얻고 명령을 받기 시작한다. `Err(true)` 는 이미 다른 인스턴스가 있다는 뜻이다.
 pub fn start() -> Result<Instance, bool> {
     let build = || -> zbus::Result<Connection> { connection::Builder::session()?.serve_at(path(), Service)?.build() };
     let conn = build().map_err(|_| false)?;
     match conn.request_name_with_flags(name(), RequestNameFlags::DoNotQueue.into()) {
-        Ok(_) => Ok(Instance { _conn: conn }),
+        Ok(_) => {
+            let _ = OWNER.set(conn.clone());
+            Ok(Instance { _conn: conn })
+        }
         Err(zbus::Error::NameTaken) => Err(true),
         Err(_) => Err(false),
     }
@@ -251,11 +335,25 @@ pub fn watch_stdin() {
                 "show" => post(Event::Command(Command::Show)),
                 "hide" => post(Event::Command(Command::Hide)),
                 "toggle" => post(Event::Command(Command::Toggle)),
-                _ => {}
+                other => {
+                    if let Some((code, stroke)) = real_key(other) {
+                        post(Event::RealKey(code, stroke));
+                    }
+                }
             }
         }
         post(Event::Quit);
     });
+}
+
+/// 확장이 알려 준 실제 글쇠: `key 30+`(누름), `key 30-`(뗌).
+fn real_key(line: &str) -> Option<(u16, Stroke)> {
+    let key = line.strip_prefix("key ")?;
+    let (code, stroke) = match key.strip_suffix('+') {
+        Some(code) => (code, Stroke::Down),
+        None => (key.strip_suffix('-')?, Stroke::Up),
+    };
+    Some((code.parse().ok()?, stroke))
 }
 
 /// 켜짐·꺼짐만 읽는 길. X11 은 서버에 묻고, Wayland 는 키보드 표시등을 읽는다(앱에 알려 주는 공통 규약이

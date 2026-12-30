@@ -36,13 +36,12 @@ pub enum BoardKind {
     Compact,
     /// 왼쪽 절반 아래에 오른쪽 절반을 쌓은 좁은 판.
     OneHand,
+    /// 없앤 「키패드 한글」 판을 골라 두었던 설정은 이 판으로 읽는다.
+    #[serde(alias = "keypad")]
     Numpad,
-    /// 천지인·나랏글 같은 키패드 자판의 열두 글쇠.
-    Keypad,
 }
 
-pub const BOARDS: [BoardKind; 5] =
-    [BoardKind::Full, BoardKind::Compact, BoardKind::OneHand, BoardKind::Numpad, BoardKind::Keypad];
+pub const BOARDS: [BoardKind; 4] = [BoardKind::Full, BoardKind::Compact, BoardKind::OneHand, BoardKind::Numpad];
 
 /// 도구 단추.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,11 +65,7 @@ pub enum Tool {
 pub enum Action {
     /// evdev 번호.
     Key(u16),
-    /// 키패드 자판의 글쇠. 휴대폰 글쇠판을 위에서 아래로, 왼쪽에서 오른쪽으로 센 줄과 칸.
-    Pad(u8, u8),
-    /// 키패드 자판에서 글자를 끊고 다음 글자로(숫자패드 `+`).
-    PadNext,
-    /// 키패드 자판을 바꾼다.
+    /// 키패드 자판을 바꾼다(숫자패드 팝업).
     PadLayout,
     Modifier(Modifier),
     HoldModifiers,
@@ -131,6 +126,8 @@ pub enum ShapeKind {
     Trough,
     Card,
     Line,
+    /// 창이 비칠 때 글의 뒤를 받친다. 비치지 않으면 보이지 않는다.
+    Backing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -166,9 +163,6 @@ pub struct Bar<'a> {
     /// 이름(번역 열쇠)을 도구 줄 글자 크기로 적은 폭.
     pub text: &'a dyn Fn(&str) -> f32,
 }
-
-/// 키패드 자판의 「다음 글자」가 보내는 숫자패드 `+`.
-pub const PAD_NEXT: u16 = 78;
 
 /// 키패드 자판의 자리가 보낼 숫자패드 글쇠. `by_digit` 는 엔진 설정 `keypad_arrangement` 가 `digit`,
 /// 곧 숫자패드의 1·2·3 이 휴대폰의 맨 윗줄 구실을 하는가이다.
@@ -293,7 +287,7 @@ const SWITCH: Action = Action::SwitchWindow;
 
 /// 도구 줄에 이름을 옆으로 적을 만큼 넓지 않은 판인가.
 pub fn is_narrow(kind: BoardKind) -> bool {
-    matches!(kind, BoardKind::OneHand | BoardKind::Numpad | BoardKind::Keypad)
+    matches!(kind, BoardKind::OneHand | BoardKind::Numpad)
 }
 
 /// 판을 만든다.
@@ -304,7 +298,7 @@ pub fn build(kind: BoardKind, bar: &Bar) -> Board {
         BoardKind::Full => 18.3,
         BoardKind::Compact => 15.0,
         BoardKind::OneHand => 8.0,
-        BoardKind::Numpad | BoardKind::Keypad => 6.0,
+        BoardKind::Numpad => 6.0,
     };
     let mut b = Builder::new();
     let title = if is_narrow(kind) {
@@ -399,7 +393,6 @@ pub fn build(kind: BoardKind, bar: &Bar) -> Board {
                 b.row(0.0, KEYS, row);
             }
         }
-        BoardKind::Keypad => keypad_rows(&mut b),
     }
     let foot = is_narrow(kind) || bar.view_only || bar.foot;
     Board {
@@ -411,31 +404,6 @@ pub fn build(kind: BoardKind, bar: &Bar) -> Board {
         title,
         foot,
     }
-}
-
-/// 키패드 자판: 열두 글쇠와 오른쪽 기둥, 아랫줄. 떨리는 손과 머물기에 맞게 크게 놓는다.
-fn keypad_rows(b: &mut Builder) {
-    const KEY: f32 = 1.45;
-    const COLUMN: f32 = 6.0 - 3.0 * KEY;
-    let side: [Item; 4] = [
-        key(14, COLUMN, "@erase"),
-        (Action::PadNext, COLUMN, None, ""),
-        key(57, COLUMN, "Space"),
-        key(28, COLUMN, "Enter"),
-    ];
-    b.h = px(58.0);
-    for (row, item) in (0..).zip(side) {
-        let keys: Vec<Item> = (0..3).map(|col| (Action::Pad(row, col), KEY, None, "")).collect();
-        b.row_at(3.0 * KEY, b.y, SIDE, &[item]);
-        b.row(0.0, KEYS, &keys);
-    }
-    b.row(0.0, SIDE, &[
-        key(122, KEY, SPECIAL_HANGUL),
-        (Action::PadLayout, KEY, None, "@pad_layout"),
-        key(123, 1.1, SPECIAL_HANJA),
-        key(105, 1.0, "←"),
-        key(106, 1.0, "→"),
-    ]);
 }
 
 /// 좁은 판의 도구 줄. 칸이 너무 좁아지지 않게 줄을 나누고, 줄마다 폭을 꽉 채운다.
@@ -487,8 +455,8 @@ fn wide_bar(b: &mut Builder, width: f32, kind: BoardKind, bar: &Bar) -> (f32, f3
     let left_over = width - GRIP - px(12.0) - TITLE - used;
     let width_of = |n: &str| ((bar.text)(&n[1..]) + px(24.0)).max(1.0);
     let names = [
-        ["@board_full", "@board_compact", "@board_one_hand", "@board_numpad", "@board_keypad"],
-        ["@board_full_short", "@board_compact_short", "@board_one_hand_short", "@board_numpad_short", "@board_keypad_short"],
+        ["@board_full", "@board_compact", "@board_one_hand", "@board_numpad"],
+        ["@board_full_short", "@board_compact_short", "@board_one_hand_short", "@board_numpad_short"],
     ];
     let fits = names.into_iter().find(|set| set.iter().map(|n| width_of(n)).sum::<f32>() + px(6.0) <= left_over);
     let names = fits.filter(|_| !bar.view_only);
@@ -558,6 +526,7 @@ pub fn settings(items: &[(usize, Control)], pages: &[&'static str], bar: &Bar) -
         let y = BAR + nav_h * unim_num::usize_to_f32(i);
         b.put(NAV, (PAD, y, NAV_W, nav_h), Action::SettingsPage(i), name);
     }
+    b.shape(ShapeKind::Backing, (PAD, BAR, NAV_W, SETTING_ROW * unim_num::usize_to_f32(SETTINGS_ROWS)));
     let card = PAD + NAV_W + px(8.0);
     let card_w = PAD + WIDTH - card;
     let end = card + card_w - px(10.0);
@@ -750,12 +719,12 @@ mod tests {
             assert_tiled(&picked, &format!("{kind:?} 짧은 이름"));
             assert_eq!(picked.cells.iter().any(|c| matches!(c.action, Action::Board(_))), !is_narrow(kind));
             let letters = b.cells.iter().filter(|c| c.ascii.is_some()).count();
-            assert_eq!(letters, if matches!(kind, BoardKind::Numpad | BoardKind::Keypad) { 0 } else { 47 }, "{kind:?}");
+            assert_eq!(letters, if kind == BoardKind::Numpad { 0 } else { 47 }, "{kind:?}");
             for wanted in [Action::Tool(Tool::Settings), Action::Tool(Tool::Hide), Action::Key(122)] {
                 assert!(b.cells.iter().any(|c| c.action == wanted), "{kind:?} {wanted:?}");
             }
         }
-        let rows = [(0, Control::Segments(5)), (1, Control::Stepper), (2, Control::Switch)];
+        let rows = [(0, Control::Segments(4)), (1, Control::Stepper), (2, Control::Switch)];
         assert_tiled(&settings(&rows, &["@a", "@b"], &bar(&[], false)), "설정");
         assert_tiled(&numpad_popup(), "팝업");
     }

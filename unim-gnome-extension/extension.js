@@ -271,6 +271,10 @@ export default class UnimExtension extends Extension {
         try {
             // 1. UnimInputMethod 생성 (Clutter.InputMethod 서브클래스, seat 등록은 KeyHandler가 담당)
             this._inputMethod = new UnimInputMethod();
+            this._inputMethod.setRealKeyHandler((code, down) => {
+                this._screenKeyboard?.realKey(code, down);
+                this._keypadPopup?.realKey(code, down);
+            });
 
             // 2. DBus 연결 (enable() 본체에서 이미 생성된 instance 사용)
             if (!this._dbusIME) {

@@ -130,6 +130,9 @@ impl Worker {
                     modifier: ModifierState::from_x11_mask(state),
                     password_block: engine.content_purpose().should_block_hangul(),
                 };
+                if !input.password_block {
+                    crate::key_echo::note(keycode, state);
+                }
                 match self.st.press_key(engine, input, &mut follow) {
                     ControlFlow::Continue(resp) => resp,
                     ControlFlow::Break(early) => {
@@ -226,7 +229,8 @@ impl WorkerState {
         // 음성 입력 단축키 자동반복 판정 — 홀드 한 번에 Toggle 이 두 번 불리지 않게 엔진에
         // 알린다(반복은 소비만 하고 신호 없음). ignore_key_repeat 설정과 무관하게 항상 동작.
         // aware 프런트(Qt/GNOME/Wayland)는 state 비트, unaware(GTK3/4·XIM)는 시간창 추정.
-        let voice_repeat = if engine.is_voice_hotkey(key, modifier) {
+        let hotkey = engine.is_voice_hotkey(key, modifier) || engine.is_screen_keyboard_hotkey(key, modifier);
+        let voice_repeat = if hotkey {
             let now = std::time::Instant::now();
             let inferred = infer_repeat_within(
                 self.last_voice_presses.get(&context_id),
@@ -755,6 +759,11 @@ fn drain_key_signals(engine: &mut InputEngine, password_block: bool) {
             }
             crate::voice_client::call_detached("Toggle");
         }
+    }
+
+    // 화면 키보드는 비밀번호 칸에서도 켤 수 있다(글쇠를 보낼 뿐 글을 읽지 않는다).
+    if engine.take_screen_keyboard_toggle() {
+        super::snippet_host::spawn_program("unim-osk", &["--toggle"]);
     }
 
     // 음성 입력 중 Esc 드레인: 엔진이 이미 소비했다(조합·팝업·비밀번호 칸이면 신호 없음).

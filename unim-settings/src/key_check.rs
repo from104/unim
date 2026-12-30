@@ -27,7 +27,7 @@ pub(super) struct InvalidKeys {
     pub(super) toggle: Vec<String>,
     pub(super) hanja: Vec<String>,
     pub(super) auto_english: Vec<String>,
-    /// ATF 토글 3필드(전체·정방향·역방향)와 음성 입력 토글 합산 — 종전 단일 경고 문구를 유지한다.
+    /// ATF 토글 3필드(전체·정방향·역방향)와 음성 입력·화면 키보드 토글 합산 — 종전 단일 경고 문구를 유지한다.
     pub(super) atf: Vec<String>,
 }
 
@@ -83,6 +83,7 @@ pub(crate) fn collect_invalid_keys(cfg: &Config) -> InvalidKeys {
             .chain(&e.auto_typefix.toggle_reverse_keys)
             // 음성 입력 토글 단축키도 같은 표기·같은 파서 — 무효 표기는 같은 경고 묶음에 합산한다.
             .chain(&e.voice.toggle_keys)
+            .chain(&e.screen_keyboard_keys)
             .filter(|k| InputEngine::parse_atf_hotkey(k).is_none())
             .cloned()
             .collect(),

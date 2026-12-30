@@ -210,6 +210,7 @@ pub static KEYS: &[Key] = &[
         Ok(())
     }),
     flag!("layout", "korean-keypad-popup", korean.keypad_popup),
+    int!("layout", "korean-keypad-popup-opacity", korean.keypad_popup_opacity, 50, 100),
     Key::new("layout", "english-layout", "choice", english_layouts, |c| {
         json!(c.engine.english.layout)
     }, |c, v| {
@@ -222,6 +223,7 @@ pub static KEYS: &[Key] = &[
     choice!("mode", "commit-unit", korean.commit_unit, UNITS),
     list!("mode", "word-mode-apps", korean.word_mode_apps),
     Key::new("mode", "app-rules", "json", Vec::new, app_rules, set_app_rules),
+    shortcut!("mode", "screen-keyboard-keys", screen_keyboard_keys, Role::ScreenKeyboard),
     flag!("mode", "auto-english", auto_english.enabled),
     shortcut!("mode", "auto-english-keys", auto_english.trigger_keys, Role::AutoEnglish),
     flag!("mode", "toggle-announce-beep", toggle_announce_beep),

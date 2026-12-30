@@ -14,17 +14,18 @@ use unim::config::Config;
 use unim::input_engine::InputEngine;
 use unim::keycode::KeyCode;
 
-use crate::core::board::{self, Action, Bar, Board, BoardKind, Cell, Control, SETTINGS_ROWS, ShapeKind, Tool};
+use crate::core::board::{self, Action, Bar, Board, Cell, Control, SETTINGS_ROWS, ShapeKind, Tool};
 use crate::core::modifier::{Latch, Modifier, Modifiers};
-use crate::core::pointer::{Dwell, Pointer, Target};
+use crate::core::pointer::{Pointer, Target};
+use crate::core::real_keys::RealKeys;
 use crate::core::scan::Scanner;
 use crate::core::{KeyBurst, Ms};
 use crate::inject::{Injector, Route};
-use crate::labels::{Keypad, Layouts, Turn, a11y_name};
+use crate::labels::{Layouts, Turn, a11y_name};
 use crate::legend;
 use crate::session::gamepad::Gamepad;
 use crate::session::{self, Command, Event};
-use crate::settings::{Feedback, Item, PAGE_NAMES, Settings, Shown, SwitchMode, Theme, pages};
+use crate::settings::{Feedback, Item, PAGE_NAMES, Settings, Shown, SwitchMode, Theme, pages, whole_opacity};
 use crate::window::{self, Rect, SwitchKeyGrab};
 use crate::{CellView, OskWindow, ShapeView, icons};
 
@@ -33,6 +34,8 @@ const TICK: Duration = Duration::from_millis(33);
 const SCREEN_CHECK: Duration = Duration::from_secs(1);
 /// 누름을 알리는 강조·번쩍임이 남는 시간.
 pub const FLASH_MS: Ms = 120;
+/// 보낸 글쇠가 입력기를 거쳐 되돌아오기까지 넉넉한 시간.
+const ECHO_MS: Ms = 400;
 /// 안내 문구가 남는 시간.
 const NOTICE_MS: Ms = 6000;
 /// 입력 칸을 떠난 뒤 저절로 숨기까지.
@@ -72,12 +75,13 @@ struct App {
     /// 창을 둔 자리와 크기(물리 픽셀).
     placed: Option<(i32, i32, i32, i32)>,
     layouts: Layouts,
-    keypad: Keypad,
     korean: bool,
     toggle_code: u16,
     hanja_code: u16,
     /// 전환키로 정해 둔 글쇠들. 되풀이하면 상태가 뒤집힌다.
     switch_codes: Vec<u16>,
+    /// 그 가운데 한/영 전환키.
+    toggle_codes: Vec<u16>,
 
     pointer: Pointer,
     scanner: Option<Scanner>,
@@ -104,6 +108,10 @@ struct App {
     area: Option<Rect>,
     drag: Option<Drag>,
     pressed: Option<(usize, Ms)>,
+    /// 실제 키보드로 누르고 있는 글쇠.
+    real: RealKeys,
+    /// 방금 보낸 글쇠와 때. 입력기는 이것도 실제 글쇠로 알려 온다.
+    sent: Vec<(u16, Ms)>,
     flash_until: Ms,
     notice: Option<(String, Ms)>,
     system: (bool, f32),
@@ -147,11 +155,13 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
             board: Board { width: 1.0, height: 1.0, ..Board::default() },
             placed: None,
             layouts: Layouts::load(),
-            keypad: Keypad::default(),
             korean: false,
             toggle_code: 122,
             hanja_code: 123,
             switch_codes: Vec::new(),
+            toggle_codes: Vec::new(),
+            real: RealKeys::default(),
+            sent: Vec::new(),
             scanner: None,
             last_switch: [None; 2],
             mods: Modifiers::default(),
@@ -228,6 +238,7 @@ impl App {
         }
         let Some(ui) = self.ui.upgrade() else { return };
         self.visible = true;
+        self.watch_real_keys();
         self.report_visible();
         self.system = session::system_look();
         // 창을 만들 때 정해지므로 띄우기 전에 알려야 한다.
@@ -292,6 +303,13 @@ impl App {
         }
     }
 
+    /// 창이 떠 있고 설정이 켜져 있는 동안만 실제로 누른 글쇠를 받는다.
+    fn watch_real_keys(&mut self) {
+        self.real.clear();
+        // 파이프로 이어진 확장은 누름과 뗌을 모두 알려 준다.
+        session::watch_keys(!self.pipe && self.visible && self.settings.real_keys && !self.locked);
+    }
+
     fn report_visible(&self) {
         if self.pipe {
             session::report_visible(self.visible);
@@ -312,6 +330,7 @@ impl App {
         self.switch_key = None;
         if self.settings.auto_show {
             self.visible = false;
+            self.watch_real_keys();
             self.report_visible();
             self.auto_shown = false;
             self.hide_at = None;
@@ -371,7 +390,12 @@ impl App {
             let faded = self.view_only && self.faded;
             let pass = self.view_only && self.pass_through;
             ui.window().with_winit_window(|w| {
-                window::set_opacity(w, if faded { 55 } else { 100 }, pass);
+                let own = if window::blends() || self.settings.high_contrast(self.system.0) {
+                    100
+                } else {
+                    whole_opacity(self.settings.opacity_pct)
+                };
+                window::set_opacity(w, if faded { 55 } else { own }, pass);
                 let _ = w.set_cursor_hittest(!pass);
             });
         }
@@ -418,11 +442,6 @@ impl App {
             self.mods = Modifiers::default();
         }
         self.pointer.config = self.settings.pointer();
-        if self.keypad.repeat_timeout_ms > 0 {
-            // 엔진이 새 글자로 보기 전에 다음 누름이 닿아야 글자가 바뀐다.
-            let limit = u64::from(self.keypad.repeat_timeout_ms) * 2 / 3;
-            self.pointer.config.cycle_again_ms = self.pointer.config.cycle_again_ms.min(limit);
-        }
         self.pointer.config.dwell &= self.settings.switch == SwitchMode::Off;
         self.scanner = (self.settings.switch != SwitchMode::Off).then(|| {
             let auto = (self.settings.switch == SwitchMode::One).then_some(self.settings.scan_ms.into());
@@ -445,6 +464,8 @@ impl App {
         ui.set_about_open(self.page == Page::About);
         ui.set_text_scale(text_scale);
         ui.set_high_contrast(self.settings.high_contrast(self.system.0));
+        // 뒤에 무엇이 있든 설정과 프로그램 정보는 또렷해야 한다. 값을 고르는 동안에는 비친 모습을 보인다.
+        ui.set_solid(if window::blends() { unim_num::u32_to_f32(self.settings.opacity_pct) / 100.0 } else { 1.0 });
         match self.settings.theme {
             Theme::Light => ui.invoke_set_dark(false),
             Theme::Dark => ui.invoke_set_dark(true),
@@ -485,6 +506,11 @@ impl App {
         } else {
             None
         };
+        let real = if self.page == Page::Keys {
+            self.real.cells(&self.board, &self.toggle_codes, now)
+        } else {
+            Vec::new()
+        };
         let views: Vec<CellView> = self
             .board
             .cells
@@ -494,7 +520,7 @@ impl App {
                 let mut v = self.view_of(c, now);
                 legend::fit(&mut v, c.w, scale);
                 (v.x, v.y, v.w, v.h) = (c.x * unit, c.y * unit, c.w * unit, c.h * unit);
-                v.pressed = pressed == Some(i);
+                v.pressed = pressed == Some(i) || real.contains(&i);
                 v.lit = lit.contains(&i);
                 v
             })
@@ -581,12 +607,6 @@ impl App {
             v.name = a11y_name(&f, self.korean).into();
             return v;
         }
-        if let Action::Pad(row, col) = c.action {
-            let digit = board::pad_digit(board::pad_code(row, col, self.keypad.by_digit));
-            // 영문 상태에서는 숫자가 그대로 들어간다.
-            let label = self.keypad.label(row, col).filter(|_| self.korean || self.view_only);
-            return legend::pad(label, digit, 24.0);
-        }
         let mut v = CellView {
             style: match c.action {
                 Action::Key(28 | 96) if !self.view_only => legend::GO,
@@ -649,16 +669,6 @@ impl App {
                 }
                 if let Some(k) = key_name(code) {
                     spoken = word(k);
-                }
-            }
-            Action::PadNext if self.keypad.on() && self.korean => spoken = word("pad_next"),
-            Action::PadNext => spoken = board::pad_digit(board::PAD_NEXT).to_string(),
-            Action::PadLayout => {
-                state = self.keypad.name().unwrap_or_else(|| word("off"));
-                if self.keypad.on() {
-                    (text, v.weight) = (Some(state.clone()), 600);
-                } else {
-                    v.sub = state.clone().into();
                 }
             }
             Action::HoldModifiers => {
@@ -771,12 +781,6 @@ impl App {
             return (format!("{} · {why}", t!("status_view_only")), true);
         }
         let mode = if self.korean { t!("mode_ko") } else { t!("mode_en") };
-        if self.settings.board == BoardKind::Keypad {
-            return match self.keypad.name() {
-                Some(name) => (format!("{mode} · {name}"), false),
-                None => (t!("status_pad_off").into_owned(), true),
-            };
-        }
         (format!("{mode} · {}", self.layouts.korean_name()), false)
     }
 
@@ -796,11 +800,7 @@ impl App {
             cell,
             repeats: c.repeats() && !switches && !self.view_only,
             on_release: c.action == Action::Tool(Tool::Move),
-            dwell: match c.action {
-                _ if self.resting && !rest => Dwell::Never,
-                Action::Pad(row, col) if self.korean && self.keypad.cycles(row, col) => Dwell::Cycles,
-                _ => Dwell::Fires,
-            },
+            dwell: !self.resting || rest,
         })
     }
 
@@ -926,13 +926,13 @@ impl App {
             return;
         }
         // 누름 말고 다른 일을 하는 칸은 창 바꾸기를 끝낸다.
-        if !matches!(cell.action, Action::Key(_) | Action::Pad(..) | Action::PadNext | Action::SwitchWindow | Action::HoldModifiers) {
+        if !matches!(cell.action, Action::Key(_) | Action::SwitchWindow | Action::HoldModifiers) {
             let burst = self.mods.end_switching();
             self.injector.send(burst);
         }
         let mut layout_changed = false;
         match cell.action {
-            Action::Key(_) | Action::Pad(..) | Action::PadNext | Action::HoldModifiers | Action::SwitchWindow
+            Action::Key(_) | Action::HoldModifiers | Action::SwitchWindow
                 if self.view_only => {}
             Action::Key(code) => {
                 let code = match code {
@@ -947,9 +947,6 @@ impl App {
                 }
                 self.send(burst);
             }
-            Action::Pad(row, col) => self.send_numpad(board::pad_code(row, col, self.keypad.by_digit)),
-            Action::PadNext => self.send_numpad(board::PAD_NEXT),
-            Action::PadLayout => self.next_keypad(),
             Action::Modifier(Modifier::Shift) if self.view_only => self.view_shift = !self.view_shift,
             Action::Modifier(_) if self.view_only => {}
             Action::Modifier(m) => self.mods.press(m),
@@ -1012,7 +1009,7 @@ impl App {
                 self.apply_autostart();
                 layout_changed = true;
             }
-            Action::Label(_) | Action::Value(_) => {}
+            Action::PadLayout | Action::Label(_) | Action::Value(_) => {}
         }
         self.feedback(now);
         if layout_changed && self.visible {
@@ -1025,13 +1022,10 @@ impl App {
 
     fn send(&mut self, burst: KeyBurst) {
         self.warn_if_elevated();
+        let now = self.now();
+        self.sent.retain(|(_, at)| now < at + ECHO_MS);
+        self.sent.extend(burst.iter().map(|k| (k.code, now)));
         self.injector.send(burst);
-    }
-
-    fn send_numpad(&mut self, code: u16) {
-        self.warn_if_elevated();
-        let burst = self.mods.tap(code);
-        self.injector.send_numpad(burst);
     }
 
     #[cfg_attr(not(windows), allow(clippy::unused_self, clippy::needless_pass_by_ref_mut))]
@@ -1039,19 +1033,6 @@ impl App {
         #[cfg(windows)]
         if crate::inject::foreground_is_elevated() {
             self.say("notice_elevated");
-        }
-    }
-
-    /// 키패드 자판을 다음 것으로 바꾼다. UNIM 설정이라 실제 숫자패드에도 똑같이 적용된다.
-    fn next_keypad(&mut self) {
-        let name = self.keypad.next();
-        if !session::set_keypad_layout(&name) {
-            self.say("notice_save_failed");
-            return;
-        }
-        self.read_engine_config();
-        if self.keypad.on() {
-            self.say("notice_pad");
         }
     }
 
@@ -1132,6 +1113,8 @@ impl App {
                 }
             }
             Item::Autostart | Item::AutoShow => self.apply_autostart(),
+            Item::Opacity => self.apply_opacity(),
+            Item::RealKeys => self.watch_real_keys(),
             Item::Theme if self.settings.theme == Theme::System => self.say("notice_theme"),
             _ => {}
         }
@@ -1177,14 +1160,14 @@ impl App {
         });
     }
 
-    /// 엔진 설정에서 한/영·한자 칸이 보낼 글쇠와 키패드 자판을 읽는다.
+    /// 엔진 설정에서 한/영·한자 칸이 보낼 글쇠를 읽는다.
     fn read_engine_config(&mut self) {
         let config = Config::load_from_default_path();
         let engine = &config.engine;
         self.toggle_code = code_for(&engine.toggle_keys, 122);
         self.hanja_code = code_for(&engine.hanja_keys, 123);
-        self.keypad = Keypad::load(&config);
-        self.switch_codes = [codes(&engine.toggle_keys), codes(&engine.hanja_keys)].concat();
+        self.toggle_codes = codes(&engine.toggle_keys);
+        self.switch_codes = [self.toggle_codes.clone(), codes(&engine.hanja_keys)].concat();
     }
 
     // ── 사건과 시간 ───────────────────────────────────────────────────────
@@ -1204,6 +1187,12 @@ impl App {
                     (Command::Hide, false) => {}
                 }
             }
+            Event::RealKey(code, stroke) if self.visible && self.settings.real_keys => {
+                let now = self.now();
+                if !self.sent.iter().any(|(own, at)| *own == code && now < at + ECHO_MS) {
+                    self.real.stroke(code, stroke, now);
+                }
+            }
             Event::Mode(korean) => self.korean = korean,
             Event::ConfigChanged => {
                 self.layouts = Layouts::load();
@@ -1220,14 +1209,16 @@ impl App {
                     self.hide_at = Some(self.now() + AUTO_HIDE_MS);
                 }
             }
-            Event::Target(_) | Event::NumLock(_) => {}
+            Event::Target(_) | Event::NumLock(_) | Event::RealKey(..) => {}
             Event::Lock => {
                 self.clear_input();
                 self.locked = true;
+                self.watch_real_keys();
                 self.switch_key = None;
             }
             Event::Unlock => {
                 self.locked = false;
+                self.watch_real_keys();
                 self.apply_switch_key();
             }
             Event::Switch(which) => {
@@ -1288,6 +1279,7 @@ impl App {
             || self.mods.needs_tick()
             || self.scanner.as_ref().is_some_and(Scanner::needs_tick)
             || self.pressed.is_some()
+            || self.real.any()
             || self.notice.is_some()
             || self.hide_at.is_some()
             || now < self.flash_until;

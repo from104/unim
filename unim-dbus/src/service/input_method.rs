@@ -653,6 +653,20 @@ impl InputMethodService {
         INPUT_TARGET_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// 눌린 글쇠의 번호를 부른 연결에만 `KeyPressed(evdev, state)` 신호로 알린다(비밀번호 칸은 뺀다).
+    /// 화면 키보드와 숫자패드 팝업만 부를 수 있다. 10초 안에 다시 부르지 않으면 그만둔다.
+    #[allow(clippy::unused_self, reason = "zbus #[interface] 메서드는 객체 상태를 쓰지 않아도 &self 를 받아야 한다")]
+    async fn watch_keys(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+        #[zbus(connection)] conn: &zbus::Connection,
+        on: bool,
+    ) -> zbus::fdo::Result<()> {
+        let denied = || zbus::fdo::Error::AccessDenied("only the UNIM on-screen keyboard may watch keys".into());
+        let who = hdr.sender().ok_or_else(denied)?;
+        if crate::key_echo::watch(conn, who.clone(), on).await { Ok(()) } else { Err(denied()) }
+    }
+
     /// 넣을 칸 유무가 바뀜(없음은 0.3초 늦춰 알린다). 음성 막대가 마이크를 사선·붉은색으로 그린다.
     #[zbus(signal)]
     async fn input_target_changed(signal_ctx: &SignalEmitter<'_>, ready: bool) -> zbus::Result<()>;
@@ -986,6 +1000,7 @@ impl InputMethodService {
             warn_invalid_keys("auto_typefix_toggle_reverse_keys", &atf.toggle_reverse_keys, is_atf);
             // 음성 입력 토글 단축키도 빈 목록이 정상 옵트아웃 — 경고만.
             warn_invalid_keys("voice_toggle_keys", &eng.voice.toggle_keys, is_atf);
+            warn_invalid_keys("screen_keyboard_keys", &eng.screen_keyboard_keys, is_atf);
             // 상용구: 엔진이 버리는 표기·규칙 밖 트리거는 기본값/무시로 읽히므로 경고만 한다
             // (손으로 고친 값 하나가 다른 설정 저장까지 막지 않게). 단일 키 SetConfig 는 반려한다.
             warn_invalid_keys("snippet_register_keys", &eng.snippet.register_keys, is_atf);

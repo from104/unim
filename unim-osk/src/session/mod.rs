@@ -6,6 +6,8 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use crate::core::real_keys::Stroke;
+
 pub mod gamepad;
 
 #[cfg(target_os = "linux")]
@@ -40,6 +42,8 @@ pub enum Event {
     Unlock,
     /// `NumLock` 이 켜지거나 꺼졌다(숫자패드 팝업만 본다).
     NumLock(bool),
+    /// 실제 키보드의 글쇠(evdev 번호). 비밀번호 칸의 것은 오지 않는다.
+    RealKey(u16, Stroke),
     /// 스위치(0 첫째, 1 둘째)를 눌렀다.
     Switch(u8),
     /// 글쇠를 보내는 길이 끊겼다.

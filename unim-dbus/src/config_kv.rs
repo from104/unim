@@ -101,6 +101,7 @@ fn korean_value(config: &Config, key: &str) -> Option<String> {
         "korean_keypad_layout" => config.engine.korean.keypad_layout.clone(),
         "korean_keypad_arrangement" => config.engine.korean.keypad_arrangement.as_str().to_string(),
         "korean_keypad_popup" => config.engine.korean.keypad_popup.to_string(),
+        "korean_keypad_popup_opacity" => config.engine.korean.keypad_popup_opacity.to_string(),
         "korean_keypad_repeat_timeout_ms" => config.engine.korean.keypad_repeat_timeout_ms.to_string(),
         _ => return None,
     };
@@ -234,6 +235,7 @@ fn general_value(config: &Config, key: &str) -> Option<String> {
         },
         "toggle_keys" => config.engine.toggle_keys.join(","),
         "hanja_keys" => config.engine.hanja_keys.join(","),
+        "screen_keyboard_keys" => config.engine.screen_keyboard_keys.join(","),
         "auto_english" => config.engine.auto_english.enabled.to_string(),
         "auto_english_keys" => config.engine.auto_english.trigger_keys.join(","),
         "toggle_announce_beep" => config.engine.toggle_announce_beep.to_string(),
@@ -332,6 +334,13 @@ fn set_korean(config: &mut Config, key: &str, value: &str) -> Result<()> {
                 .ok_or_else(|| invalid("Invalid value (position, digit)"))?;
         }
         "korean_keypad_popup" => config.engine.korean.keypad_popup = parse_bool(value)?,
+        "korean_keypad_popup_opacity" => {
+            let percent: u8 = parse_number(value)?;
+            if !(50..=100).contains(&percent) {
+                return Err(invalid("Invalid value (50-100)"));
+            }
+            config.engine.korean.keypad_popup_opacity = percent;
+        }
         "korean_keypad_repeat_timeout_ms" => {
             let ms: u16 = parse_number(value)?;
             if !KoreanConfig::is_valid_keypad_timeout(ms) {
@@ -569,6 +578,9 @@ fn set_general(config: &mut Config, key: &str, value: &str) -> Result<()> {
             config.engine.hanja_keys = required_keys("hanja_keys", value, |k| {
                 InputEngine::parse_switch_key(k).is_some()
             })?;
+        }
+        "screen_keyboard_keys" => {
+            config.engine.screen_keyboard_keys = optional_hotkeys(key, value);
         }
         "auto_english" => {
             config.engine.auto_english.enabled = parse_bool(value)?;

@@ -26,6 +26,7 @@ pub(super) fn keep_typed_text(saved: &mut EngineConfig, tried: &EngineConfig) {
     saved.hanja_keys.clone_from(&tried.hanja_keys);
     saved.korean.word_mode_apps.clone_from(&tried.korean.word_mode_apps);
     saved.auto_english.trigger_keys.clone_from(&tried.auto_english.trigger_keys);
+    saved.screen_keyboard_keys.clone_from(&tried.screen_keyboard_keys);
     saved.voice.toggle_keys.clone_from(&tried.voice.toggle_keys);
     let (s, t) = (&mut saved.auto_typefix, &tried.auto_typefix);
     s.toggle_enabled_keys.clone_from(&t.toggle_enabled_keys);
@@ -162,11 +163,11 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 /// 창이 열려 있는 동안 외부(데몬/CLI)에서 바뀐 값을 저장 시 되돌리지 않게 한다.
 ///
 /// UI-소유 필드(이 설정앱이 실제 편집하는 것):
-///   `engine.{default_category`, `mode_sharing`, `toggle_keys`, `hanja_keys`, `app_rules`,
+///   `engine.{default_category`, `mode_sharing`, `toggle_keys`, `hanja_keys`, `screen_keyboard_keys`, `app_rules`,
 ///           `toggle_announce_beep`, `auto_typefix`, `auto_english`, notify,
 ///           snippet.{enabled, trigger, `exclude_apps`, `register_keys`, `undo_keys`}},
 ///   engine.korean.{layout, `active_rule_sets`, `layout_rule_sets`, `bidirectional_combine`,
-///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `keypad_layout`, `keypad_popup`, `keypad_arrangement`, `keypad_repeat_timeout_ms`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
+///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `keypad_layout`, `keypad_popup`, `keypad_popup_opacity`, `keypad_arrangement`, `keypad_repeat_timeout_ms`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -187,6 +188,7 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
 
     merge_field(&mut d.default_category, be.map(|e| &e.default_category), &u.default_category);
     merge_field(&mut d.mode_sharing, be.map(|e| &e.mode_sharing), &u.mode_sharing);
+    merge_field(&mut d.screen_keyboard_keys, be.map(|e| &e.screen_keyboard_keys), &u.screen_keyboard_keys);
     merge_field(&mut d.toggle_keys, be.map(|e| &e.toggle_keys), &u.toggle_keys);
     merge_field(&mut d.hanja_keys, be.map(|e| &e.hanja_keys), &u.hanja_keys);
     merge_field(&mut d.app_rules, be.map(|e| &e.app_rules), &u.app_rules);
@@ -258,6 +260,11 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         &u.korean.keypad_repeat_timeout_ms,
     );
     merge_field(&mut d.korean.keypad_popup, bk.map(|k| &k.keypad_popup), &u.korean.keypad_popup);
+    merge_field(
+        &mut d.korean.keypad_popup_opacity,
+        bk.map(|k| &k.keypad_popup_opacity),
+        &u.korean.keypad_popup_opacity,
+    );
     merge_field(
         &mut d.korean.chord_window_ms,
         bk.map(|k| &k.chord_window_ms),

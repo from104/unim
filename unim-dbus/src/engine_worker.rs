@@ -111,8 +111,9 @@ fn external_commit_blocked(purpose: ContentPurpose) -> bool {
 /// `auto_typefix` 를 버리므로, 켜 두면 교체 확정 시 preedit 만 지워지고 한자는 삽입되지
 /// 않는다(데이터 유실). 끄면 단음절 확정(`commit`)으로 퇴화한다 — `word_gate_verdict`
 /// 의 프런트 제외 접두와 같은 기준.
-/// 음성 입력 서비스가 있을 때만 음성 단축키를 켠다(없으면 그 조합을 앱에 넘긴다).
-fn apply_voice_hotkeys(engine: &mut InputEngine, config: &Config) {
+/// 화면 키보드 단축키와 음성 단축키. 음성은 서비스가 있을 때만 켠다(없으면 그 조합을 앱에 넘긴다).
+fn apply_service_hotkeys(engine: &mut InputEngine, config: &Config) {
+    engine.set_screen_keyboard_hotkeys(config);
     if crate::voice_client::is_available() {
         engine.set_voice_hotkeys(config);
     } else {
@@ -128,7 +129,7 @@ fn new_daemon_engine(config: &Config, window_id: &str) -> InputEngine {
     // 모음 끌어오기(순아래 두벌식)의 확정 글자 교체도 같은 통로(AutoTypefixApply)를 쓴다.
     engine.set_vowel_pull_retract_capable(host_emits_hanja_replacement(window_id));
     // 데몬은 음성 입력 토글 단축키를 처리하는 호스트다 — 켜지 않은 엔진은 그 조합을 소비하지 않는다.
-    apply_voice_hotkeys(&mut engine, config);
+    apply_service_hotkeys(&mut engine, config);
     engine.set_client_tag(client_tag_from_window_id(window_id));
     engine
 }
@@ -533,7 +534,7 @@ impl Worker {
             // (로그 중복 억제는 엔진 파서 쪽 `log_state_changed` 게이트가 담당 — word_gate 와 같은 결.)
             engine.set_atf_hotkeys(&self.st.config);
             // 음성 입력 토글 단축키도 같은 방식으로 즉시 재적용한다(서비스가 있을 때만).
-            apply_voice_hotkeys(engine, &self.st.config);
+            apply_service_hotkeys(engine, &self.st.config);
             // 한/영 전환키·한자키 재적용: 종전엔 toggle_keys/hanja_keys 가 이 리로드
             // 루프에서 재파싱되지 않아, GUI/CLI 로 전환·한자 키를 편집해도 재로그인
             // 전까지 옛 키가 살아있는 live-reload 갭이 있었다(F4). set_switch_keys 로

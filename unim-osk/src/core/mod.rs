@@ -4,6 +4,7 @@ pub mod board;
 pub mod modifier;
 pub mod num_lock;
 pub mod pointer;
+pub mod real_keys;
 pub mod scan;
 
 /// 단조 시계의 밀리초.

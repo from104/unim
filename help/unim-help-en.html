@@ -963,7 +963,8 @@ unim-cli config set hanja-output-format hangul-hanja
 </tbody></table>
 </div>
 <ul>
-<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app. The window does not show which key you pressed.</li>
+<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.</li>
+<li>Keys you press on the physical keypad light up in this window, except in password fields. To turn this off, open the screen keyboard's Settings and turn off "Show keys you press on the keyboard". Set how see-through the window is with "Small window opacity" (50 to 100%) in the settings app.</li>
 <li>The window comes with the screen keyboard (<code>unim-osk</code>) package. On Wayland, pressing <code>Num Lock</code> twice works only if the keyboard has a Num Lock light.</li>
 <li>Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.</li>
 <li>While Hanja or symbol candidates are open, digits pick a candidate, <code>0</code> goes to the next page and <code>/</code> cancels.</li>
@@ -1129,15 +1130,15 @@ clipboard (Ctrl+Shift+V).</li>
 </div>
 <hr />
 <h3 id="user-guide--513-screen-keyboard">5.13 Screen Keyboard</h3>
-<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); binding <code>unim-osk --toggle</code> to a shortcut is handy.</p>
+<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); set a shortcut that opens and closes it under "Screen keyboard shortcut" in the settings app, or with <code>unim-cli config set screen-keyboard-keys "Super+F10"</code>. There is no default shortcut.</p>
 <p>It sends <strong>keys</strong>, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.</p>
 <ul>
-<li><strong>Layout</strong>: pick full, compact, one-hand, number pad or Korean keypad at the top. On the last three, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.</li>
-<li><strong>Korean keypad</strong>: type Hangul with twelve keys, as on a phone. Each press of "Keypad" switches between Cheonjiin, Naratgul, Sky and off. This is the same setting as "Numeric keypad layout" in the settings app (§4.8), so it also applies to your physical keypad. Press "Next letter" between two letters on the same key. With dwell click on, staying on a key steps through its letters (<code>ㄱ</code>, <code>ㅋ</code>, <code>ㄲ</code>). If NumLock is off, it is turned on and stays on. Password fields get digits from this board, so switch to the number pad or compact board there.</li>
+<li><strong>Layout</strong>: pick full, compact, one-hand or number pad at the top. On the last two, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.</li>
+<li><strong>Keys you press</strong>: while the screen keyboard is open, keys pressed on your physical keyboard light up in the same place. Only keys that reach UNIM are shown, and none in password fields. UNIM cannot recognize a password prompt in a terminal, such as the one from <code>sudo</code>, so if someone can see your screen, turn off "Show keys you press on the keyboard" under Settings.</li>
 <li><strong>Shift, Ctrl, Alt</strong>: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.</li>
 <li><strong>View only</strong>: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.</li>
 <li><strong>Ways to press</strong> (under Settings): dwell click, type on press instead of release, minimum press time, ignore repeated presses, scanning with one or two switches, gamepad buttons as switches.</li>
-<li><strong>Looks</strong>: key size, text size, light, dark or high contrast, reduced motion, sound or flash on press.</li>
+<li><strong>Looks</strong>: key size, text size, opacity (50 to 100%), light, dark or high contrast, reduced motion, sound or flash on press.</li>
 </ul>
 <p>Good to know:</p>
 <ul>

@@ -17,13 +17,37 @@ pub(super) const POPUP_RELAY_METHODS: &[&str] = &[
     "CancelSpecialChar",
 ];
 
-/// `pid` 가 믿을 수 있는 팝업 서비스인가: 이 데몬 자신, 또는 실행 파일이 `unim-popup-service`
+/// `sender` 가 버스 이름 `name` 을 쥔 진짜 UNIM 프로그램 `program` 인가. 이름은 비어 있으면 아무나 쥘 수
+/// 있으므로 실행 파일까지 본다.
+pub(crate) async fn is_unim_program(
+    conn: &zbus::Connection,
+    sender: &zbus::names::UniqueName<'_>,
+    name: &'static str,
+    program: &str,
+) -> bool {
+    let Ok(dbus) = zbus::fdo::DBusProxy::new(conn).await else {
+        return false;
+    };
+    let Ok(name) = zbus::names::BusName::try_from(name) else {
+        return false;
+    };
+    match dbus.get_name_owner(name).await {
+        Ok(owner) if owner.as_str() == sender.as_str() => {}
+        _ => return false,
+    }
+    let Ok(pid) = dbus.get_connection_unix_process_id(zbus::names::BusName::from(sender.to_owned())).await else {
+        return false;
+    };
+    trusted_program_pid(pid, program)
+}
+
+/// `pid` 가 믿을 수 있는 `program` 인가: 이 데몬 자신, 또는 실행 파일 이름이 그것
 /// 이고 root 소유(패키지 설치)이거나 데몬과 짝인 설치 위치에 있을 때.
 /// 아무 곳에 둔 같은 이름의 프로그램이 이름만 선점한 경우는 믿지 않는다. 진짜 팝업
 /// 서비스의 대리 호출은 `POPUP_RELAY_METHODS` 로 범위를 좁히고, 팝업 서비스 자신도
 /// 호출자를 확인한다(`unim-popup-service` `PopupServer`).
 #[cfg(target_os = "linux")]
-pub(super) fn trusted_popup_service_pid(pid: u32) -> bool {
+fn trusted_program_pid(pid: u32, program: &str) -> bool {
     use std::os::unix::fs::MetadataExt;
     if pid == std::process::id() {
         return true;
@@ -35,7 +59,7 @@ pub(super) fn trusted_popup_service_pid(pid: u32) -> bool {
     let exe = std::path::PathBuf::from(
         exe.to_string_lossy().trim_end_matches(" (deleted)").to_string(),
     );
-    if exe.file_name().and_then(|n| n.to_str()) != Some("unim-popup-service") {
+    if exe.file_name().and_then(|n| n.to_str()) != Some(program) {
         return false;
     }
     // 데몬과 짝인 설치 위치: 같은 폴더(개발 빌드 target/…), 또는 make install 배치
@@ -44,23 +68,23 @@ pub(super) fn trusted_popup_service_pid(pid: u32) -> bool {
         .ok()
         .and_then(|me| me.parent().map(std::path::Path::to_path_buf))
         .is_some_and(|dir| {
-            exe == dir.join("unim-popup-service")
+            exe == dir.join(program)
                 || dir
                     .parent()
-                    .is_some_and(|p| exe == p.join("bin").join("unim-popup-service"))
+                    .is_some_and(|p| exe == p.join("bin").join(program))
         });
     let root_owned = std::fs::metadata(&exe).is_ok_and(|m| m.uid() == 0);
     paired || root_owned
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(super) fn trusted_popup_service_pid(pid: u32) -> bool {
+fn trusted_program_pid(pid: u32, _program: &str) -> bool {
     pid == std::process::id()
 }
 
 #[cfg(all(test, target_os = "linux"))]
 mod popup_trust_tests {
-    use super::trusted_popup_service_pid;
+    use super::trusted_program_pid;
 
     /// 다른 시험의 자식 프로세스로만 쓰인다 — 잠시 살아 있기만 한다.
     #[test]
@@ -93,7 +117,7 @@ mod popup_trust_tests {
         };
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(child.try_wait().expect("try_wait").is_none(), "자식이 일찍 끝남");
-        let trusted = trusted_popup_service_pid(child.id());
+        let trusted = trusted_program_pid(child.id(), "unim-popup-service");
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_file(&exe);
@@ -102,7 +126,7 @@ mod popup_trust_tests {
 
     #[test]
     fn self_is_trusted() {
-        assert!(trusted_popup_service_pid(std::process::id()));
+        assert!(trusted_program_pid(std::process::id(), "unim-popup-service"));
     }
 
     #[test]
