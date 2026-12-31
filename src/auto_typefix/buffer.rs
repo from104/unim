@@ -23,6 +23,10 @@ pub struct KeystrokeBuffer {
     pub committed_chars: usize,
     /// 역방향: 현재 preedit이 있는지
     pub has_preedit: bool,
+    /// 지금 조합 글자 수와 마지막 글쇠를 누르기 직전의 조합 글자 수. 홀로 남은 받침 뒤에 자음을 치면
+    /// 조합이 두 글자(`ㄷㄴ`)로 보인다.
+    preedit_chars: usize,
+    preedit_chars_before_key: usize,
     /// 라이브 조합(word 모드) 여부 — 호출자가 `engine.is_word_mode()`를 매 키 check 직전에
     /// 반영한다. ATF 순/역방향이 결과의 `replace_composition`(조합 `SetText` 치환) 여부를
     /// 판정할 때 읽는다. 기본 `false`(음절 모드) → 기존 surrounding-text 삭제 경로 바이트 동일.
@@ -35,6 +39,8 @@ impl Default for KeystrokeBuffer {
             entries: VecDeque::with_capacity(16),
             committed_chars: 0,
             has_preedit: false,
+            preedit_chars: 0,
+            preedit_chars_before_key: 0,
             word_mode: false,
         }
     }
@@ -58,6 +64,7 @@ impl KeystrokeBuffer {
             return false;
         }
 
+        self.preedit_chars_before_key = self.preedit_chars;
         self.entries.push_back(KeystrokeEntry {
             keycode,
             modifier,
@@ -71,6 +78,8 @@ impl KeystrokeBuffer {
         self.entries.clear();
         self.committed_chars = 0;
         self.has_preedit = false;
+        self.preedit_chars = 0;
+        self.preedit_chars_before_key = 0;
         // word_mode 는 mode 상태(버퍼 내용 아님)지만, 호출자가 매 키 check 직전 재설정하므로
         // 여기선 안전 기본값(false)으로 되돌린다 — clear 후 미설정 경로가 stale true 를 읽어
         // replace_composition 을 잘못 켜는 일을 원천 차단(무회귀 방어).
@@ -149,5 +158,12 @@ impl KeystrokeBuffer {
     /// preedit 변경 시 `has_preedit` 업데이트
     pub fn update_on_preedit(&mut self, preedit_str: &str) {
         self.has_preedit = !preedit_str.is_empty();
+        self.preedit_chars = preedit_str.chars().count();
+    }
+
+    /// 마지막 글쇠를 누르기 직전의 조합 글자 수
+    #[must_use]
+    pub fn preedit_chars_before_key(&self) -> usize {
+        self.preedit_chars_before_key
     }
 }

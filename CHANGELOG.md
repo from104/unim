@@ -84,6 +84,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Windows: after clearing English-mode text with Esc, Backspace and the like and typing again, AutoTypeFix also counted the keys of the cleared text and doubled characters (`wn` Esc `wnth` → `주주소`)
 - Korean-to-English conversion with Ahnmatae and Sebeolsik 390 no longer drops or changes letters of some syllables, such as `카` and `왜`
 - Korean-to-English conversion, both of selected text and with `unim-cli -d`, no longer deletes letters typed on their own such as `ㅠㅠ` and `ㅋㅋ`
+- On Linux, turning a word such as `process` typed in Korean mode into English also deleted the character before the word
+- On Linux, AutoTypeFix could delete other characters before the cursor if you clicked elsewhere in the middle of a word and kept typing, or did so after moving with the arrow keys in GTK apps (in GTK4 apps, also after Backspace in English mode)
 
 #### Typing
 
