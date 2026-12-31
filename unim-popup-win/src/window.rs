@@ -35,7 +35,7 @@ const CLASS_NAME: PCWSTR = windows::core::w!("UNIM_PopupRendererWnd");
 const FLASH_TIMER_ID: usize = 1;
 
 thread_local! {
-    /// UI 스레드 전용 — 현재 표시 중 상태. WM_PAINT/WM_DPICHANGED 가 참조한다.
+    /// UI 스레드 전용 — 현재 표시 중 상태. `WM_PAINT`/`WM_DPICHANGED` 가 참조한다.
     static UI_STATE: RefCell<UiState> = RefCell::new(UiState::default());
 }
 
