@@ -7,18 +7,18 @@
     {"key": "space", "expect": {"preedit": "", "committed": "대한민 "}}
    ]},
   {"name": "atf-forward-ctrl-z", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
-   "desc": "영→한 교정 직후 Ctrl+Z: 조합 중인 끝 음절까지 친 영문으로 돌아가고 앞 글은 그대로다",
+   "config": {"auto_typefix_rollback_detection": "false"}, "desc": "영→한 교정 직후 Ctrl+Z: 조합 중인 끝 음절까지 친 영문으로 돌아가고 앞 글은 그대로다",
    "steps": [
     {"keys": ["o", "k", "space", "d", "k", "s"], "expect": {"rendered": "ok 안"}},
     {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok dks"}},
     {"wait": 300, "expect": {"preedit": "", "committed": "ok dks"}}
    ]},
   {"name": "atf-reverse-ctrl-z", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
-   "desc": "한→영 교정 직후 Ctrl+Z: 친 한글이 돌아오고 앞 글은 그대로다",
+   "config": {"auto_typefix_rollback_detection": "false"}, "desc": "한→영 교정 직후 Ctrl+Z: 친 한글이 돌아오고 앞 글은 그대로다",
    "steps": [
-    {"keys": ["g", "k", "s", "space", "h", "e", "l", "l"], "expect": {"rendered": "한 hell"}},
-    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "한 ㅗ디ㅣ"}},
-    {"wait": 300, "expect": {"preedit": "", "committed": "한 ㅗ디ㅣ"}}
+    {"keys": ["g", "k", "s", "space", "h", "e", "l", "l", "o"], "expect": {"rendered": "한 hello"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "한 ㅗ디ㅣㅐ"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "한 ㅗ디ㅣㅐ"}}
    ]},
   {"name": "atf-short-words", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
    "desc": "짧은 영어 낱말과 글쇠가 겹치는 한글(dud = 영, ahem = 모드)은 그대로 두고, 한글로 읽히지 않는 this 는 세 글자를 넘기면 영어로 고친다",
@@ -51,7 +51,7 @@
   {"name": "atf-unseen-keys", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
    "desc": "GTK 모듈이 데몬에 보내지 않는 Backspace·화살표 뒤에 이어 친 낱말이 교정돼도 앞 글을 지우지 않는다",
    "steps": [
-    {"keys": ["o", "k", "space", "e", "o", "g", "BackSpace", "g", "k", "s", "a", "l", "s"], "expect": {"rendered": "ok eo한민"}},
+    {"keys": ["o", "k", "space", "e", "o", "g", "BackSpace", "g", "k", "s", "a", "l", "s"], "expect": {"rendered": "ok 대한민"}},
     {"key": "space"}
    ]},
   {"name": "atf-reverse-keeps-space", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",

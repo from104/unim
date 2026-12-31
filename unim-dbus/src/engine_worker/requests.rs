@@ -5,6 +5,7 @@ use crate::service::{
     DeferOutcome, EngineRequest,
     ExternalCommitPrep,
 };
+use unim::auto_typefix::BackspaceStep;
 use unim::config::ContentPurpose;
 use unim::input_engine::DeferTrigger;
 use unim::notify::NotifyEvent;
@@ -13,7 +14,7 @@ use super::{Worker, client_tag_from_frontend, external_commit_blocked, new_daemo
 use super::clock::mono_ms;
 use super::focus::{apply_content_type, handle_focus_in, voice_interrupt_on_focus_in, voice_interrupt_on_focus_out};
 use super::hanja_pull::{apply_surrounding_text, defer_due, defer_poll, popup_open};
-use super::atf_undo::UndoState;
+use super::atf_undo::survives_reset;
 use super::snippet_host::{apply_snippet_host, set_ibus_surrounding_context};
 use super::word_gate::{WordGateVerdict, apply_word_gate, context_desired_word_mode, context_word_gate_verdict, extract_app_id, log_word_gate};
 
@@ -63,6 +64,7 @@ impl Worker {
             EngineRequest::DestroyContext { id, response } => {
                 // 컨텍스트 ID에 묶인 모든 per-context 상태를 함께 정리한다.
                 // (이관 누락 시 context_id가 단조 증가하는 IBus Portal 경로에서 HashMap이 무제한 누적됨)
+                self.st.finish_learning_in(id);
                 let had_popup = self.contexts.remove(&id).is_some_and(|e| popup_open(&e));
                 set_ibus_surrounding_context(id, false);
                 self.st.context_windows.remove(&id);
@@ -103,6 +105,7 @@ impl Worker {
                 if let Some(line) = self.st.replace_verify.cancel(context_id) {
                     unim_log!("ENGINE_WORKER", "{}", line);
                 }
+                let _ = self.st.finish_learning();
                 // AutoTypeFix: 포커스 아웃 시 word_buffer, undo 상태, 재트리거 기록 초기화
                 self.st.keystroke_buffers.remove(&context_id);
                 self.st.undo_states.remove(&context_id);
@@ -162,7 +165,10 @@ impl Worker {
                     engine.snippet_reset_after("");
                     commit
                 });
-                if self.st.undo_states.get(&context_id).is_some_and(UndoState::ends_on_reset) {
+                self.st.finish_learning_on_reset();
+                if let Some(undo) = self.st.undo_states.get_mut(&context_id)
+                    && !survives_reset(undo, commit.as_deref().unwrap_or_default())
+                {
                     self.st.undo_states.remove(&context_id);
                 }
                 if let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) {
@@ -195,6 +201,9 @@ impl Worker {
                     purpose,
                 );
                 let new = self.contexts.get(&context_id).map(unim::input_engine::InputEngine::content_purpose);
+                if new.is_some_and(|p| p.should_block_hangul()) {
+                    self.st.finish_learning_in(context_id);
+                }
                 if self.st.last_focused_context_id == Some(context_id) {
                     self.st.notify.on_content_type(&self.st.config, context_id, prev, new);
                 } else {
@@ -217,6 +226,9 @@ impl Worker {
                 );
                 let _ = response.send(popup_closed);
                 let new = self.contexts.get(&context_id).map(unim::input_engine::InputEngine::content_purpose);
+                if new.is_some_and(|p| p.should_block_hangul()) {
+                    self.st.finish_learning_in(context_id);
+                }
                 if self.st.last_focused_context_id == Some(context_id) {
                     self.st.notify.on_content_type(&self.st.config, context_id, prev, new);
                 } else {
@@ -260,7 +272,26 @@ impl Worker {
     fn note_unseen_event(&mut self, context_id: u32, kind: u32, keyval: u32, state: u32) {
         const KEYSYM_BACKSPACE: u32 = 0xff08;
         const KEYSYM_MODIFIERS: std::ops::RangeInclusive<u32> = 0xffe1..=0xffee;
+        const SHIFT_MASK: u32 = 1;
         const COMMAND_MASK: u32 = (1 << 2) | (1 << 3) | (1 << 6);
+        let plain_backspace = kind == unim::input_engine::SURROUNDING_HINT_KEY
+            && keyval == KEYSYM_BACKSPACE
+            && state & (COMMAND_MASK | SHIFT_MASK) == 0;
+        // 앱이 한 글자를 지웠다. 되돌릴 차례의 Backspace 는 프런트가 데몬에 보냈어야 한다.
+        if let Some(undo) = self.st.undo_states.get_mut(&context_id)
+            && !(plain_backspace && undo.press_backspace("", false) == BackspaceStep::Erase)
+        {
+            self.st.undo_states.remove(&context_id);
+        }
+        let modifier_only = kind == unim::input_engine::SURROUNDING_HINT_KEY && KEYSYM_MODIFIERS.contains(&keyval);
+        let goes_on = modifier_only
+            || plain_backspace
+                && self.st.learning.as_mut().is_some_and(|(id, word)| {
+                    *id == context_id && word.note_key(unim::keycode::KeyCode::Backspace, unim::keycode::ModifierState::default())
+                });
+        if !goes_on {
+            let _ = self.st.finish_learning();
+        }
         let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) else {
             return;
         };
@@ -299,7 +330,6 @@ impl Worker {
                         | unim::input_engine::SURROUNDING_HINT_POINTER_SELECT
                         | unim::input_engine::SURROUNDING_HINT_POINTER_APP
                 ) {
-                    self.st.undo_states.remove(&context_id);
                     self.note_unseen_event(context_id, kind, keyval, state);
                 }
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
@@ -443,6 +473,11 @@ impl Worker {
                         {
                             buf.update_on_commit(flushed.0.as_deref().unwrap_or_default());
                             buf.update_on_preedit(&flushed.1);
+                        }
+                        if let Some(undo) = self.st.undo_states.get_mut(&context_id)
+                            && !undo.note_text(flushed.0.as_deref().unwrap_or_default())
+                        {
+                            self.st.undo_states.remove(&context_id);
                         }
                         Some(flushed)
                     } else {
@@ -730,6 +765,7 @@ impl Worker {
             self.st.keystroke_buffers.remove(&context_id);
             self.st.undo_states.remove(&context_id);
             self.st.recent_corrections.remove(&context_id);
+            self.st.finish_learning_in(context_id);
         }
         let _ = response.send(prep);
     }

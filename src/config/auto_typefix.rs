@@ -100,10 +100,10 @@ fn default_auto_typefix_toggle_reverse_keys() -> Vec<String> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AtfMethod {
-    /// 작은 판정 모델([`crate::lang_judge`]). 음절 수·영단어 길이·`suppress` 의 영단어와 완성 음절 조건은 쓰지 않는다.
+    /// 모델 교정. 작은 판정 모델([`crate::lang_judge`])을 쓴다. 음절 수·영단어 길이·`suppress` 의 영단어와 완성 음절 조건은 쓰지 않는다.
     #[default]
     Model,
-    /// 영어 사전과 완성 음절 수로 정하는 옛 규칙
+    /// 규칙 교정. 영어 사전과 완성 음절 수로 정한다
     Rules,
 }
 

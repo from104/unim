@@ -38,7 +38,8 @@ mod typefix;
 mod tests;
 
 use word_gate::apply_word_gate;
-use atf_undo::{RecentCorrection, UndoState};
+use atf_undo::RecentCorrection;
+use unim::auto_typefix::{FixUndo, LearningWord};
 use rebuild::{apply_korean_rebuild, korean_context_fingerprint};
 use notify_hub::NotifyHub;
 use clock::WORKER_CLOCK;
@@ -353,7 +354,9 @@ struct WorkerState {
     // AutoTypeFix: 컨텍스트별 키스트로크 버퍼
     keystroke_buffers: HashMap<u32, KeystrokeBuffer>,
     // AutoTypeFix: Ctrl+Z 되돌리기 전용 상태
-    undo_states: HashMap<u32, UndoState>,
+    undo_states: HashMap<u32, FixUndo>,
+    /// 되돌린 뒤 아직 치고 있는 낱말과 그 컨텍스트
+    learning: Option<(u32, LearningWord)>,
     // AutoTypeFix: 재트리거 감지용 최근 교정 기록 (컨텍스트별)
     recent_corrections: HashMap<u32, Vec<RecentCorrection>>,
     // ignore_key_repeat 폴백: unaware 프런트(GTK3/4·XIM·ibus_compat)용 per-context (keycode, 시각).
@@ -425,6 +428,7 @@ impl Worker {
                 focused_now: HashSet::new(),
                 keystroke_buffers: HashMap::new(),
                 undo_states: HashMap::new(),
+                learning: None,
                 recent_corrections: HashMap::new(),
                 last_key_presses: HashMap::new(),
                 last_voice_presses: HashMap::new(),

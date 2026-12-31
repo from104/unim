@@ -22,6 +22,7 @@ mod dictionary;
 mod forward;
 mod judged;
 mod reverse;
+mod undo;
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +34,7 @@ pub use forward::{
     check_forward_for_config, check_forward_outcome, check_forward_outcome_for_config,
 };
 pub use judged::{check, is_boundary_key, note_other_key, takes_key};
+pub use undo::{BACKSPACE_UNDO_LIMIT, BackspaceStep, FixUndo, LearningWord, UndoneWord};
 pub use reverse::{check_reverse, check_reverse_outcome, check_reverse_outcome_for_config};
 
 /// 영어 사전 (`include_str`! 임베드)

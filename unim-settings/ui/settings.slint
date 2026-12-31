@@ -225,7 +225,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> preset-onehand-active: false;
     in-out property <bool> preset-relaxed-active: false;
     in-out property <bool> atf-enabled;
-    // 낱말의 언어를 판정 모델로 가리는가(끄면 옛 규칙).
+    // 모델 교정을 쓰는가(끄면 규칙 교정).
     in-out property <bool> atf-model;
     in-out property <bool> atf-keyless;
     // 음절 수·단어 길이·사전 조건은 옛 규칙만 쓴다.
@@ -1997,13 +1997,13 @@ export component SettingsWindow inherits Window {
                             }
                         }
                         SettingRow {
-                            title: @tr("판정 모델로 가리기");
-                            description: @tr("작은 판정 모델이 낱말마다 한글인지 영어인지 가립니다. 이 컴퓨터 안에서만 돌고 친 글을 남기지 않습니다. 끄면 영어 사전과 음절 수로 정하는 옛 규칙을 씁니다.");
+                            title: @tr("모델 교정");
+                            description: @tr("작은 모델이 낱말마다 한글인지 영어인지 가립니다. 이 컴퓨터 안에서만 돌고 친 글을 밖으로 보내지 않습니다. 끄면 영어 사전과 음절 수로 정하는 규칙 교정을 씁니다.");
                             row-enabled: root.atf-enabled && !root.atf-keyless;
                             UnimSwitch {
                                 enabled: root.atf-enabled && !root.atf-keyless;
                                 checked <=> root.atf-model;
-                                accessible-label: @tr("판정 모델로 가리기");
+                                accessible-label: @tr("모델 교정");
                                 toggled => { root.auto-save(); }
                             }
                         }
@@ -2266,13 +2266,13 @@ export component SettingsWindow inherits Window {
                             }
                         }
                         SettingRow {
-                            title: @tr("되돌리기(롤백) 감지");
-                            description: @tr("사용자가 교정을 되돌리면 학습해 재교정을 막습니다.");
+                            title: @tr("개인 학습");
+                            description: @tr("교정을 되돌리면 그 낱말을 이 컴퓨터에 적어 두고 다시 고치지 않습니다. 모델 교정은 이 기록을 보고 같은 낱말을 더 조심해서 고칩니다. 비밀번호 칸에서 친 글은 적지 않습니다.");
                             row-enabled: root.atf-enabled;
                             UnimSwitch {
                                 enabled: root.atf-enabled;
                                 checked <=> root.atf-rollback-detection;
-                                accessible-label: @tr("되돌리기 감지");
+                                accessible-label: @tr("개인 학습");
                                 toggled => { root.auto-save(); }
                             }
                         }

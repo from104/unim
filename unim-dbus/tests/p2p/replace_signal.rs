@@ -28,6 +28,8 @@ const CTRL_MASK: u32 = 1 << 2;
 async fn setup(category: InputCategory, layout: Option<&str>) -> (P2p, String, MessageStream) {
     let mut config = Config::default();
     config.engine.default_category = category;
+    // 되돌린 낱말은 모든 시험이 함께 쓰는 파일에 남는다
+    config.engine.auto_typefix.suppress.rollback = false;
     if let Some(l) = layout {
         config.engine.korean.layout = l.into();
     }
@@ -157,7 +159,9 @@ async fn ctrl_z_goes_to_the_app_when_the_corrected_word_is_not_at_the_cursor() {
         }
         .expect("교정 뒤 사건");
         assert_eq!(ctrl_z(&p, &path).await.0, undone, "{since:?}");
-        assert_eq!(atf_signals(&mut sig).await.len(), usize::from(undone), "{since:?}");
+        // 교정 바로 뒤의 Backspace 는 그 자체가 되돌리기다.
+        let signals = usize::from(undone || matches!(since, Since::Backspace));
+        assert_eq!(atf_signals(&mut sig).await.len(), signals, "{since:?}");
     }
 }
 

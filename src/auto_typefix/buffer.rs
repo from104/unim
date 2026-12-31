@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::time::{Duration, Instant};
 
+use super::AtfOutcome;
 use crate::keycode::{KeyCode, ModifierState};
 use crate::lang_judge::{Context, Kind};
 
@@ -44,11 +45,16 @@ pub struct KeystrokeBuffer {
 }
 
 /// 모델 판정이 기억하는 낱말 상태. [`KeystrokeBuffer::clear`] 로 지워지지 않는다.
+#[allow(clippy::struct_excessive_bools)] // 서로 묶이지 않는 표시들이다
 #[derive(Default)]
 pub(super) struct WordState {
     /// 이 낱말은 더 판정하지 않는다(이미 고쳤거나, 앞부분을 모른다). 낱말이 끝나면 풀린다.
     pub locked: bool,
     locked_at: Option<Instant>,
+    /// 사용자가 되돌렸거나 되돌린 적이 있는 낱말이라 규칙 판정도 하지 않는다. 모델 판정은 `locked` 로 충분하다.
+    pub left_as_typed: bool,
+    /// 이 낱말을 일부러 안 고친다고 이미 알렸다
+    told: bool,
     /// 사용자가 한/영을 바꾸고 바로 친 낱말이다. 고른 언어를 믿고, 끝까지 본 뒤 뚜렷할 때만 고친다.
     pub trusted: bool,
     /// 바로 앞 키가 지우기였다
@@ -86,6 +92,14 @@ impl WordState {
             context,
             ..Self::default()
         };
+    }
+
+    /// 「일부러 안 고침」은 낱말마다 한 번만 알린다.
+    pub fn tell_once(&mut self, outcome: AtfOutcome) -> AtfOutcome {
+        if !matches!(outcome, AtfOutcome::Suppressed(_)) {
+            return outcome;
+        }
+        if std::mem::replace(&mut self.told, true) { AtfOutcome::NoMatch } else { outcome }
     }
 
     /// 이 낱말을 더 보지 않는다.
@@ -179,6 +193,12 @@ impl KeystrokeBuffer {
     pub fn interrupt_word(&mut self) {
         self.clear();
         self.word.lock(None);
+    }
+
+    /// 이 낱말은 끝까지 친 그대로 둔다.
+    pub fn leave_as_typed(&mut self) {
+        self.interrupt_word();
+        self.word.left_as_typed = true;
     }
 
     /// 앱이 직접 글자를 지웠다. 몇 글자인지 몰라 이 낱말의 나머지는 판정하지 않는다.

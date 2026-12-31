@@ -38,6 +38,10 @@ struct App {
 
 impl App {
     async fn open(mode: InputCategory, mutate: impl FnOnce(&mut Config)) -> Self {
+        Self::open_in("gtk4-test", mode, mutate).await
+    }
+
+    async fn open_in(window_id: &str, mode: InputCategory, mutate: impl FnOnce(&mut Config)) -> Self {
         init_env();
         let mut config = Config::default();
         config.engine.default_category = mode;
@@ -47,7 +51,7 @@ impl App {
         let (r, rx) = oneshot::channel();
         tx.send(EngineRequest::CreateContext {
             id: 1,
-            window_id: "gtk4-test".into(),
+            window_id: window_id.into(),
             response: r,
         })
         .await
@@ -56,7 +60,7 @@ impl App {
         let (r, rx) = oneshot::channel();
         tx.send(EngineRequest::FocusIn {
             context_id: 1,
-            window_id: "gtk4-test".into(),
+            window_id: window_id.into(),
             response: r,
         })
         .await
@@ -294,6 +298,8 @@ async fn undo_restores_what_was_on_screen() {
     ] {
         let mut app = App::open(mode, |c| {
             c.engine.auto_typefix.method = method;
+            // 되돌린 낱말은 모든 시험이 함께 쓰는 파일에 남는다
+            c.engine.auto_typefix.suppress.rollback = false;
             c.engine.auto_typefix.eng_word_min_length = 5;
         })
         .await;
@@ -374,4 +380,104 @@ async fn short_words() {
         app.type_keys(keys).await;
         assert_eq!(app.screen(), screen, "글쇠 {keys:?} (최소 {lowest})");
     }
+}
+
+/// 교정이 일어난 자리까지 지워 온 뒤 한 번 더 지우면 친 글로 돌아간다. `<` 는 Backspace.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn backspace_goes_back_through_the_fix() {
+    use AtfMethod::{Model, Rules};
+    const L390: &str = "ko_3bul390";
+    const L2: &str = "ko_2bulstd";
+    for (layout, method, mode, keys, screens) in [
+        // 세벌식: 안녀 뒤에 ㅇ 까지 친 다음
+        (L390, Rules, EN, "ok jfshea", &["ok 안녕", "ok 안녀", "ok jfshe"][..]),
+        // 확정된 음절은 통째로 지워진다
+        (L2, Rules, EN, "wjsghkrlfmf", &["전화기를", "전화기르", "전화기ㄹ", "전화기", "전화", "wjsgh"]),
+        (L2, Rules, KO, "rm someone", &["그 someone", "그 someon", "그 someo", "그 some", "그 내ㅡㄷ"]),
+        // 낱말 끝에서 고쳤으면 빈칸부터 지운다
+        (L2, Model, EN, "hello GUIsms ", &["hello GUI는 ", "hello GUI는", "hello GUIsms"]),
+    ] {
+        let mut app = App::open(mode, |c| {
+            c.engine.auto_typefix.method = method;
+            c.engine.auto_typefix.suppress.rollback = false;
+            c.engine.korean.layout = layout.into();
+        })
+        .await;
+        app.type_keys(keys).await;
+        assert_eq!(app.screen(), screens[0], "글쇠 {keys:?}");
+        for expected in &screens[1..] {
+            tokio::time::sleep(std::time::Duration::from_millis(90)).await;
+            app.key(BACKSPACE, 0).await;
+            assert_eq!(app.screen(), *expected, "글쇠 {keys:?}");
+        }
+        assert_eq!(app.mode, mode, "입력 상태도 돌아간다");
+        // 이어 치는 글은 고치지 않는다
+        let last = screens[screens.len() - 1];
+        app.type_keys(if mode == EN { "dkssud" } else { "sms" }).await;
+        assert_eq!(app.screen(), format!("{last}{}", if mode == EN { "dkssud" } else { "는" }));
+    }
+}
+
+/// 되돌린 낱말은 다시 쳐도 고치지 않는다. 앞부분이 같은 다른 낱말은 평소대로 고친다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_undone_word_is_left_alone() {
+    for (method, undone, similar, fixed) in [
+        (AtfMethod::Rules, "tkfka", "tkfkd", "사랑"),
+        (AtfMethod::Model, "cnlal", "cnlwlrgks", "취직한"),
+    ] {
+        let mut app = App::open(EN, |c| c.engine.auto_typefix.method = method).await;
+        app.type_keys(undone).await;
+        assert_ne!(app.screen(), undone, "고쳐져야 한다");
+        for _ in 0..8 {
+            tokio::time::sleep(std::time::Duration::from_millis(90)).await;
+            app.key(BACKSPACE, 0).await;
+            if app.screen().is_ascii() {
+                break;
+            }
+        }
+        let back = app.screen();
+        assert!(undone.starts_with(&back) && !back.is_empty(), "{back}");
+        app.type_keys(&format!("{} {undone} {similar} ", &undone[back.len()..])).await;
+        assert_eq!(app.screen(), format!("{undone} {undone} {fixed} "));
+    }
+}
+
+/// 누르고 있는 Backspace 와 클릭한 뒤의 Backspace 는 지우기만 한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn backspace_only_erases_when_held_or_after_a_click() {
+    for click in [false, true] {
+        let mut app = App::open(KO, |c| c.engine.auto_typefix.method = AtfMethod::Rules).await;
+        app.type_keys("someone").await;
+        if click {
+            tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+            app.reset().await;
+        }
+        app.type_keys("<<<<<").await;
+        assert_eq!(app.screen(), "so");
+    }
+}
+
+/// 프런트가 반복이라고 알려 준 Backspace 는 첫 반복이 늦게 와도 되돌리지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_repeated_backspace_never_undoes() {
+    const REPEATED: u32 = (1 << 31) | (1 << 29);
+    let mut app = App::open(KO, |c| c.engine.auto_typefix.method = AtfMethod::Rules).await;
+    app.type_keys("someone").await;
+    let before = app.screen().chars().count();
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    app.key(BACKSPACE, REPEATED).await;
+    assert_eq!(app.screen().chars().count(), before - 1);
+    assert!(app.screen().is_ascii(), "{}", app.screen());
+}
+
+/// `IBus` 경로는 교체를 앱에 전할 수 없어 고치지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ibus_clients_are_left_as_typed() {
+    let mut app = App::open_in("ibus-test-1", EN, |_| {}).await;
+    for c in "dkssudgktpdy ".chars() {
+        let code = (1..60u16).find(|&k| KeyCode::from_evdev_keycode(k).to_char_for_layout("en_qwerty", false) == Some(c));
+        let resp = app.key(code.map_or(57, u32::from), 0).await;
+        assert!(resp.auto_typefix.is_none());
+    }
+    assert_eq!(app.screen(), "dkssudgktpdy ");
 }

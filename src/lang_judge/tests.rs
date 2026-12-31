@@ -12,7 +12,7 @@ fn better(korean: &str, keys: &str, mode: InputCategory, ended: bool) -> Option<
         [None, None],
         ended,
     )
-    .better(mode, !ended)
+    .better(mode, !ended, 0.0)
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn typed_letters_and_key_positions_are_read_apart() {
         true,
     );
     assert_eq!(
-        judged.better(InputCategory::Korean, false),
+        judged.better(InputCategory::Korean, false, 0.0),
         Some(Reading::English)
     );
 }

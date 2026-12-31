@@ -21,6 +21,8 @@ use super::{
 const MIN_KEYS_TYPING: usize = 3;
 /// 낱말 끝에서 판정하는 최소 글쇠 수.
 const MIN_KEYS_ENDED: usize = 2;
+/// 사용자가 되돌린 적이 있는 낱말은 한 번마다 이만큼 더 뚜렷해야 고친다(로그 승산).
+const CAUTION_PER_UNDO: f64 = 1.0;
 
 fn is_shortcut(modifier: ModifierState) -> bool {
     modifier.control || modifier.alt || modifier.super_key
@@ -118,8 +120,28 @@ pub fn check(
         InputCategory::English => atf.forward_time_window_ms,
         InputCategory::Korean => atf.reverse_time_window_ms,
     };
+    // 오래 쉬었으면 그사이 커서가 옮겨졌을 수 있다.
     if !atf.uses_model() {
         buffer.expire(window);
+    } else if !buffer.word.locked && buffer.paused(window) {
+        buffer.interrupt_word();
+    }
+    let word = buffer.to_ascii_string(&config.engine.english.layout);
+    // 되돌린 낱말로 이어질 수 있으면 다른 낱말로 갈라질 때까지 기다린다.
+    let waits = !at_boundary && {
+        let (korean, english) = (&config.engine.korean.layout, &config.engine.english.layout);
+        blacklist.may_become_suppressed(&word, Direction::of(mode), korean, english)
+    };
+    if !atf.uses_model() {
+        if waits {
+            return AtfOutcome::NoMatch;
+        }
+        if buffer.word.left_as_typed {
+            if at_boundary {
+                buffer.word.finish(None);
+            }
+            return AtfOutcome::NoMatch;
+        }
         let outcome = match mode {
             InputCategory::English if at_boundary => {
                 check_forward_boundary_outcome_for_config(buffer, atf, config, blacklist)
@@ -131,6 +153,7 @@ pub fn check(
                 check_reverse_outcome_for_config(buffer, atf, config, blacklist, user_dict)
             }
         };
+        let outcome = buffer.word.tell_once(outcome);
         if at_boundary {
             buffer.word.finish(None);
         } else if matches!(outcome, AtfOutcome::Fix(_)) {
@@ -139,10 +162,6 @@ pub fn check(
         return outcome;
     }
 
-    // 오래 쉬었으면 그사이 커서가 옮겨졌을 수 있다.
-    if !buffer.word.locked && buffer.paused(window) {
-        buffer.interrupt_word();
-    }
     let (outcome, kind) = if buffer.word.locked {
         buffer
             .whole_fixed_word()
@@ -151,16 +170,17 @@ pub fn check(
             .map_or((AtfOutcome::NoMatch, buffer.word.kind), |fix| {
                 (AtfOutcome::Fix(fix), Some(Kind::EnglishWithSuffix))
             })
-    } else if buffer.word.trusted && !at_boundary {
+    } else if waits || (buffer.word.trusted && !at_boundary) {
         return AtfOutcome::NoMatch;
     } else {
         check_word(buffer, config, mode, at_boundary, blacklist, user_dict)
     };
+    let outcome = buffer.word.tell_once(outcome);
     if at_boundary {
         buffer.word.finish(kind);
-    } else if !matches!(outcome, AtfOutcome::NoMatch) {
+    } else if let AtfOutcome::Fix(fix) = &outcome {
         buffer.word.lock(kind);
-        if matches!(&outcome, AtfOutcome::Fix(fix) if fix.mode_after == InputCategory::English) {
+        if fix.mode_after == InputCategory::English {
             buffer.keep_fixed_head();
         }
     }
@@ -177,7 +197,8 @@ fn check_suffix(
     let mode = InputCategory::English;
     let (korean, english) = (&config.engine.korean.layout, &config.engine.english.layout);
     let ascii = word.to_ascii_string(english);
-    let reading = judge(word, config, Some(mode), true).better(mode, false)?;
+    let caution = caution(blacklist, &ascii, true, Direction::Forward, config);
+    let reading = judge(word, config, Some(mode), true).better(mode, false, caution)?;
     if !matches!(reading, Reading::Split(_))
         || blacklist.is_suppressed(&ascii, Direction::Forward, korean, english)
     {
@@ -241,8 +262,9 @@ fn check_word(
     } else {
         // 방금 한/영을 바꾸고 친 낱말은 끝까지 보고, 잘못 바꾼 것이 뚜렷할 때만 고친다.
         let certain = !at_boundary || buffer.word.trusted;
-        judgement.better(mode, certain).or_else(|| {
-            let unknown = !certain && mode == InputCategory::English && judgement.leans_korean();
+        let caution = caution(blacklist, &ascii, at_boundary, direction, config);
+        judgement.better(mode, certain, caution).or_else(|| {
+            let unknown = !certain && mode == InputCategory::English && judgement.leans_korean(caution);
             (unknown && reads_only_as_korean(&ascii, config)).then_some(Reading::Korean)
         })
     };
@@ -262,6 +284,18 @@ fn check_word(
         Some(fix) => (AtfOutcome::Fix(fix), kind),
         None => (AtfOutcome::NoMatch, stay),
     }
+}
+
+/// 되돌린 기록 때문에 더 두는 문턱.
+fn caution(
+    blacklist: &dyn BlacklistGate,
+    ascii: &str,
+    ended: bool,
+    direction: Direction,
+    config: &Config,
+) -> f64 {
+    let (korean, english) = (&config.engine.korean.layout, &config.engine.english.layout);
+    f64::from(blacklist.times_undone(ascii, ended, direction, korean, english)) * CAUTION_PER_UNDO
 }
 
 /// 고치지 않고 둔 낱말의 갈래. 숫자·부호뿐이면 `None`.

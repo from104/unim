@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use unim::auto_typefix::{self, AutoTypeFixResult, KeystrokeBuffer};
+use unim::auto_typefix::{self, AutoTypeFixResult, BackspaceStep, FixUndo, KeystrokeBuffer, LearningWord, UndoneWord};
 use unim::config::{AutoTypeFixConfig, Config, InputCategory};
 use unim::input_engine::InputEngine;
 use unim::keycode::{KeyCode, ModifierState};
@@ -14,21 +14,9 @@ use unim::typefix_blacklist::{Blacklist, Direction};
 use unim::typefix_userdict::UserDictionary;
 use unim::unim_log;
 
+use crate::caret_guard::KeyStamp;
+
 // ── 내부 상태 구조체 ──────────────────────────────────────────────────────────
-
-/// Ctrl+Z 되돌리기 전용 상태.
-/// `AutoTypeFix` 트리거 직후 생성, 10초 후 또는 다음 알파벳 입력 시 만료.
-struct UndoState {
-    corrected: String,
-    original: String,
-    observed_at: Instant,
-}
-
-impl UndoState {
-    fn is_expired(&self) -> bool {
-        self.observed_at.elapsed().as_secs() > 10
-    }
-}
 
 /// 최근 `AutoTypeFix` 교정 기록 (재트리거 blacklist 학습용).
 /// `engine_worker.rs` 의 `RecentCorrection` 과 동일 구조.
@@ -70,7 +58,13 @@ pub struct AutoFixApply {
 /// `UnimTextService` 가 Mutex<AutoTypeFixState> 로 보유한다.
 pub struct AutoTypeFixState {
     buf: KeystrokeBuffer,
-    undo: Option<UndoState>,
+    undo: Option<FixUndo>,
+    /// 되돌린 뒤 아직 치고 있는 낱말
+    learning: Option<LearningWord>,
+    /// 지난 글쇠를 처리하고 남은 조합 글. 다음 글쇠 때 다르면 그사이 앱이나 타이머가 조합을 끝냈다.
+    undo_live: String,
+    /// 되돌리기를 위해 마지막으로 센 Backspace. 앱에 따라 한 글쇠가 여러 번 온다.
+    counted_backspace: Option<KeyStamp>,
     recent_corrections: Vec<RecentCorrection>,
     blacklist: Blacklist,
     user_dict: UserDictionary,
@@ -81,6 +75,8 @@ pub struct AutoTypeFixState {
     notify_events: Vec<NotifyEvent>,
     /// 알림 이벤트의 `context_id`(= 포커스 문서 id) — 호출자가 키 처리 전에 갱신한다.
     notify_ctx: u32,
+    /// 배운 낱말을 임시로 두는 시간(알림 문구용)
+    expiry_hours: u16,
 }
 
 impl AutoTypeFixState {
@@ -88,11 +84,15 @@ impl AutoTypeFixState {
         Self {
             buf: KeystrokeBuffer::new(),
             undo: None,
+            learning: None,
+            undo_live: String::new(),
+            counted_backspace: None,
             recent_corrections: Vec::new(),
             blacklist: Blacklist::load_from_default_path(),
             user_dict: UserDictionary::load_from_default_path(),
             notify_events: Vec::new(),
             notify_ctx: 0,
+            expiry_hours: AutoTypeFixConfig::default().tentative_expiry_hours,
         }
     }
 
@@ -121,12 +121,104 @@ impl AutoTypeFixState {
         self.buf.note_fix_dropped();
     }
 
-    /// 아직 유효한 되돌리기가 문서에서 지울 글(교정문). 없거나 만료됐으면 `None`.
-    pub fn undo_target(&self) -> Option<&str> {
-        self.undo
-            .as_ref()
-            .filter(|u| !u.is_expired())
-            .map(|u| u.corrected.as_str())
+    /// 이 글쇠로 되돌린다면 문서에서 지울 글. 되돌릴 차례가 아니면 `None`. `live` 는 문서에 떠 있는 조합 글이다.
+    pub fn undo_target(&self, key: UndoKey, live: &str) -> Option<String> {
+        let undo = self.undo.as_ref().filter(|_| self.undo_live == live)?;
+        let ready = match key {
+            UndoKey::CtrlZ => undo.is_untouched(live),
+            UndoKey::Backspace { stamp } => {
+                self.counted_backspace != Some(stamp) && !stamp.repeated && undo.backspace_undoes(live)
+            }
+        };
+        ready.then(|| format!("{}{live}", undo.on_page()))
+    }
+
+    /// Backspace 를 센다. 되돌릴 차례면 `true`. 같은 글쇠가 또 오면 세지 않는다.
+    pub fn count_backspace(&mut self, stamp: KeyStamp, live: &str) -> bool {
+        if self.counted_backspace == Some(stamp) {
+            return false;
+        }
+        self.counted_backspace = Some(stamp);
+        let backspace = (KeyCode::Backspace, ModifierState::default());
+        if self.learning.as_mut().is_some_and(|w| !w.note_key(backspace.0, backspace.1)) {
+            self.finish_learning();
+        }
+        if self.undo_live != live {
+            self.undo = None;
+        }
+        match self.undo.as_mut().map(|u| u.press_backspace(live, stamp.repeated)) {
+            Some(BackspaceStep::Undo) => true,
+            Some(BackspaceStep::Erase) | None => false,
+            Some(BackspaceStep::Stop) => {
+                self.undo = None;
+                false
+            }
+        }
+    }
+
+    /// 글쇠 처리를 마칠 때마다 문서에 떠 있는 조합 글을 적어 둔다.
+    pub fn remember_live(&mut self, live: &str) {
+        if self.undo.is_some() && self.undo_live != live {
+            self.undo_live = live.to_string();
+        }
+    }
+
+    /// 교정이 조합으로 남기려던 글이 바로 확정됐다.
+    pub fn note_committed(&mut self, text: &str) {
+        if !self.undo.as_mut().is_some_and(|u| u.note_text(text)) {
+            self.undo = None;
+        }
+    }
+
+    /// 되돌리기가 문서에 들어갔다. 엔진을 교정 전 상태로 돌리고, 되돌린 낱말을 「자동 교정 안 되는 단어」로 배운다.
+    pub fn finish_undo(&mut self, engine: &mut InputEngine, atf_config: &AutoTypeFixConfig, restored: &str) {
+        let Some(undo) = self.undo.take() else { return };
+        // 빈칸까지 되살렸으면 다음은 새 낱말이다. 아니면 이어 치는 글을 친 그대로 둔다.
+        let ended = restored.ends_with(' ');
+        if ended {
+            self.buf.forget();
+        } else {
+            self.buf.leave_as_typed();
+            engine.note_text_committed();
+        }
+        engine.set_input_category(undo.mode_before);
+        if atf_config.suppress.rollback {
+            let UndoneWord { ascii, direction, .. } = &undo.word;
+            self.recent_corrections.retain(|r| r.direction != *direction || r.ascii != *ascii);
+            self.start_learning(undo.word, ended);
+        }
+    }
+
+    /// 낱말을 아직 치고 있으면(`ended` 가 아니면) 끝난 뒤에 배운다.
+    fn start_learning(&mut self, word: UndoneWord, ended: bool) {
+        self.finish_learning();
+        self.learning = Some(LearningWord::new(word));
+        if ended {
+            self.finish_learning();
+        }
+    }
+
+    /// 배우던 낱말에 이 글쇠를 보탠다. 낱말이 끝났으면 배운다. Backspace 는 [`Self::count_backspace`] 가 센다.
+    pub fn continue_learning(&mut self, keycode: KeyCode, modifier: ModifierState) {
+        if !is_plain_backspace(keycode, modifier)
+            && self.learning.as_mut().is_some_and(|w| !w.note_key(keycode, modifier))
+        {
+            self.finish_learning();
+        }
+    }
+
+    fn finish_learning(&mut self) {
+        let Some(word) = self.learning.take().and_then(LearningWord::finish) else { return };
+        self.blacklist
+            .add_or_hit_tentative(&word.ascii, word.direction, &word.korean_layout, &word.english_layout);
+        if let Err(e) = self.blacklist.save_to_default_path() {
+            unim_log!("TSF_ATF", "[TSF AutoTypeFix] blacklist 저장 실패: {}", e);
+        }
+        self.notify_events.push(NotifyEvent::blacklist_learned(
+            self.notify_ctx,
+            &word.ascii,
+            self.expiry_hours,
+        ));
     }
 
     /// 되돌리기 상태만 버린다 — 앱이 직접 처리한 키(캐럿 이동·붙여넣기 등) 뒤에는 커서 앞 글이
@@ -144,9 +236,16 @@ impl AutoTypeFixState {
     }
 
     /// 앱이 직접 처리한 키가 무엇인지 알 때의 [`Self::forget_after_passthrough`]. `OnTestKeyDown` 과 `OnKeyDown` 이
-    /// 한 키에 여러 번 올 수 있으므로 Backspace 도 글쇠 수를 세지 않는다.
-    pub fn note_passthrough(&mut self, keycode: KeyCode) {
-        self.discard_undo();
+    /// 한 키에 여러 번 올 수 있으므로 키 버퍼는 Backspace 도 글쇠 수를 세지 않는다.
+    pub fn note_passthrough(&mut self, keycode: KeyCode, modifier: ModifierState, stamp: KeyStamp) {
+        // 앱에 넘긴 글쇠는 낱말의 글자가 아니다.
+        if !is_plain_backspace(keycode, modifier) {
+            self.finish_learning();
+        }
+        // 되돌릴 차례인데 앱에 넘긴 Backspace 는 교정된 글을 지운다.
+        if !is_plain_backspace(keycode, modifier) || self.count_backspace(stamp, "") {
+            self.discard_undo();
+        }
         if keycode == KeyCode::Backspace {
             self.buf.note_app_deletion();
         } else {
@@ -156,6 +255,7 @@ impl AutoTypeFixState {
 
     /// config reload 시 `blacklist/user_dict` 재로드 (mtime 기반).
     pub fn reload_external_data(&mut self, atf_config: &unim::config::AutoTypeFixConfig) {
+        self.expiry_hours = atf_config.tentative_expiry_hours;
         self.blacklist.reload_if_changed();
         self.blacklist
             .expire_tentatives(atf_config.tentative_expiry_hours);
@@ -170,6 +270,7 @@ impl AutoTypeFixState {
 
     /// 포커스 이동 시 상태 초기화 (`engine_worker` `handle_focus_in` 대응).
     pub fn reset_on_focus(&mut self) {
+        self.finish_learning();
         self.buf.forget();
         self.undo = None;
         self.recent_corrections.clear();
@@ -185,6 +286,7 @@ impl AutoTypeFixState {
     /// `blacklist/user_dict`(디스크 학습본)는 건드리지 않는다 — ATF 관찰 게이트가 비번
     /// 중 학습 자체를 차단하므로 잔류 원천이 없다.
     pub fn clear_sensitive(&mut self) {
+        self.learning = None;
         self.buf.forget();
         self.undo = None;
         self.recent_corrections.clear();
@@ -254,42 +356,34 @@ pub fn is_undo_key(keycode: KeyCode, modifier: ModifierState) -> bool {
         && !modifier.super_key
 }
 
-/// Ctrl+Z `AutoTypeFix` 되돌리기 시도.
-/// 활성 undo state 가 있으면 Some(apply) 반환 (호출자가 `replace_surrounding` 호출).
-/// 그렇지 않으면 None (일반 Ctrl+Z 로 fallthrough).
-pub fn try_undo(
-    state: &mut AutoTypeFixState,
-    keycode: KeyCode,
-    modifier: ModifierState,
-) -> Option<AutoFixApply> {
-    if !is_undo_key(keycode, modifier) {
-        return None;
+/// 교정을 되돌리는 글쇠.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndoKey {
+    CtrlZ,
+    Backspace { stamp: KeyStamp },
+}
+
+impl UndoKey {
+    pub fn of(keycode: KeyCode, modifier: ModifierState, stamp: KeyStamp) -> Option<Self> {
+        if is_undo_key(keycode, modifier) {
+            Some(Self::CtrlZ)
+        } else {
+            is_plain_backspace(keycode, modifier).then_some(Self::Backspace { stamp })
+        }
     }
-    let obs = state.undo.take()?;
-    if obs.is_expired() {
-        return None;
-    }
-    let delete_chars = u32::try_from(obs.corrected.chars().count()).unwrap_or(u32::MAX);
-    // 빈칸까지 되살렸으면 다음은 새 낱말이다.
-    if obs.original.ends_with(' ') {
-        state.buf.forget();
-    } else {
-        state.buf.interrupt_word();
-    }
-    unim_log!(
-        "TSF_ATF",
-        "[TSF AutoTypeFix] Ctrl+Z 되돌리기: {}자 → {}자",
-        obs.corrected.chars().count(),
-        obs.original.chars().count()
-    );
-    Some(AutoFixApply {
-        delete_chars,
-        commit_text: obs.original,
-        replay_preedit: String::new(),
-        end_composition: false,
-        // undo 는 라이브 조합 치환이 아니라 확정 텍스트 되돌리기(surrounding) 경로.
-        replace_composition: false,
-    })
+}
+
+fn is_plain_backspace(keycode: KeyCode, modifier: ModifierState) -> bool {
+    keycode == KeyCode::Backspace
+        && !modifier.control
+        && !modifier.shift
+        && !modifier.alt
+        && !modifier.super_key
+}
+
+/// 되돌려 넣을 글. 문서에 넣은 뒤 [`AutoTypeFixState::finish_undo`] 를 부른다.
+pub fn restored_text(state: &AutoTypeFixState, key: UndoKey) -> Option<String> {
+    state.undo.as_ref().map(|u| u.restored(key != UndoKey::CtrlZ))
 }
 
 /// Backspace 관찰: `recent_corrections` 에 erasure 플래그 세팅.
@@ -347,7 +441,7 @@ pub fn process_after_key(
     // 게이트는 없다. 순방향(영문 모드=비조합)은 이 게이트와 무관했다.
 
     // 만료된 undo 상태 정리
-    if state.undo.as_ref().is_some_and(UndoState::is_expired) {
+    if state.undo.as_ref().is_some_and(FixUndo::is_idle) {
         state.undo = None;
     }
 
@@ -367,7 +461,22 @@ pub fn process_after_key(
     // 모드가 이미 바뀌었으면(press_key 내부 전환) 버퍼 초기화 후 종료
     if prev_mode != current_mode {
         state.buf.clear();
+        state.note_committed(commit_str.unwrap_or_default());
         return None;
+    }
+
+    // 교정 뒤로 문서에 들어간 글을 센다. 센 글이 문서와 어긋날 수 있는 키면 되돌리기를 버린다. 새 교정이 나면
+    // 아래에서 새 기록으로 바뀐다.
+    let commit = commit_str.unwrap_or_default();
+    if keycode == KeyCode::Backspace {
+        state.note_committed(commit);
+    } else if !keycode.is_character_key()
+        || modifier.control
+        || modifier.alt
+        || modifier.super_key
+        || !state.undo.as_mut().is_some_and(|u| u.note_key(commit))
+    {
+        state.undo = None;
     }
 
     // buf.push: 비알파벳 키면 false
@@ -392,9 +501,8 @@ pub fn process_after_key(
         // 아래 교정 후 engine.reset()/set_word_mode 이전이라 현재 포커스의 word 모드가 그대로다.
         state.buf.word_mode = engine.is_word_mode();
 
-        // 상용구 우선: 교정 판정을 건너뛴다. 교정이 없는 키와 같은 정리(undo 폐기, 경계 키는 버퍼 비움).
+        // 상용구 우선: 교정 판정을 건너뛴다. 교정이 없는 키와 같은 정리(경계 키는 버퍼 비움).
         if suppress_fix {
-            state.undo = None;
             if at_boundary {
                 state.buf.end_word();
             }
@@ -432,8 +540,6 @@ pub fn process_after_key(
         let fix_opt = if let Some(fix) = fix_opt {
             suppress_retrigger(state, atf_config, fix, direction)
         } else {
-            // 교정 안 됨 → undo 상태 폐기
-            state.undo = None;
             // 경계 키는 단어를 끝낸 것이므로 버퍼도 비운다(비알파벳 키와 동일).
             if at_boundary {
                 state.buf.clear();
@@ -456,10 +562,6 @@ pub fn process_after_key(
             current_mode,
             engine.preedit_str(),
         );
-        // Backspace 이외는 undo 맥락 종료
-        if keycode != KeyCode::Backspace {
-            state.undo = None;
-        }
         None
     }
 }
@@ -493,22 +595,34 @@ fn apply_fix(
     } else {
         ""
     };
-    let boundary_tail = if fix.at_boundary { " " } else { "" };
 
-    record_fix(state, engine, config, &fix, suppression_key, direction, boundary_tail);
+    let mode_before = engine.input_category();
+    let word = UndoneWord {
+        ascii: suppression_key.clone(),
+        direction,
+        korean_layout: config.engine.korean.layout.clone(),
+        english_layout: config.engine.english.layout.clone(),
+    };
+    let ended = fix.at_boundary;
+    let typed = record_fix(state, engine, config, &fix, suppression_key, direction);
 
     // 버퍼 초기화
     state.buf.clear();
 
     let was_word = engine.is_word_mode();
     reset_engine_after_fix(engine);
-    if fix.at_boundary {
+    let apply = if fix.at_boundary {
         boundary_apply(&fix, boundary_commit)
     } else if fix_has_replay {
-        replay_forward_fix(state, engine, config, &fix, was_word, &all_keys)
+        replay_forward_fix(engine, config, &fix, was_word, &all_keys)
     } else {
         finish_reverse_fix(engine, fix)
-    }
+    };
+    // 화면에 실제로 만든 글을 적는다. 재생이 시뮬레이터와 다르게 조합할 수 있다(순아래 모음 끌어오기 등).
+    state.undo =
+        Some(FixUndo::new(typed, &apply.commit_text, &apply.replay_preedit, ended, word, mode_before));
+    state.undo_live.clone_from(&apply.replay_preedit);
+    apply
 }
 
 /// 역방향 판정 결과를 진단 로그로 남긴다.
@@ -540,44 +654,41 @@ fn suppress_retrigger(
     direction: Direction,
 ) -> Option<(AutoTypeFixResult, String)> {
     let suppression_key = fix.typed_keys().to_string();
+    let at_boundary = fix.at_boundary;
     let retrigger_layouts = if atf_config.suppress.rollback {
         find_retrigger_layouts(&state.recent_corrections, &suppression_key, direction)
     } else {
         None
     };
-    if let Some((kl, el)) = retrigger_layouts {
-        state
-            .blacklist
-            .add_or_hit_tentative(&suppression_key, direction, &kl, &el);
-        if let Err(e) = state.blacklist.save_to_default_path() {
-            unim_log!("TSF_ATF", "[TSF AutoTypeFix] blacklist 저장 실패: {}", e);
-        }
+    if let Some((korean_layout, english_layout)) = retrigger_layouts {
         // 해당 항목 제거
         state.recent_corrections.retain(|r| {
             !(r.direction == direction
                 && r.ascii == suppression_key
                 && rollback_threshold_met(r))
         });
-        // 상황 알림: 롤백 패턴을 학습해 단어를 임시 제외 등록함(교정 알림과 상호 배타).
-        state.notify_events.push(NotifyEvent::blacklist_learned(
-            state.notify_ctx,
-            &suppression_key,
-            atf_config.tentative_expiry_hours,
-        ));
+        // 롤백 패턴을 학습해 단어를 임시 제외 등록하고 알린다(교정 알림과 상호 배타).
+        let word =
+            UndoneWord { ascii: suppression_key.clone(), direction, korean_layout, english_layout };
+        state.start_learning(word, at_boundary);
         unim_log!(
             "TSF_ATF",
             "[TSF AutoTypeFix] 재트리거 감지({:?}) → 억제 + blacklist tentative: {}자",
             direction,
             suppression_key.chars().count()
         );
-        state.buf.note_fix_dropped();
+        if at_boundary {
+            state.buf.note_fix_dropped();
+        } else {
+            state.buf.leave_as_typed();
+        }
         None
     } else {
         Some((fix, suppression_key))
     }
 }
 
-/// 교정을 되돌리기·재트리거 기록과 상황 알림에 남기고 입력 모드를 뒤집는다. 키 버퍼를 비우기 전에 부른다.
+/// 교정을 재트리거 기록과 상황 알림에 남기고 입력 모드를 뒤집는다. 키 버퍼를 비우기 전에 부른다. 반환: 교정 전 글.
 fn record_fix(
     state: &mut AutoTypeFixState,
     engine: &mut InputEngine,
@@ -585,8 +696,7 @@ fn record_fix(
     fix: &AutoTypeFixResult,
     suppression_key: String,
     direction: Direction,
-    boundary_tail: &str,
-) {
+) -> String {
     let current_mode = engine.input_category();
     // 교정 전 화면 글자. 역방향은 `fix.original` 이 비어 있어 버퍼 ASCII 의 한글 환산으로 만든다 —
     // 빈 채로 두면 되돌리기가 교정문을 지우기만 하고 아무것도 되살리지 않는다. 버퍼를 비우기 전에 뜬다.
@@ -595,13 +705,6 @@ fn record_fix(
         Direction::Reverse => unim::typefix::KoreanSimulator::cached(config)
             .convert(&state.buf.to_ascii_string(&config.engine.english.layout)),
     };
-    // undo 상태 저장 (engine_worker:782-789)
-    state.undo = Some(UndoState {
-        corrected: format!("{}{}", fix.corrected, boundary_tail),
-        original: format!("{before_fix}{boundary_tail}"),
-        observed_at: Instant::now(),
-    });
-
     // recent_corrections 기록 (engine_worker:800-810)
     state.recent_corrections.push(RecentCorrection {
         ascii: suppression_key,
@@ -639,6 +742,7 @@ fn record_fix(
         &before_fix,
         &fix.corrected,
     ));
+    before_fix
 }
 
 /// 교정 뒤 엔진을 비우고 (교정 후) 한/영 모드를 되살린다. 단어 모드는 `reset` 이 그대로 두므로 건드리지
@@ -673,7 +777,6 @@ fn boundary_apply(fix: &AutoTypeFixResult, committed: &str) -> AutoFixApply {
 
 /// 순방향(영→한) 교정: 키를 재생해 엔진 조합을 되살리고 적용 명령을 만든다.
 fn replay_forward_fix(
-    state: &mut AutoTypeFixState,
     engine: &mut InputEngine,
     config: &Config,
     fix: &AutoTypeFixResult,
@@ -695,11 +798,6 @@ fn replay_forward_fix(
         }
         let full_word = engine.preedit_str().to_string();
         engine.clear_commit();
-        // 되돌리기는 화면에 실제로 만든 단어를 지운다. 재생이 시뮬레이터와 다르게
-        // 조합할 수 있다(순아래 모음 끌어오기 등).
-        if let Some(u) = state.undo.as_mut() {
-            u.corrected.clone_from(&full_word);
-        }
         (String::new(), full_word)
     } else {
         // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다(engine_worker.rs 미러).
@@ -801,6 +899,13 @@ mod tests {
         ModifierState { control: true, ..ModifierState::default() }
     }
 
+    /// 되돌린 낱말을 사용자 파일에 남기지 않는다.
+    fn unlearned() -> AutoTypeFixConfig {
+        let mut config = Config::default().engine.auto_typefix;
+        config.suppress.rollback = false;
+        config
+    }
+
     /// `keys` 를 `mode` 에서 차례로 쳐서 교정이 난 순간의 상태를 돌려준다.
     fn type_until_fix(mode: InputCategory, keys: &[KeyCode]) -> AutoTypeFixState {
         type_until_fix_with(&Config::default(), mode, keys).0
@@ -845,25 +950,48 @@ mod tests {
     #[test]
     fn forward_undo_restores_english_once() {
         use KeyCode::{D, K, S, U};
-        let mut state = type_until_fix(InputCategory::English, &[D, K, S, S, U, D]);
-        let target = state.undo_target().expect("되돌리기 대상").to_string();
-        let apply = try_undo(&mut state, KeyCode::Z, ctrl()).expect("되돌리기");
-        assert_eq!(apply.delete_chars as usize, target.chars().count());
-        assert!("dkssud".starts_with(&apply.commit_text) && !apply.commit_text.is_empty());
+        let (mut state, mut engine) =
+            type_until_fix_with(&Config::default(), InputCategory::English, &[D, K, S, S, U, D]);
+        let live = engine.preedit_str().to_string();
+        assert!(state.undo_target(UndoKey::CtrlZ, &live).is_some_and(|t| t.ends_with(&live)));
+        let restored = restored_text(&state, UndoKey::CtrlZ).expect("되돌리기");
+        assert!("dkssud".starts_with(&restored) && !restored.is_empty());
+        state.finish_undo(&mut engine, &unlearned(), &restored);
+        assert_eq!(engine.input_category(), InputCategory::English);
         // 두 번째 Ctrl+Z 는 앱 몫이다.
-        assert!(state.undo_target().is_none());
-        assert!(try_undo(&mut state, KeyCode::Z, ctrl()).is_none());
+        assert!(state.undo_target(UndoKey::CtrlZ, "").is_none());
     }
 
     #[test]
     fn reverse_undo_restores_hangul_not_empty() {
         use KeyCode::{E, H, L};
-        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L]);
-        assert_eq!(state.undo_target(), Some("hell"));
-        let apply = try_undo(&mut state, KeyCode::Z, ctrl()).expect("되돌리기");
-        assert_eq!(apply.delete_chars, 4);
+        let state = type_until_fix(InputCategory::Korean, &[H, E, L, L]);
+        assert_eq!(state.undo_target(UndoKey::CtrlZ, "").as_deref(), Some("hell"));
         // 빈 문자열이면 교정문만 지워져 글이 사라진다.
-        assert_eq!(apply.commit_text, "ㅗ디ㅣ");
+        assert_eq!(restored_text(&state, UndoKey::CtrlZ).as_deref(), Some("ㅗ디ㅣ"));
+    }
+
+    /// 앱에 넘긴 Backspace 는 한 글쇠가 여러 번 와도 한 번만 세고, 조합이 밖에서 끝나면 되돌리지 않는다.
+    #[test]
+    fn app_backspace_counts_once_per_key() {
+        use KeyCode::{E, H, L};
+        let at = |time| KeyStamp { time, ..KeyStamp::default() };
+        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L]);
+        state.note_committed("o!");
+        for _ in 0..3 {
+            state.note_passthrough(KeyCode::Backspace, ModifierState::default(), at(1));
+        }
+        assert!(state.undo_target(UndoKey::Backspace { stamp: at(2) }, "").is_none());
+        std::thread::sleep(Duration::from_millis(100));
+        state.note_passthrough(KeyCode::Backspace, ModifierState::default(), at(2));
+        assert!(state.undo_target(UndoKey::Backspace { stamp: at(2) }, "").is_none());
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(state.undo_target(UndoKey::Backspace { stamp: at(3) }, "").as_deref(), Some("hell"));
+        // 시각이 같아도 사이에 뗐으면 다른 글쇠다. 누르고 있는 글쇠는 되돌리지 않는다.
+        let again = KeyStamp { releases: 1, ..at(2) };
+        assert!(state.undo_target(UndoKey::Backspace { stamp: again }, "").is_some());
+        assert!(state.undo_target(UndoKey::Backspace { stamp: KeyStamp { repeated: true, ..at(3) } }, "").is_none());
+        assert!(state.undo_target(UndoKey::Backspace { stamp: at(3) }, "ㅗ").is_none());
     }
 
     /// 확정 단위가 「단어」여도 음절로만 쓰는 앱(터미널)에서는 교정 뒤에도 음절이다. 켜 두면 다음 키의
@@ -883,7 +1011,8 @@ mod tests {
         use KeyCode::{D, K, S, U};
         let mut state = type_until_fix(InputCategory::English, &[D, K, S, S, U, D]);
         state.forget_after_passthrough();
-        assert!(state.undo_target().is_none());
+        assert!(state.undo_target(UndoKey::CtrlZ, "안").is_none());
+        assert!(state.undo.is_none());
     }
 
     /// 앱이 Esc 등으로 지운 글의 키는 다음 낱말 교정에 섞이지 않는다.

@@ -2,7 +2,7 @@
 //!
 //! 같은 글쇠 열을 한글로 읽은 글과 영문으로 읽은 글을 저마다의 언어 모델로 채점하고, 그 점수로 만든 특징 33개를 작은
 //! 신경망에 넣는다. 한글 점수는 자판이 만든 **글자**를 자모로 풀어 매기므로 한글 자판이 무엇이든 같은 모델을 쓴다.
-//! 부호는 QWERTY 자리의 글자로 본다. 통신은 하지 않고 친 글을 남기지도 않는다.
+//! 부호는 QWERTY 자리의 글자로 본다. 통신은 하지 않고 친 글을 남기지도 않는다(되돌린 낱말의 기록은 [`crate::typefix_blacklist`] 의 일이다).
 //!
 //! 자동 오타 교정([`crate::auto_typefix`])이 쓴다. 학습 자료와 측정값은 `tools/lang-judge/README.md`.
 
@@ -76,9 +76,9 @@ pub struct Judgement {
 
 impl Judgement {
     /// 지금 `mode` 로 보이는 글을 바꾸는 편이 나으면 그 글. 낱말이 아직 끝나지 않았거나 쉽게 바꾸지 말아야 하면
-    /// `certain` 을 켠다.
+    /// `certain` 을 켠다. `caution` 만큼 더 뚜렷해야 바꾼다.
     #[must_use]
-    pub fn better(&self, mode: InputCategory, certain: bool) -> Option<Reading> {
+    pub fn better(&self, mode: InputCategory, certain: bool, caution: f64) -> Option<Reading> {
         let [korean, _, mixed, _] = self.scores;
         let english = self.english();
         let (stay, flip, flipped) = match mode {
@@ -89,7 +89,7 @@ impl Judgement {
             MARGIN_CERTAIN
         } else {
             MARGIN_ENDED
-        };
+        } + caution;
         match self.split {
             Some(at) if mixed > flip => (mixed - stay > margin).then_some(Reading::Split(at)),
             _ => (flip - stay > margin && !self.same).then_some(flipped),
@@ -99,8 +99,8 @@ impl Judgement {
     /// 영문 상태에서 끝난 낱말이 한글 쪽으로 조금이라도 기우는가. 영어 사전에 없고 한글로는 온전한 낱말(`thro`=소개)에
     /// [`Self::better`] 대신 쓴다.
     #[must_use]
-    pub fn leans_korean(&self) -> bool {
-        self.scores[0] - self.english() > MARGIN_UNKNOWN
+    pub fn leans_korean(&self, caution: f64) -> bool {
+        self.scores[0] - self.english() > MARGIN_UNKNOWN + caution
     }
 
     /// 지금 상태를 보지 않고 고른 글(한/영 키 없이 쓰기). [`judge`] 에 `mode` 를 주지 않았을 때 쓴다.

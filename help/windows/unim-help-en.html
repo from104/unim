@@ -746,10 +746,19 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅗ디ㅣㅐ</code> becomes <code>hello</code>.</li>
 </ul>
 <p>English words followed by a Korean particle are corrected in two parts. If you meant to type <code>GUI는</code> in Korean mode and only the first part was turned into English, the particle becomes Korean again when you press Space.</p>
-<p>A small judging model built into UNIM decides between Korean and English. It runs only on this computer and does not store or send what you type. Words of one or two keys are often ambiguous and may be left alone. If you prefer the older method based on an English dictionary and syllable counts, turn off "Decide with the judging model" in the settings app or run:</p>
+<p>There are two ways to correct:</p>
+<ul>
+<li><strong>Model correction</strong> (default): a small model built into UNIM decides between Korean and English. It runs only on this computer and never sends what you type. Words of one or two keys are often ambiguous and may be left alone.</li>
+<li><strong>Rule correction</strong>: goes by an English dictionary and syllable counts. If you prefer it, turn off "Model correction" in the settings app or run:</li>
+</ul>
 <pre><code class="language-bash">unim-cli config set auto-typefix-method rules
 </code></pre>
-<p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes <code>Ctrl+Z</code> to the app.</p>
+<p>You can undo an unwanted correction in two ways. Either one also restores the Korean/English mode you were in.</p>
+<ul>
+<li><strong><code>Backspace</code></strong>: delete back to the corrected spot, then press it once more to get back what you typed. This works even if you typed a few more letters before noticing. For example, if <code>dks</code> became <code>안</code> and you went on to <code>안녀</code>, delete back to <code>안</code> and press <code>Backspace</code> once more to get <code>dks</code>.</li>
+<li><strong><code>Ctrl+Z</code></strong>: press it right after the correction, before any other key.</li>
+</ul>
+<p><code>Backspace</code> can undo a correction for up to 15 presses, enough to come back after typing about two more words. If you hold <code>Backspace</code> down, move the cursor with a click, an arrow key or Enter, or pause for more than 10 seconds, it only deletes. GTK and XIM apps do not report held keys, so if you type just one more letter and then hold <code>Backspace</code>, UNIM may undo the correction first and then keep deleting. If UNIM cannot confirm that the corrected text is right before the cursor, it passes the key to the app.</p>
 <h5 id="user-guide--typing-without-the-koreanenglish-key">Typing without the Korean/English key</h5>
 <p>You can type both languages without pressing the Korean/English key. This is off by default. Turn it on with "Type without the Korean/English key" on the Typo Correction page or with:</p>
 <pre><code class="language-bash">unim-cli config set auto-typefix-keyless true
@@ -757,17 +766,19 @@ Digit 1   만세 大韓民國| 만만세
 <ul>
 <li>Each time you finish a word with Space, it is set to the likelier language, whatever the current mode. Clear cases change while you are still typing.</li>
 <li>It works best with Dubeolsik. Sebeolsik and Anmatae get more words wrong.</li>
-<li>One-letter words and text that often mixes Korean and English can come out wrong. Press <code>Ctrl+Z</code> right away to undo.</li>
+<li>One-letter words and text that often mixes Korean and English can come out wrong. Undo with <code>Backspace</code> or <code>Ctrl+Z</code>.</li>
 <li>The Korean/English key still works.</li>
 <li>It does nothing in password fields.</li>
 </ul>
-<h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
-<p>When a particular word keeps getting corrected against your wishes:</p>
+<h5 id="user-guide--personal-learning-suppressed-words">Personal learning (suppressed words)</h5>
+<p>UNIM remembers words whose correction you undo and does not correct them again. You can turn this off with "Personal learning" in the advanced settings of the Typo Correction page.</p>
 <ol>
-<li>Press <code>BackSpace</code> to undo the correction and switch modes — UNIM marks the word as "Pending".</li>
-<li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
-<li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
+<li>Undo a correction with <code>Backspace</code> or <code>Ctrl+Z</code>. When you finish the word, the whole word is registered as <strong>Tentative</strong>. Other words that start the same way are still corrected.</li>
+<li>Deleting the corrected text, switching modes and typing the same word again also registers it. The second correction is then suppressed.</li>
+<li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the word is learned again if you undo it again.</li>
+<li>Model correction uses these records. Even after an entry expires, the same word is corrected only when the case is clearer.</li>
 </ol>
+<p>A record holds only the keys of the word you undid and stays in the file below on this computer. It is never sent anywhere, and nothing typed in password fields is recorded. You can delete entries on the "Suppressed Words" page.</p>
 <p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.json</code>. Changes to the file are picked up automatically a moment later.</p>
 <blockquote>
 <p><strong>Auto-correction dictionary (reverse whitelist)</strong> — new in 0.2.0. Select text and use a shortcut to call the <code>RegisterUserDictFromSelection</code> DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.</p>
@@ -995,13 +1006,13 @@ appear as an inverted block instead of an underline.</p>
 <!-- screenshot: settings-typefix -->
 <div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Enable</strong></td><td>Enable AutoTypeFix</td><td>Master switch. OFF stops both forward and reverse</td></tr>
-<tr><td><strong>Enable</strong></td><td>Decide with the judging model</td><td>OFF uses the older rules based on an English dictionary and syllable counts. "Correction strength" below only affects the older rules</td></tr>
+<tr><td><strong>Enable</strong></td><td>Model correction</td><td>OFF uses rule correction, based on an English dictionary and syllable counts. "Correction strength" below only affects rule correction</td></tr>
 <tr><td><strong>Enable</strong></td><td>Type without the Korean/English key</td><td>Off by default — see 4.4</td></tr>
 <tr><td><strong>Correction strength</strong></td><td>Conservative / Standard / Aggressive presets</td><td>Tunes thresholds, minimum word length, and detection window all at once. The "Advanced settings" section below still lets you fine-tune individual values</td></tr>
 <tr><td><strong>Direction</strong></td><td>Enable forward / Enable reverse</td><td>Each can be toggled independently — see 4.4</td></tr>
 <tr><td><strong>Toggle hotkeys</strong></td><td>Master on/off, Forward on/off, Reverse on/off (three fields, one group)</td><td>Toggle instantly with the assigned key. Leave empty to disable. Modifier combos like <code>Shift+F9</code> are allowed — see 4.4</td></tr>
 <tr><td><strong>Advanced settings</strong> (collapsible)</td><td>Korean-syllable threshold (1–6, default 2) / English minimum word length (2–8, default 3) / forward &amp; reverse detection windows (ms) / Tentative expiry (hours) / Observation timeout (sec) — all sliders</td><td>The "Correction strength" presets above cover most cases</td></tr>
-<tr><td><strong>Options</strong> (inside Advanced)</td><td>Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only</td><td>—</td></tr>
+<tr><td><strong>Options</strong> (inside Advanced)</td><td>Skip English words / Skip complete syllables / Personal learning / Auto-correction dictionary only</td><td>—</td></tr>
 <tr><td>—</td><td>Restore defaults</td><td>Resets AutoTypeFix settings to their initial values (undo within 5 seconds)</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--56-page-6--suppressed-words">5.6 Page 6 — Suppressed Words</h4>
@@ -1182,7 +1193,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 </tbody></table>
 </div>
 <p>Select the text first; with nothing selected the key does nothing. UNIM <strong>decides the direction</strong> (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys <code>Super+K</code> / <code>Shift+Super+K</code> merged into one.</p>
-<p>UNIM also intercepts these keys, only when they apply: <code>Ctrl+Z</code> right after an automatic correction (back to what you typed), <code>Shift+Backspace</code> right after a snippet expands (undo), and <code>Ctrl+Shift+F8</code> while snippets are on (add-snippet window).</p>
+<p>UNIM also intercepts these keys, only when they apply: <code>Ctrl+Z</code> right after an automatic correction, and <code>Backspace</code> once you have deleted back to it (back to what you typed), <code>Shift+Backspace</code> right after a snippet expands (undo), and <code>Ctrl+Shift+F8</code> while snippets are on (add-snippet window).</p>
 <p><code>Ctrl + Shift + Space</code> is separate from the <strong>automatic</strong> correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — it is a <strong>manual conversion you trigger yourself</strong>. Select a word that automatic correction left alone and press it.</p>
 <blockquote>
 <p>This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.</p>
@@ -1308,10 +1319,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <li>reverse: in Korean mode, English track formed a word → <code>ㅗ디ㅣㅐ</code> → <code>hello</code>.</li>
 </ul>
 <h4 id="faq--learning-suppression-dictionary">Learning (suppression dictionary)</h4>
-<p>If the user rejects a correction with BS+mode-switch → marked Pending. The <em>next</em> time the same word triggers, the engine suppresses that attempt <strong>and</strong> registers it as Tentative. Pressing Confirm in the GUI promotes it to Confirmed (permanent).</p>
-<blockquote>
-<p>Key insight: registration happens at retrigger time, not rollback time. This keeps a one-off mode mistake from becoming a permanent suppression.</p>
-</blockquote>
+<p>Undoing a correction with <code>Backspace</code> or <code>Ctrl+Z</code> registers the word as Tentative. If you delete the text, switch modes and type the same word again, the engine suppresses the second correction <strong>and</strong> registers the word. Pressing Confirm in the GUI promotes it to Confirmed (permanent). The record stays on this computer.</p>
 <hr />
 <h3 id="faq--q5-1-when-i-un-bookmark-a-hanja-the-popup-jumps-to-a-different-page--is-that-intended">Q5-1. When I un-bookmark a hanja, the popup jumps to a different page — is that intended?</h3>
 <p><strong>Yes, that is the designed behavior.</strong> Bookmarking (★) promotes a hanja to the top of page 1; un-bookmarking (☆) demotes it back to its lexicographic home. If that home is on a different page, the popup follows.</p>

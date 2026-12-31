@@ -2,14 +2,14 @@
 
 use std::time::Instant;
 use crate::service::EngineResponse;
-use unim::auto_typefix::{self, KeystrokeBuffer};
+use unim::auto_typefix::{self, FixUndo, KeystrokeBuffer, UndoneWord};
 use unim::input_engine::{AtfToggleKind, InputEngine};
 use unim::keycode::{KeyCode, ModifierState};
 use unim::notify::NotifyEvent;
 use unim::typefix_blacklist::Direction;
 use unim::unim_log;
 use super::WorkerState;
-use super::atf_undo::{RecentCorrection, UndoState, effective_reverse_delete, find_retrigger_layouts, rollback_threshold_met};
+use super::atf_undo::{RecentCorrection, effective_reverse_delete, find_retrigger_layouts, rollback_threshold_met};
 use super::key_path::{KeyFollowup, KeyInput, KeyStep};
 use super::word_gate::context_desired_word_mode;
 
@@ -216,21 +216,10 @@ impl WorkerState {
         let Some((kl, el)) = retrigger_layouts else {
             return false;
         };
-        self.blacklist.add_or_hit_tentative(&key, direction, &kl, &el);
         // 재트리거 분기는 `fix` 를 None 으로 바꾸므로 같은 키에서
         // `atf_corrected_*` 와 상호 배타다(§2.1).
-        follow.notify_events.push(NotifyEvent::blacklist_learned(
-            context_id,
-            &key,
-            self.config.engine.auto_typefix.tentative_expiry_hours,
-        ));
-        if let Err(e) = self.blacklist.save_to_default_path() {
-            unim_log!(
-                "ENGINE_WORKER",
-                "[Engine Worker] blacklist 저장 실패: {}",
-                e
-            );
-        }
+        let word = UndoneWord { ascii: key.clone(), direction, korean_layout: kl, english_layout: el };
+        self.start_learning(context_id, word, fix.at_boundary, follow);
         if let Some(list) = self.recent_corrections.get_mut(&context_id) {
             list.retain(|r| {
                 !(r.direction == direction
@@ -248,7 +237,11 @@ impl WorkerState {
             key.chars().count()
         );
         // 버퍼는 초기화하여 같은 키스트로크가 또 감지되지 않도록 한다.
-        buf.note_fix_dropped();
+        if fix.at_boundary {
+            buf.note_fix_dropped();
+        } else {
+            buf.leave_as_typed();
+        }
         true
     }
 
@@ -256,8 +249,7 @@ impl WorkerState {
     fn record_fix(
         &mut self,
         context_id: u32,
-        fix: &auto_typefix::AutoTypeFixResult,
-        direction: Direction,
+        word: UndoneWord,
     ) {
         // 재트리거 감지용 최근 교정 기록. blacklist 매칭 키는 판정이 `is_suppressed` 에 넘기는
         // `buffer.to_ascii_string()` 과 일치해야 한다.
@@ -265,10 +257,10 @@ impl WorkerState {
             .entry(context_id)
             .or_default()
             .push(RecentCorrection {
-                ascii: fix.typed_keys().to_string(),
-                direction,
-                korean_layout: self.config.engine.korean.layout.clone(),
-                english_layout: self.config.engine.english.layout.clone(),
+                ascii: word.ascii,
+                direction: word.direction,
+                korean_layout: word.korean_layout,
+                english_layout: word.english_layout,
                 corrected_at: Instant::now(),
                 erasure_observed: false,
                 mode_switch_observed: false,
@@ -291,7 +283,13 @@ impl WorkerState {
         step.has_replay = !fix.replay_keys.is_empty();
         // 경계 키가 만든 빈칸. 한글 상태면 확정문에 조합하던 글자도 있는데, 그 글자는 교정문이 대신한다.
         let boundary_tail = if fix.at_boundary { " " } else { "" };
-        self.record_fix(context_id, fix, direction);
+        let word = UndoneWord {
+            ascii: fix.typed_keys().to_string(),
+            direction,
+            korean_layout: self.config.engine.korean.layout.clone(),
+            english_layout: self.config.engine.english.layout.clone(),
+        };
+        self.record_fix(context_id, word.clone());
 
         unim_log!(
             "ENGINE_WORKER",
@@ -370,12 +368,7 @@ impl WorkerState {
         // (순아래 모음 끌어오기 등).
         self.undo_states.insert(
             context_id,
-            UndoState {
-                committed: applied.1.clone(),
-                live: applied.2.clone(),
-                original: format!("{before_fix}{boundary_tail}"),
-                observed_at: Instant::now(),
-            },
+            FixUndo::new(before_fix, &applied.1, &applied.2, fix.at_boundary, word, step.current_mode),
         );
         applied
     }

@@ -18,14 +18,14 @@ JSON 은 주석을 달 수 없어 필드 설명은 아래 표에 둡니다. 범�
 | `engine.toggle_keys` | 한/영 전환키 |
 | `engine.hanja_keys` | 한자·특수문자 후보 키 |
 | `engine.auto_typefix.enabled` | 자동 오타 교정 전체 스위치 |
-| `engine.auto_typefix.method` | 언어를 가리는 방법. `model`(판정 모델, 기본) 또는 `rules`(옛 규칙) |
+| `engine.auto_typefix.method` | 언어를 가리는 방법. `model`(모델 교정, 기본) 또는 `rules`(규칙 교정) |
 | `engine.auto_typefix.keyless` | 한/영 키 없이 쓰기. 기본 `false` |
 | `engine.auto_typefix.kor_syllable_threshold` | 영→한 교정을 시작하는 최소 한글 음절 수. 1..=6. `rules` 에서만 씀 |
 | `engine.auto_typefix.eng_word_min_length` | 한→영 교정을 시작하는 최소 영단어 길이. 2..=8. `rules` 에서만 씀 |
 | `engine.auto_typefix.forward` / `reverse` | 영→한 / 한→영 교정 |
 | `engine.auto_typefix.suppress.english_word` | 영→한 결과가 영어 사전에 있으면 보류. `rules` 에서만 씀 |
 | `engine.auto_typefix.suppress.complete_syllable` | 이미 완성된 한글 음절이 있으면 영→한 교정을 막음. `rules` 에서만 씀 |
-| `engine.auto_typefix.suppress.rollback` | 교정 뒤 지우고 다시 친 것을 보고 억제 단어로 배움 |
+| `engine.auto_typefix.suppress.rollback` | 개인 학습. 되돌린 낱말을 억제 단어로 배움 |
 | `engine.auto_typefix.user_dict.enabled` | 역방향 사용자 사전 사용 (0.5.1 까지의 옛 평면 키 `skip_on_*`·`rollback_detection`·`user_dict_enabled` 는 읽을 때 자동으로 옮긴다) |
 | `engine.auto_typefix.tentative_expiry_hours` | 임시 억제 단어가 꺼지기까지 시간. 1..=12 |
 | `engine.auto_typefix.observation_timeout_secs` | 되돌림 관찰 시간. 5..=15 |

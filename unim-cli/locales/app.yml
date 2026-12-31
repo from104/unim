@@ -306,8 +306,8 @@ key.auto-typefix:
   ko: "자동 오타 교정 전체"
   en: "Automatic typo correction as a whole"
 key.auto-typefix-method:
-  ko: "낱말의 언어를 가리는 방법: model(판정 모델) / rules(옛 규칙)"
-  en: "How a word's language is decided: model (small judging model) / rules (older rules)"
+  ko: "낱말의 언어를 가리는 방법: model(모델 교정) / rules(규칙 교정)"
+  en: "How a word's language is decided: model (model correction) / rules (rule correction)"
 key.auto-typefix-keyless:
   ko: "한/영 키 없이 쓰기: 낱말이 끝날 때마다 알맞은 언어로 맞춤"
   en: "Type without the Korean/English key: each finished word is set to the likelier language"
@@ -345,8 +345,8 @@ key.auto-typefix-skip-complete-syllable:
   ko: "온전한 한글 음절이면 고치지 않음"
   en: "Leave complete Korean syllables alone"
 key.auto-typefix-rollback-detection:
-  ko: "되돌린 교정을 기억해 다시 고치지 않음"
-  en: "Remember corrections you undo and stop repeating them"
+  ko: "개인 학습: 되돌린 낱말을 기억해 다시 고치지 않음"
+  en: "Personal learning: remember words you undo and stop correcting them"
 key.auto-typefix-observation-timeout-secs:
   ko: "교정 뒤 되돌리는지 지켜보는 시간(초)"
   en: "How long to watch for an undo after a correction (seconds)"
