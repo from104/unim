@@ -3,7 +3,7 @@
 //! 조합 규칙은 [`crate::hangul::keypad`] 에, 자판 명세는 `docs/dev/architecture/LAYOUT_PROFILE_V6.md`
 //! 에 있다. 여기서는 숫자패드 글쇠의 구실만 정한다.
 //!
-//! | 글쇠 | 한글 모드 | 영문 모드(`english.keypad`) | 팝업이 열렸을 때 |
+//! | 글쇠 | 한글 모드 | 영문 모드 | 팝업이 열렸을 때 |
 //! | --- | --- | --- | --- |
 //! | 숫자·`*`·`.` | 자판 글쇠 12개 | 휴대폰 영문 배열, `0` 공백, `*` 대소문자 | 후보 번호, `0` 다음 쪽, `*` 한자키, `.` 마침표 |
 //! | `+` | 조합 중이면 확정, 아니면 공백 | 같음 | 공백 |
@@ -11,8 +11,7 @@
 //! | `/` | 한/영 전환 | 한/영 전환 | 닫기 |
 //! | Enter | Enter | Enter | Enter |
 //!
-//! 한글과 영문은 따로 켠다. 하나만 켜도 `/` 는 두 모드 모두에서 한/영 전환이다 — 넘어간 모드에서 숫자패드로
-//! 돌아올 수 있어야 한다.
+//! 한글 키패드 자판을 고르면 영문 모드에서도 늘 영문 배열로 친다.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,8 +30,6 @@ use crate::unim_log;
 #[derive(Debug, Clone)]
 pub(super) struct KeypadState {
     arrangement: KeypadArrangement,
-    /// 영문 모드에서 숫자패드로 영문을 치는가.
-    english: bool,
     /// 이만큼 쉬었다 누르면 새 글자로 본다. 0 = 끔.
     repeat_timeout: Duration,
     /// 앞 음절을 붙들어 둘 수 있는 앱인가(호스트가 정한다).
@@ -46,7 +43,6 @@ impl Default for KeypadState {
     fn default() -> Self {
         Self {
             arrangement: KeypadArrangement::default(),
-            english: false,
             repeat_timeout: Duration::ZERO,
             hold: true,
             last_press: None,
@@ -87,7 +83,6 @@ impl InputEngine {
     pub(super) fn apply_keypad_config(&mut self, config: &Config) {
         let k = &config.engine.korean;
         self.keypad.arrangement = k.keypad_arrangement;
-        self.keypad.english = config.engine.english_keypad();
         self.keypad.repeat_timeout = Duration::from_millis(k.keypad_repeat_timeout_ms.into());
         self.keypad.last_press = None;
         self.korean_context.set_keypad_hold(self.keypad.hold);
@@ -113,8 +108,8 @@ impl InputEngine {
 
     /// 이 글쇠를 키패드 자판이 가져가는가. 프런트의 소비 판정과 자동 오타 교정 제외에 쓴다.
     ///
-    /// `NumLock` 이 켜져 있고 다른 수정자가 없는 숫자패드 글쇠만 가져간다. 지금 모드의 숫자패드
-    /// 입력이 꺼져 있으면 다른 모드로 가는 `/` 만, 비밀번호 칸에서는 아무것도 가져가지 않는다. Enter 는 넣지 않는다.
+    /// `NumLock` 이 켜져 있고 다른 수정자가 없는 숫자패드 글쇠만 가져간다. 비밀번호
+    /// 칸에서는 아무것도 가져가지 않는다. Enter 는 넣지 않는다.
     #[must_use]
     pub fn wants_keypad(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
         keycode != KeyCode::KpEnter && self.keypad_op(keycode, modifier).is_some()
@@ -148,7 +143,7 @@ impl InputEngine {
             || modifier.alt
             || modifier.super_key
             || self.content_purpose.should_block_hangul()
-            || !(self.keypad.english || self.korean_context.keypad().is_some())
+            || self.korean_context.keypad().is_none()
         {
             return None;
         }
@@ -156,10 +151,6 @@ impl InputEngine {
             return Some(KeypadOp::Key(self.keypad_popup_key(keycode)));
         }
         let english = self.input_category == InputCategory::English;
-        let on = if english { self.keypad.english } else { self.korean_context.keypad().is_some() };
-        if !on {
-            return (keycode == KeyCode::KpDivide).then_some(KeypadOp::Toggle);
-        }
         let digit = keycode.keypad_digit();
         let op = match keycode {
             KeyCode::KpEnter => KeypadOp::Key(KeyCode::Enter),

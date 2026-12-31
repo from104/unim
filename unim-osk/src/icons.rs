@@ -15,6 +15,7 @@ pub const WIN: &str = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
 pub const MINUS: &str = "M6 12h12";
 pub const PLUS: &str = "M6 12h12 M12 6v12";
 pub const KEYS: &str = "M15 18l-6-6 6-6";
+pub const CHEVRON: &str = "M6 9l6 6 6-6";
 pub const CLOSE: &str = "M6 6l12 12 M18 6L6 18";
 /// 숨긴 숫자패드 팝업의 단추.
 pub const PAD: &str = "M5 4h14v16H5z M9 8v.01 M12 8v.01 M15 8v.01 M9 12v.01 M12 12v.01 M15 12v.01 M9 16h6";

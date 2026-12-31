@@ -188,7 +188,7 @@ pub static KEYS: &[Key] = &[
     flag!("layout", "korean-vowel-pull-stretch-cancel", korean.vowel_pull.stretch_cancel),
     named!("layout", "korean-unpack-lone-double", korean.unpack_lone_double, UnpackLoneDouble, &["layout", "on", "off"]),
     Key::new("layout", "korean-keypad-layout", "choice", keypad_layouts, |c| {
-        let name = &c.engine.korean.keypad_layout;
+        let name = c.engine.keypad_layout();
         json!(if name.is_empty() { "off" } else { name })
     }, |c, v| {
         let name = v.trim();
@@ -209,10 +209,6 @@ pub static KEYS: &[Key] = &[
     }),
     flag!("layout", "korean-keypad-popup", korean.keypad_popup),
     int!("layout", "korean-keypad-popup-opacity", korean.keypad_popup_opacity, 50, 100),
-    Key::new("layout", "english-keypad", "bool", || words(&["true", "false"]), |c| json!(c.engine.english.keypad), |c, v| {
-        c.engine.set_english_keypad(parse_bool(v)?);
-        Ok(())
-    }),
     Key::new("layout", "english-layout", "choice", english_layouts, |c| {
         json!(c.engine.english.layout)
     }, |c, v| {

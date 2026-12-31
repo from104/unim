@@ -98,7 +98,7 @@ fn korean_value(config: &Config, key: &str) -> Option<String> {
         // 홀로 연타 쌍초성 + Space → 낱자음 둘: layout(자판 명세를 따름, 기본)·on·off
         "korean_unpack_lone_double" => config.engine.korean.unpack_lone_double.as_str().to_string(),
         // 숫자패드용 키패드 자판 이름. 빈 글 = 끔(기본)
-        "korean_keypad_layout" => config.engine.korean.keypad_layout.clone(),
+        "korean_keypad_layout" => config.engine.keypad_layout().to_string(),
         "korean_keypad_arrangement" => config.engine.korean.keypad_arrangement.as_str().to_string(),
         "korean_keypad_popup" => config.engine.korean.keypad_popup.to_string(),
         "korean_keypad_popup_opacity" => config.engine.korean.keypad_popup_opacity.to_string(),
@@ -225,8 +225,6 @@ fn notify_value(config: &Config, key: &str) -> Option<String> {
 fn general_value(config: &Config, key: &str) -> Option<String> {
     let value = match key {
         "english_layout" => config.engine.english.layout.clone(),
-        // 영문 모드에서 숫자패드로 영문 치기(휴대폰 배열)
-        "english_keypad" => config.engine.english.keypad.to_string(),
         "default_category" => match config.engine.default_category {
             InputCategory::Korean => "Korean".to_string(),
             InputCategory::English => "English".to_string(),
@@ -559,7 +557,6 @@ fn set_general(config: &mut Config, key: &str, value: &str) -> Result<()> {
             }
             config.engine.english.layout = unim::config::normalize_english_layout_name(trimmed);
         }
-        "english_keypad" => config.engine.set_english_keypad(parse_bool(value)?),
         "default_category" => {
             config.engine.default_category = match value {
                 "Korean" => InputCategory::Korean,

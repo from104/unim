@@ -65,8 +65,10 @@ pub enum Tool {
 pub enum Action {
     /// evdev 번호.
     Key(u16),
-    /// 키패드 자판을 바꾼다(숫자패드 팝업).
+    /// 키패드 자판의 목록을 펴고 접는다(숫자패드 팝업).
     PadLayout,
+    /// 목록에서 몇째 키패드 자판을 고른다.
+    PadChoice(usize),
     Modifier(Modifier),
     HoldModifiers,
     SwitchWindow,
@@ -594,6 +596,21 @@ pub fn settings(items: &[(usize, Control)], pages: &[&'static str], bar: &Bar) -
     }
 }
 
+/// 숫자패드 팝업에서 글쇠 대신 한글 자판의 목록을 편 모습. 창의 크기와 머리 줄은 그대로다.
+pub fn numpad_choices(count: usize) -> Board {
+    let mut board = numpad_popup();
+    board.cells.retain(|c| c.group == TOOLS);
+    let edge = px(8.0);
+    let room = board.height - board.bar - edge;
+    let h = px(58.0).min(room / unim_num::usize_to_f32(count.max(1)));
+    for i in 0..count {
+        let y = board.bar + unim_num::usize_to_f32(i) * h;
+        let action = Action::PadChoice(i);
+        board.cells.push(Cell { x: edge, y, w: board.width - 2.0 * edge, h, action, group: KEYS, ascii: None, name: "" });
+    }
+    board
+}
+
 /// 숫자패드 팝업: 실제 숫자패드와 같은 모양. 머리 줄에는 옮기기·자판 이름·숨기기가 있다.
 pub fn numpad_popup() -> Board {
     const P: f32 = px(8.0);
@@ -768,7 +785,8 @@ mod tests {
         assert!(b.grip(x + w.min(TITLE) / 2.0, b.bar / 2.0), "제목");
         assert!(!b.grip(x, b.bar + 0.1), "글쇠");
         let middle = |c: &Cell| (c.x + c.w / 2.0, c.y + c.h / 2.0);
-        for b in [b, numpad_popup()] {
+        for b in [b, numpad_popup(), numpad_choices(7)] {
+            assert!(b.cells.iter().all(|c| c.y + c.h <= b.height), "창 안");
             for c in &b.cells {
                 let (x, y) = middle(c);
                 let drags = matches!(c.action, Action::Tool(Tool::Move) | Action::PadLayout);

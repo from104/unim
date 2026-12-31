@@ -959,8 +959,8 @@ On Windows, if another program already holds the same key and registration fails
 
 **From 0.5.2**
 
-- **Two new shortcuts.** `Ctrl+Shift+O` shows and hides the screen keyboard, and `Ctrl+Shift+K` turns typing with the numeric keypad on and off. If they clash with an app you use, change or clear them in the settings app.
-- **Typing with the numeric keypad starts off.** Until you choose a keypad layout on the Layout page or press `Ctrl+Shift+K`, the keypad types digits as before.
+- **Two new shortcuts.** `Ctrl+Shift+F12` shows and hides the screen keyboard, and `Ctrl+Shift+F11` turns typing with the numeric keypad on and off. If they clash with an app you use, change or clear them in the settings app.
+- **Typing with the numeric keypad starts off.** Until you choose a keypad layout on the Layout page or press `Ctrl+Shift+F11`, the keypad types digits as before.
 - Settings, your own layouts and dictionaries carry over. Galmadeuli layout files made with 0.5.3 cannot be read by 0.5.2 or older.
 
 **From 0.5.1 or older, in addition**

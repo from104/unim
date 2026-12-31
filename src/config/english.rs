@@ -18,10 +18,6 @@ pub struct EnglishConfig {
     /// 스키마 변경(엔진·GUI·CLI 3지점 동시 수정 필요)이므로 마이너 릴리스에서
     /// 처리한다.
     pub preferred_direct: bool,
-    /// 숫자패드로 영문을 친다(휴대폰 글쇠판처럼 거듭 누르기). 기본 끔.
-    ///
-    /// 글쇠 자리(`keypad_arrangement`)·새 글자로 볼 시간·팝업은 한글 숫자패드 설정을 함께 쓴다.
-    pub keypad: bool,
 }
 
 impl Default for EnglishConfig {
@@ -29,7 +25,6 @@ impl Default for EnglishConfig {
         Self {
             layout: ENGLISH_LAYOUT_QWERTY.to_string(),
             preferred_direct: true,
-            keypad: false,
         }
     }
 }
@@ -40,7 +35,6 @@ impl Default for EnglishConfig {
 struct EnglishConfigCompat {
     pub(super) layout: String,
     pub(super) preferred_direct: bool,
-    pub(super) keypad: bool,
 }
 
 impl Default for EnglishConfigCompat {
@@ -48,7 +42,6 @@ impl Default for EnglishConfigCompat {
         Self {
             layout: ENGLISH_LAYOUT_QWERTY.to_string(),
             preferred_direct: true,
-            keypad: false,
         }
     }
 }
@@ -58,7 +51,6 @@ impl From<EnglishConfigCompat> for EnglishConfig {
         Self {
             layout: normalize_english_layout_name(&c.layout),
             preferred_direct: c.preferred_direct,
-            keypad: c.keypad,
         }
     }
 }

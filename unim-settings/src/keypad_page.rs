@@ -76,7 +76,6 @@ pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, e: &EngineConfig) {
     ui.set_keypad_index(index_of(&names, &layout));
     ui.set_keypad_arrangement_index(index_of(KeypadArrangement::all(), &k.keypad_arrangement));
     ui.set_keypad_repeat_index(index_of(&times, &k.keypad_repeat_timeout_ms));
-    ui.set_english_keypad(e.english_keypad());
     ui.set_keypad_popup(k.keypad_popup);
     ui.set_keypad_popup_opacity(k.keypad_popup_opacity.into());
     CHOICES.with(|c| *c.borrow_mut() = (names, times));
@@ -111,12 +110,8 @@ fn figure_positions(a: KeypadArrangement) -> impl Iterator<Item = PadPos> {
 pub(super) fn pull_keypad_from_ui(ui: &SettingsWindow, e: &mut EngineConfig) {
     CHOICES.with(|c| {
         let (names, times) = &*c.borrow();
-        // 꺼 둔 것을 하나만 켜도 나머지는 화면에 보이던 대로(꺼진 채로) 둔다.
-        let layout = pick(names, ui.get_keypad_index()).unwrap_or_else(|| e.keypad_layout().to_string());
-        let latin = ui.get_english_keypad();
-        if layout != e.keypad_layout() || latin != e.english_keypad() {
-            e.set_keypad_layout(&layout);
-            e.set_english_keypad(latin);
+        if let Some(n) = pick(names, ui.get_keypad_index()).filter(|n| n != e.keypad_layout()) {
+            e.set_keypad_layout(&n);
         }
         if let Some(ms) = pick(times, ui.get_keypad_repeat_index()) {
             e.korean.keypad_repeat_timeout_ms = ms;

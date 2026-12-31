@@ -214,7 +214,6 @@ export component SettingsWindow inherits Window {
     in-out property <float> keypad-popup-opacity: 70;
     // 숫자패드 차례(7·8·9 …)로 늘어놓은 12칸의 글. 꺼져 있으면 빈 목록.
     in-out property <[string]> keypad-figure;
-    in-out property <bool> english-keypad;
     in-out property <[string]> english-keypad-figure;
 
     // ── 오타 교정 ──
@@ -1053,32 +1052,23 @@ export component SettingsWindow inherits Window {
                         page: @tr("자판");
                         title: @tr("숫자패드 자판");
                         SettingRow {
-                            title: @tr("숫자패드로 한글 입력");
-                            description: @tr("휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, / 를 누르면 한/영이 바뀝니다.");
+                            title: @tr("숫자패드로 글자 입력");
+                            description: @tr("휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 치고, 영문 상태에서는 abc, def … 를 거듭 눌러 영문을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, / 를 누르면 한/영이 바뀝니다.");
                             UnimSelect {
                                 min-width: 250px;
                                 model: root.keypad-options;
                                 current-index <=> root.keypad-index;
-                                accessible-label: @tr("숫자패드로 한글 입력");
+                                accessible-label: @tr("숫자패드로 글자 입력");
                                 selected => { root.auto-save(); }
-                            }
-                        }
-                        SettingRow {
-                            title: @tr("숫자패드로 영문 입력");
-                            description: @tr("영문 상태에서 숫자패드가 휴대폰 글쇠판(abc, def …)이 됩니다. 거듭 누르면 글자가 바뀌고 끝에 숫자가 나옵니다. 0 은 띄어쓰기, * 는 대소문자, + 는 다음 글자입니다. 꺼 두면 영문 상태의 숫자패드는 숫자를 칩니다.");
-                            UnimSwitch {
-                                checked <=> root.english-keypad;
-                                accessible-label: @tr("숫자패드로 영문 입력");
-                                toggled => { root.auto-save(); }
                             }
                         }
                         SettingRow {
                             title: @tr("글쇠 배치");
                             description: @tr("휴대폰은 맨 윗줄이 1·2·3 이고 숫자패드는 7·8·9 입니다. 자리를 맞출지 숫자를 맞출지 고릅니다.");
-                            row-enabled: root.keypad-index > 0 || root.english-keypad;
+                            row-enabled: root.keypad-index > 0;
                             UnimSelect {
                                 min-width: 250px;
-                                enabled: root.keypad-index > 0 || root.english-keypad;
+                                enabled: root.keypad-index > 0;
                                 model: root.keypad-arrangement-options;
                                 current-index <=> root.keypad-arrangement-index;
                                 accessible-label: @tr("글쇠 배치");
@@ -1088,10 +1078,10 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("쉬었다 치면 새 글자로");
                             description: @tr("같은 글쇠를 거듭 누르면 글자가 바뀝니다(ㄱ, ㅋ, ㄲ / a, b, c). 정한 시간만큼 쉬었다 누르면 새 글자로 봅니다. 나누지 않으면 + 로 확정합니다.");
-                            row-enabled: root.keypad-index > 0 || root.english-keypad;
+                            row-enabled: root.keypad-index > 0;
                             UnimSelect {
                                 min-width: 250px;
-                                enabled: root.keypad-index > 0 || root.english-keypad;
+                                enabled: root.keypad-index > 0;
                                 model: root.keypad-repeat-options;
                                 current-index <=> root.keypad-repeat-index;
                                 accessible-label: @tr("쉬었다 치면 새 글자로");
@@ -1101,9 +1091,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("배열을 작은 창으로 보기");
                             description: @tr("숫자패드로 글자를 칠 수 있는 동안 화면 구석에 비치는 배열을 띄웁니다. Num Lock 을 두 번 누르거나 창의 「−」를 누르면 접힙니다.");
-                            row-enabled: root.keypad-index > 0 || root.english-keypad;
+                            row-enabled: root.keypad-index > 0;
                             UnimSwitch {
-                                enabled: root.keypad-index > 0 || root.english-keypad;
+                                enabled: root.keypad-index > 0;
                                 checked <=> root.keypad-popup;
                                 accessible-label: @tr("배열을 작은 창으로 보기");
                                 toggled => { root.auto-save(); }
@@ -1112,9 +1102,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("작은 창의 투명도");
                             description: @tr("100%면 비치지 않고, 낮출수록 뒤가 더 비칩니다. 글자는 늘 또렷합니다.");
-                            row-enabled: (root.keypad-index > 0 || root.english-keypad) && root.keypad-popup;
+                            row-enabled: root.keypad-index > 0 && root.keypad-popup;
                             NumSlider {
-                                enabled: (root.keypad-index > 0 || root.english-keypad) && root.keypad-popup;
+                                enabled: root.keypad-index > 0 && root.keypad-popup;
                                 minimum: 50;
                                 maximum: 100;
                                 step: 5;
@@ -1127,7 +1117,7 @@ export component SettingsWindow inherits Window {
                         if root.keypad-figure.length == 12 && Search.query == "": KeypadFigure {
                             labels: root.keypad-figure;
                         }
-                        if root.english-keypad && Search.query == "": KeypadFigure {
+                        if root.keypad-index > 0 && Search.query == "": KeypadFigure {
                             labels: root.english-keypad-figure;
                         }
                     }
@@ -1163,18 +1153,18 @@ export component SettingsWindow inherits Window {
                             UnimField {
                                 min-width: 220px;
                                 text <=> root.screen-keyboard-keys;
-                                placeholder-text: @tr("예: Ctrl+Shift+O");
+                                placeholder-text: @tr("예: Ctrl+Shift+F12");
                                 a11y-label: @tr("화면 키보드 단축키");
                                 edited => { root.auto-save(); }
                             }
                         }
                         SettingRow {
                             title: @tr("숫자패드 입력 단축키");
-                            description: @tr("숫자패드로 한글과 영문을 치는 기능을 함께 켜거나 끕니다. 끄면 숫자가 들어갑니다. 비워 두면 쓰지 않습니다. 골라 둔 것이 없으면 천지인으로 켜집니다.");
+                            description: @tr("숫자패드로 글자를 치는 기능을 켜거나 끕니다. 끄면 숫자가 들어갑니다. 비워 두면 쓰지 않습니다. 골라 둔 것이 없으면 천지인으로 켜집니다.");
                             UnimField {
                                 min-width: 220px;
                                 text <=> root.keypad-keys;
-                                placeholder-text: @tr("예: Ctrl+Shift+K");
+                                placeholder-text: @tr("예: Ctrl+Shift+F11");
                                 a11y-label: @tr("숫자패드 입력 단축키");
                                 edited => { root.auto-save(); }
                             }

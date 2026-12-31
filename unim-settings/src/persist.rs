@@ -252,10 +252,9 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         bk.map(|k| &k.keypad_layout),
         &u.korean.keypad_layout,
     );
-    // 창을 열어 둔 사이 단축키로 껐어도, 여기서 자판을 새로 고르거나 영문을 켰으면 켠다.
+    // 창을 열어 둔 사이 단축키로 껐어도, 여기서 자판을 새로 골랐으면 켠다.
     let picked = bk.is_some_and(|k| k.keypad_layout != u.korean.keypad_layout) && !u.korean.keypad_layout.is_empty();
-    let latin = be.is_some_and(|e| !e.english.keypad) && u.english.keypad;
-    if picked || latin {
+    if picked {
         d.keypad_enabled = true;
     }
     merge_field(
@@ -290,7 +289,6 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         bk.map(|k| &k.word_mode_apps),
         &u.korean.word_mode_apps,
     );
-    merge_field(&mut d.english.keypad, be.map(|e| &e.english.keypad), &u.english.keypad);
     merge_field(&mut d.english.layout, be.map(|e| &e.english.layout), &u.english.layout);
     // ignore_key_repeat: 양 플랫폼 UI-소유 (Linux 데몬 집행 + UI 노출과 정합).
     merge_field(&mut d.ignore_key_repeat, be.map(|e| &e.ignore_key_repeat), &u.ignore_key_repeat);

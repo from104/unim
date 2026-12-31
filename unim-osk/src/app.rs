@@ -1018,7 +1018,7 @@ impl App {
                 self.apply_autostart();
                 layout_changed = true;
             }
-            Action::PadLayout | Action::Label(_) | Action::Value(_) => {}
+            Action::PadLayout | Action::PadChoice(_) | Action::Label(_) | Action::Value(_) => {}
         }
         self.feedback(now);
         if layout_changed && self.visible {

@@ -365,12 +365,6 @@ fn picking_a_keypad_layout_turns_it_back_on() {
     ui.engine.set_keypad_layout("ko_pad_sky");
     merge_ui_owned(&mut disk, &ui);
     assert_eq!(disk.engine.keypad_layout(), "ko_pad_sky");
-    disk = base.clone();
-    disk.engine.toggle_keypad();
-    ui = base.clone();
-    ui.engine.set_english_keypad(true);
-    merge_ui_owned(&mut disk, &ui);
-    assert!(disk.engine.english_keypad());
 }
 
 #[test]
