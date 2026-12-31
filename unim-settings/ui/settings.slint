@@ -226,6 +226,11 @@ export component SettingsWindow inherits Window {
     in-out property <bool> preset-onehand-active: false;
     in-out property <bool> preset-relaxed-active: false;
     in-out property <bool> atf-enabled;
+    // 낱말의 언어를 판정 모델로 가리는가(끄면 옛 규칙).
+    in-out property <bool> atf-model;
+    in-out property <bool> atf-keyless;
+    // 음절 수·단어 길이·사전 조건은 옛 규칙만 쓴다.
+    property <bool> atf-rules-on: root.atf-enabled && !root.atf-model && !root.atf-keyless;
     in-out property <bool> atf-forward;
     in-out property <bool> atf-reverse;
     // 수치 항목은 값 라벨 병기 Slider 와 양방향 바인딩하므로 float (Rust 가 반올림 저장).
@@ -2001,6 +2006,28 @@ export component SettingsWindow inherits Window {
                                 toggled => { root.auto-save(); }
                             }
                         }
+                        SettingRow {
+                            title: @tr("판정 모델로 가리기");
+                            description: @tr("작은 판정 모델이 낱말마다 한글인지 영어인지 가립니다. 이 컴퓨터 안에서만 돌고 친 글을 남기지 않습니다. 끄면 영어 사전과 음절 수로 정하는 옛 규칙을 씁니다.");
+                            row-enabled: root.atf-enabled && !root.atf-keyless;
+                            UnimSwitch {
+                                enabled: root.atf-enabled && !root.atf-keyless;
+                                checked <=> root.atf-model;
+                                accessible-label: @tr("판정 모델로 가리기");
+                                toggled => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("한/영 키 없이 쓰기");
+                            description: @tr("스페이스로 낱말을 끝낼 때마다 더 그럴듯한 언어로 맞춥니다. 두벌식에서 잘 맞고, 한 글자 낱말이나 한글과 영어가 자주 섞이는 글에서는 틀릴 수 있습니다. 한/영 키도 그대로 쓸 수 있습니다.");
+                            row-enabled: root.atf-enabled;
+                            UnimSwitch {
+                                enabled: root.atf-enabled;
+                                checked <=> root.atf-keyless;
+                                accessible-label: @tr("한/영 키 없이 쓰기");
+                                toggled => { root.auto-save(); }
+                            }
+                        }
                         // 교정 강도 프리셋 — 임계값·단어 길이·감지창을 한 번에 세팅해
                         // 평면 노출로 인한 인지부하를 줄인다(progressive disclosure).
                         // 지금 어느 강도인지는 설정에 저장되지 않으므로 Rust 가 값을 비교해
@@ -2008,8 +2035,8 @@ export component SettingsWindow inherits Window {
                         // 버튼 세 개가 설명 글을 압착하지 않도록 컨트롤을 아래 줄에 둔다.
                         strength-row := SettingRow {
                             title: @tr("교정 강도");
-                            description: @tr("임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다.");
-                            row-enabled: root.atf-enabled;
+                            description: @tr("임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다. 옛 규칙을 쓸 때만 듣습니다.");
+                            row-enabled: root.atf-rules-on;
                             divider: false;
                         }
                         if !strength-row.hidden-by-search: HorizontalLayout {
@@ -2021,21 +2048,21 @@ export component SettingsWindow inherits Window {
                             UnimButton {
                                 text: root.atf-active-preset == 0 ? "✓ " + @tr("보수적") : @tr("보수적");
                                 primary: root.atf-active-preset == 0;
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 accessible-label: root.atf-active-preset == 0 ? @tr("보수적 강도 적용") + ", " + @tr("적용됨") : @tr("보수적 강도 적용");
                                 clicked => { if (root.atf-active-preset != 0) { root.atf-apply-preset(0); } }
                             }
                             UnimButton {
                                 text: root.atf-active-preset == 1 ? "✓ " + @tr("표준") : @tr("표준");
                                 primary: root.atf-active-preset == 1;
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 accessible-label: root.atf-active-preset == 1 ? @tr("표준 강도 적용") + ", " + @tr("적용됨") : @tr("표준 강도 적용");
                                 clicked => { if (root.atf-active-preset != 1) { root.atf-apply-preset(1); } }
                             }
                             UnimButton {
                                 text: root.atf-active-preset == 2 ? "✓ " + @tr("적극적") : @tr("적극적");
                                 primary: root.atf-active-preset == 2;
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 accessible-label: root.atf-active-preset == 2 ? @tr("적극적 강도 적용") + ", " + @tr("적용됨") : @tr("적극적 강도 적용");
                                 clicked => { if (root.atf-active-preset != 2) { root.atf-apply-preset(2); } }
                             }
@@ -2047,7 +2074,7 @@ export component SettingsWindow inherits Window {
                                 text: root.atf-active-preset >= 0 ? @tr("적용됨")
                                     : (root.atf-strength-default ? @tr("기본값") : @tr("직접 조정한 값"));
                                 font-size: Theme.text-caption;
-                                color: root.atf-active-preset >= 0 && root.atf-enabled ? Theme.ok : Theme.text-dim;
+                                color: root.atf-active-preset >= 0 && root.atf-rules-on ? Theme.ok : Theme.text-dim;
                             }
                         }
                         if !strength-row.hidden-by-search: Rectangle {
@@ -2057,9 +2084,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("정방향");
                             description: @tr("영문으로 잘못 입력한 글자를 한글로 교정합니다.");
-                            row-enabled: root.atf-enabled;
+                            row-enabled: root.atf-enabled && !root.atf-keyless;
                             UnimSwitch {
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-enabled && !root.atf-keyless;
                                 checked <=> root.atf-forward;
                                 accessible-label: @tr("정방향 교정");
                                 toggled => { root.auto-save(); }
@@ -2068,9 +2095,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("역방향");
                             description: @tr("한글로 잘못 입력한 글자를 영문으로 교정합니다.");
-                            row-enabled: root.atf-enabled;
+                            row-enabled: root.atf-enabled && !root.atf-keyless;
                             UnimSwitch {
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-enabled && !root.atf-keyless;
                                 checked <=> root.atf-reverse;
                                 accessible-label: @tr("역방향 교정");
                                 toggled => { root.auto-save(); }
@@ -2141,9 +2168,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("한글 음절 임계값");
                             description: @tr("이 음절 수 이상 모이면 교정 후보로 판정합니다.");
-                            row-enabled: root.atf-enabled;
+                            row-enabled: root.atf-rules-on;
                             NumSlider {
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 minimum: 2;
                                 maximum: 6;
                                 value <=> root.atf-kor-threshold;
@@ -2154,9 +2181,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("영문 단어 최소 길이");
                             description: @tr("이 길이 이상의 영문 단어만 교정 대상으로 봅니다.");
-                            row-enabled: root.atf-enabled;
+                            row-enabled: root.atf-rules-on;
                             NumSlider {
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 minimum: 3;
                                 maximum: 8;
                                 value <=> root.atf-eng-min-length;
@@ -2229,9 +2256,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("영어 단어는 교정 건너뛰기");
                             description: @tr("사전에 있는 영어 단어는 교정하지 않습니다.");
-                            row-enabled: root.atf-enabled;
+                            row-enabled: root.atf-rules-on;
                             UnimSwitch {
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 checked <=> root.atf-skip-english-word;
                                 accessible-label: @tr("영어 단어는 교정 건너뛰기");
                                 toggled => { root.auto-save(); }
@@ -2240,9 +2267,9 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("완성된 음절은 교정 건너뛰기");
                             description: @tr("이미 완성된 한글 음절은 교정 대상에서 제외합니다.");
-                            row-enabled: root.atf-enabled;
+                            row-enabled: root.atf-rules-on;
                             UnimSwitch {
-                                enabled: root.atf-enabled;
+                                enabled: root.atf-rules-on;
                                 checked <=> root.atf-skip-complete-syllable;
                                 accessible-label: @tr("완성된 음절은 교정 건너뛰기");
                                 toggled => { root.auto-save(); }

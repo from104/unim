@@ -32,8 +32,8 @@ thread_local! {
     /// 사용자 자판 폴더 지문의 마지막 확인 시각과 값 — 키마다 `stat`·`read_dir` 을 하지 않도록 1초에 한 번만 본다.
     static FP_CHECK: std::cell::RefCell<Option<(std::time::Instant, String)>> =
         const { std::cell::RefCell::new(None) };
-    static SIM_CACHE: std::cell::RefCell<Option<(String, KoreanSimulator)>> =
-        const { std::cell::RefCell::new(None) };
+    static SIM_CACHE: std::cell::RefCell<Vec<(String, KoreanSimulator)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// [`KoreanSimulator::cached`] 가 빌려준 시뮬레이터. 다 쓰면(Drop) 스레드 캐시로 되돌린다.
@@ -59,10 +59,18 @@ impl Drop for CachedSimulator {
     fn drop(&mut self) {
         if let Some(sim) = self.sim.take() {
             let key = std::mem::take(&mut self.key);
-            SIM_CACHE.with(|c| *c.borrow_mut() = Some((key, sim)));
+            SIM_CACHE.with(|c| {
+                let mut c = c.borrow_mut();
+                c.retain(|(k, _)| *k != key);
+                c.truncate(SIM_CACHE_SLOTS - 1);
+                c.insert(0, (key, sim));
+            });
         }
     }
 }
+
+/// 스레드마다 기억하는 시뮬레이터 수. QWERTY 아닌 영문 자판에서 한/영 판정이 QWERTY 자리 것을 하나 더 쓴다.
+const SIM_CACHE_SLOTS: usize = 2;
 
 /// 지문 재확인 최소 간격.
 pub(crate) const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
@@ -135,9 +143,10 @@ impl KoreanSimulator {
             config.engine.english.layout,
             throttled_user_fingerprint()
         );
-        let hit = SIM_CACHE.with(|c| match c.borrow_mut().take() {
-            Some((k, sim)) if k == key => Some(sim),
-            _ => None,
+        let hit = SIM_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            let at = c.iter().position(|(k, _)| *k == key)?;
+            Some(c.remove(at).1)
         });
         let sim = hit.unwrap_or_else(|| Self::new(config));
         CachedSimulator { key, sim: Some(sim) }
@@ -150,6 +159,11 @@ impl KoreanSimulator {
         config.engine.korean.layout = korean_layout.to_string();
         config.engine.english.layout = english_layout.to_string();
         Self::new(&config)
+    }
+
+    /// 받침이 다음 글자의 첫소리로 넘어가는 두벌식인가.
+    pub(crate) fn is_two_bul(&self) -> bool {
+        self.context.get_composer_type() == ComposerType::TwoBul
     }
 
     /// 영문 키스트로크를 한글로 변환한다. 호출마다 조합 상태를 비우고 시작한다.

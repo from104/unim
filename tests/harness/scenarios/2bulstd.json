@@ -9,9 +9,9 @@
   {"name": "atf-forward-ctrl-z", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
    "desc": "영→한 교정 직후 Ctrl+Z: 조합 중인 끝 음절까지 친 영문으로 돌아가고 앞 글은 그대로다",
    "steps": [
-    {"keys": ["o", "k", "space", "d", "k", "s", "s", "u"], "expect": {"rendered": "ok 안녀"}},
-    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok dkssu"}},
-    {"wait": 300, "expect": {"preedit": "", "committed": "ok dkssu"}}
+    {"keys": ["o", "k", "space", "d", "k", "s"], "expect": {"rendered": "ok 안"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok dks"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "ok dks"}}
    ]},
   {"name": "atf-reverse-ctrl-z", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
    "desc": "한→영 교정 직후 Ctrl+Z: 친 한글이 돌아오고 앞 글은 그대로다",
@@ -40,5 +40,29 @@
     {"click": "core.plain2", "field": "core.plain2", "expect": {"rendered": ""}},
     {"click": "core.password", "field": "core.password", "expect": {"committed": "eogksals", "preedit": ""}},
     {"wait": 600, "field": "core.password", "expect": {"committed": "eogksals"}}
+   ]},
+  {"name": "atf-model-keeps-english", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "영문 상태에서 바르게 친 영어는 부호나 줄임말이 붙어도 그대로다",
+   "steps": [
+    {"keys": ["d", "i", "d", "n", "apostrophe", "t", "space", "w", "o", "r", "k", "period", "space"], "expect": {"preedit": "", "committed": "didn't work. "}}
+   ]},
+  {"name": "atf-model-word-start", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "한글 상태에서 친 영어를 되살릴 때 앞 글을 건드리지 않고, 뒤에 붙인 조사는 한글로 남는다",
+   "steps": [
+    {"keys": ["g", "k", "s", "space", "d", "o", "c", "k", "e", "r", "s", "m", "s", "space"], "expect": {"preedit": "", "committed": "한 docker는 "}},
+    {"keys": ["p", "r", "o", "c", "e", "s", "s", "space"], "expect": {"preedit": "", "committed": "한 docker는 process "}}
+   ]},
+  {"name": "atf-keyless", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "config": {"auto_typefix_keyless": "true"},
+   "desc": "한/영 키 없이 쓰기 — 두 언어를 섞어 쳐도 낱말마다 알맞은 언어로 맞는다",
+   "steps": [
+    {"keys": ["d", "k", "s", "s", "u", "d", "space"], "expect": {"preedit": "", "committed": "안녕 "}},
+    {"keys": ["t", "h", "i", "s", "space", "i", "s", "space"], "expect": {"preedit": "", "committed": "안녕 this is "}},
+    {"keys": ["g", "k", "s", "r", "m", "f", "space"], "expect": {"preedit": "", "committed": "안녕 this is 한글 "}}
+   ]},
+  {"name": "atf-model-backspace", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "영문 상태에서 낱말 도중 지우고 이어 쳐도 남은 글자만큼 교정하고 앞 글은 그대로다",
+   "steps": [
+    {"keys": ["o", "k", "space", "d", "l", "BackSpace", "k", "s", "s", "u", "d", "space"], "expect": {"preedit": "", "committed": "ok 안녕 "}}
    ]}
 ]

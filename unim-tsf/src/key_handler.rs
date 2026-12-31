@@ -642,7 +642,7 @@ impl KeyDown<'_> {
             // 있다. OnTestKeyDown 을 부르지 않는 앱은 여기서만 알 수 있다. 수정자만 누른 것은 Ctrl+Z 의
             // 앞 단계라 뺀다.
             if !leaves_text_alone(k.vk) {
-                self.atf_state.forget_after_passthrough();
+                self.atf_state.note_passthrough(k.keycode);
             }
             // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
             return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
@@ -1310,7 +1310,7 @@ impl KeyDown<'_> {
         let commit_for_atf = if commit.is_empty() { None } else { Some(commit.clone()) };
         let preedit_for_atf = if result.preedit_changed { Some(preedit.clone()) } else { None };
 
-        // 영문 모드 + word 게이트(winword) + 협조앱(!known_cuas) + ATF 순방향 ON 이고,
+        // 영문 모드 + word 게이트(winword) + 협조앱(!known_cuas) + ATF 가 영문 글쇠를 보고,
         // 코어가 막 확정한 출력이 단일 영문 알파벳이면, 문서에 즉시 삽입(insert_text)하지 않고
         // committed=0 라이브 조합으로 누적한다(hold_english). 그래야 ATF 순방향이 이 조합을
         // 교정 한글로 SetText 치환할 수 있다(아래 word_live_forward). 게이트 불충족(비-word/
@@ -1318,8 +1318,7 @@ impl KeyDown<'_> {
         let hold_eligible = self.engine.is_word_mode()
             && !self.known_cuas
             && k.atf_active // 비번 필드에서는 순방향 교정용 영문 라이브 보유 금지
-            && self.config.engine.auto_typefix.enabled
-            && self.config.engine.auto_typefix.forward
+            && self.config.engine.auto_typefix.watches_english()
             && self.engine.input_category() == InputCategory::English
             && before.prev_mode == InputCategory::English
             && preedit.is_empty()

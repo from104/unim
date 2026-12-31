@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Typing without the Korean/English key. Each time you finish a word with Space, it is set to the likelier language. It works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. Turn it on under Typo Correction in the settings app or with `unim-cli config set auto-typefix-keyless true`. It is off by default
+
+### Changed
+
+- AutoTypeFix now decides between Korean and English with a small judging model. Correctly typed English such as `didn't` or `work.` is almost never turned into Korean any more, and it fixes more English typed in Korean mode, including commands and English words with a Korean particle such as `GUI는`. The model runs only on this computer and keeps none of your text. To use the older rules, turn off "Decide with the judging model" in the settings app or run `unim-cli config set auto-typefix-method rules`
+
+### Fixed
+
+- On Linux, typing a word such as `process` in Korean mode could delete one character before the word when it was turned into English
+- On Linux, AutoTypeFix could delete the wrong characters if you clicked elsewhere in the middle of a word and kept typing, or, in GTK apps, used Backspace or the arrow keys in an English word
+
 ## [0.5.3] 2026-12-31
 
 ### Added

@@ -388,6 +388,8 @@ pub struct EngineConfig {
 | 필드 | 타입 | 기본값 | 범위 | 역할 |
 |------|------|-------|------|------|
 | `enabled` | bool | true | — | 마스터 스위치 |
+| `method` | `model`·`rules` | `model` | — | 낱말의 언어를 가리는 방법. `model` 은 판정 모델(`src/lang_judge/`), `rules` 는 아래 음절 수·단어 길이·사전 조건 |
+| `keyless` | bool | false | — | 한/영 키 없이 쓰기. Space 로 낱말이 끝날 때마다 지금 상태와 상관없이 더 그럴듯한 쪽으로 맞춘다. 켜면 `method`·`forward`·`reverse` 와 상관없이 판정 모델로 두 방향을 모두 맞춘다 |
 | `time_window_ms` | u32 | 2000 | 500..=5000 | 키 입력 버퍼 유지 시간(ms) |
 | `kor_syllable_threshold` | u8 | 3 | 2..=6 | forward 트리거 최소 한글 음절 수 |
 | `eng_word_min_length` | u8 | 4 | 3..=8 | reverse 트리거 최소 영단어 길이 |
@@ -399,6 +401,10 @@ pub struct EngineConfig {
 | `user_dict.enabled` | bool | true | — | 역방향 사용자 사전 사용 (옛 키 `user_dict_enabled`) |
 | `tentative_expiry_hours` | u16 | 1 | 1..=12 | **(4315dce, aeab5f5)** Tentative 엔트리의 Inactive 자동 전환 시간. 초기 구현에서 `tentative_expiry_days`(1..=90)였으나 aeab5f5에서 `hours`/1..=12로 개명·축소. 레코드는 보존, 억제 효과만 해제 |
 | `observation_timeout_secs` | u8 | 10 | 5..=15 | **(aeab5f5)** 롤백 관측 pending flag 유지 시간(초). BS/모드 전환 관찰이 이 시간 내에 재시도로 이어져야 Tentative 등록 |
+
+> [!NOTE]
+> `kor_syllable_threshold`·`eng_word_min_length`·`suppress.english_word`·`suppress.complete_syllable` 은 `rules` 에서만 쓴다.
+> 억제 단어, 역방향 사용자 사전, 시간 창, 되돌림 관찰은 두 방법에 모두 적용된다.
 
 > [!NOTE]
 > `forward`/`reverse` 방향 판정의 IME 관측 관점은

@@ -178,6 +178,25 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
 
 ────────────────────────────────────────────────────────────────────────────
 
+8. Korean/English judging model
+   Path:        src/data/lang_judge.bin
+   Contents:    Letter-sequence statistics and a small neural network trained
+                for UNIM (see tools/lang-judge/README.md). The texts below
+                were used only to compute numbers; no text is included.
+   Trained on:  - Naver sentiment movie corpus (NSMC), CC0 1.0,
+                  https://github.com/e9t/nsmc
+                - Kubernetes documentation, (c) The Kubernetes Authors,
+                  CC BY 4.0, https://github.com/kubernetes/website
+                - tldr-pages, (c) the tldr-pages team and contributors,
+                  CC BY 4.0, https://github.com/tldr-pages/tldr
+                - Public-domain books from Project Gutenberg
+                - UNIM's English word list
+   Changes:     The CC BY 4.0 texts were split into words and reduced to
+                hashed counts and network weights.
+                License text: https://creativecommons.org/licenses/by/4.0/
+
+────────────────────────────────────────────────────────────────────────────
+
 Rust crate dependencies are tracked in Cargo.lock. All transitive dependencies
 are MIT, Apache-2.0, BSD, ISC, or Unicode-license compatible, except in the
 separate program of section 6, which has its own Cargo.lock. unim-voice also

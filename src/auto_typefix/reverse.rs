@@ -1,6 +1,6 @@
 //! 역방향 (한글모드 → 영문) 오타 감지
 
-use crate::config::AutoTypeFixConfig;
+use crate::config::{AutoTypeFixConfig, InputCategory};
 use crate::typefix_blacklist::{BlacklistGate, Direction};
 use crate::typefix_userdict::UserDictGate;
 
@@ -91,6 +91,8 @@ pub fn check_reverse_outcome(
         // (음절 모드 또는 확정 섞임)이거나 word 모드가 아니면 false → 기존 삭제 경로 바이트 동일.
         replace_composition: buffer.word_mode && buffer.committed_chars == 0,
         at_boundary: false,
+        mode_after: InputCategory::English,
+        committed_before_key: None,
     })
 }
 

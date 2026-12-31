@@ -96,12 +96,48 @@ fn default_auto_typefix_toggle_reverse_keys() -> Vec<String> {
     Vec::new()
 }
 
+/// 자동 오타 교정이 낱말의 언어를 가리는 방법 (`engine.auto_typefix.method`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtfMethod {
+    /// 작은 판정 모델([`crate::lang_judge`]). 음절 수·영단어 길이·`suppress` 의 영단어와 완성 음절 조건은 쓰지 않는다.
+    #[default]
+    Model,
+    /// 영어 사전과 완성 음절 수로 정하는 옛 규칙
+    Rules,
+}
+
+impl AtfMethod {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::Rules => "rules",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "model" => Some(Self::Model),
+            "rules" => Some(Self::Rules),
+            _ => None,
+        }
+    }
+}
+
 /// 자동 오타 교정 (`AutoTypeFix`) 설정
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, from = "AutoTypeFixCompat")]
+#[allow(clippy::struct_excessive_bools, reason = "서로 무관한 스위치다")]
 pub struct AutoTypeFixConfig {
     /// 활성화 여부
     pub enabled: bool,
+    /// 낱말의 언어를 가리는 방법
+    pub method: AtfMethod,
+    /// 한/영 키 없이 쓰기 (기본 꺼짐). 낱말이 끝날 때마다 지금 상태와 상관없이 더 그럴듯한 언어로 맞춘다.
+    /// 판정 모델을 쓰므로 `method` 가 `rules` 여도 모델로 가린다. 한/영 키는 그대로 듣는다.
+    pub keyless: bool,
     /// 순방향 (영→한) 시간 윈도우 (ms) — 이 시간 내의 키스트로크만 검사 (500~5000)
     pub forward_time_window_ms: u32,
     /// 역방향 (한→영) 시간 윈도우 (ms) — 이 시간 내의 키스트로크만 검사 (500~5000)
@@ -152,8 +188,11 @@ pub struct AutoTypeFixConfig {
 /// 다시 쓰므로, 읽은 뒤의 후처리에 맡기면 옛 키 값이 저장에서 빠져 기본값으로 바뀐다.
 #[derive(Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools, reason = "서로 무관한 스위치다")]
 struct AutoTypeFixCompat {
     pub(super) enabled: bool,
+    pub(super) method: AtfMethod,
+    pub(super) keyless: bool,
     pub(super) forward_time_window_ms: u32,
     pub(super) reverse_time_window_ms: u32,
     pub(super) kor_syllable_threshold: u8,
@@ -184,6 +223,8 @@ impl Default for AutoTypeFixCompat {
         let d = AutoTypeFixConfig::default();
         Self {
             enabled: d.enabled,
+            method: d.method,
+            keyless: d.keyless,
             forward_time_window_ms: d.forward_time_window_ms,
             reverse_time_window_ms: d.reverse_time_window_ms,
             kor_syllable_threshold: d.kor_syllable_threshold,
@@ -216,6 +257,8 @@ impl From<AutoTypeFixCompat> for AutoTypeFixConfig {
         };
         Self {
             enabled: c.enabled,
+            method: c.method,
+            keyless: c.keyless,
             forward_time_window_ms: window(
                 c.forward_time_window_ms,
                 default_auto_typefix_forward_time_window_ms(),
@@ -289,6 +332,8 @@ impl Default for AutoTypeFixConfig {
     fn default() -> Self {
         Self {
             enabled: default_auto_typefix_enabled(),
+            method: AtfMethod::default(),
+            keyless: false,
             forward_time_window_ms: default_auto_typefix_forward_time_window_ms(),
             reverse_time_window_ms: default_auto_typefix_reverse_time_window_ms(),
             kor_syllable_threshold: default_auto_typefix_kor_syllable_threshold(),
@@ -307,6 +352,18 @@ impl Default for AutoTypeFixConfig {
 }
 
 impl AutoTypeFixConfig {
+    /// 판정 모델로 가리는가.
+    #[must_use]
+    pub fn uses_model(&self) -> bool {
+        self.keyless || self.method == AtfMethod::Model
+    }
+
+    /// 영문 상태에서 친 글쇠도 보아야 하는가. 역방향으로 고친 낱말에 붙인 조사는 영문 상태에서 들어온다.
+    #[must_use]
+    pub fn watches_english(&self) -> bool {
+        self.enabled && (self.forward || self.keyless || (self.reverse && self.uses_model()))
+    }
+
     /// 값 범위를 허용 범위로 강제 보정합니다.
     ///
     /// CLI/GUI 양쪽에서 중복 범위 검증을 피하기 위해 config 레벨에서 한 번에 clamp.

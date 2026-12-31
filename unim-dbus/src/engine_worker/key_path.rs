@@ -409,7 +409,10 @@ impl WorkerState {
         let snippet_mark = engine.snippet_mark();
         let pull_retract = engine.take_pull_retract();
         if pull_retract > 0 {
-            self.keystroke_buffers.remove(&context_id);
+            self.keystroke_buffers
+                .entry(context_id)
+                .or_default()
+                .interrupt_word();
         }
 
         // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
@@ -422,10 +425,12 @@ impl WorkerState {
             && !pad_key
         {
             step.replacement = self.detect_typefix(engine, input, &mut step, follow);
-        } else if step.mode_changed.is_some() || popup_action.is_some() || pad_key {
-            // 모드 변경 또는 팝업 활성 → 버퍼 초기화.
-            // 모드 변경 옵저버 처리는 이미 mode_changed 감지 블록에서 완료됨.
-            self.keystroke_buffers.remove(&context_id);
+        } else if popup_action.is_some() || pad_key {
+            // 팝업 활성·키패드 자판 → 버퍼 초기화. 모드 변경은 `note_mode_change` 가 이미 처리했다.
+            self.keystroke_buffers
+                .entry(context_id)
+                .or_default()
+                .interrupt_word();
         }
         // ATF 교정이 적용됐다 — 문서가 꼬리 밖에서 바뀌었으므로 상용구 꼬리를 교정 뒤 글로 맞춘다
         // (교정 뒤 마지막 음절 replay 가 꼬리에 다시 쌓은 글은 버린다).
@@ -489,7 +494,10 @@ impl WorkerState {
         let hanja_repl = engine.take_hanja_replacement();
         follow.hanja_replaced = hanja_repl.is_some();
         if follow.hanja_replaced {
-            self.keystroke_buffers.remove(&context_id);
+            self.keystroke_buffers
+                .entry(context_id)
+                .or_default()
+                .interrupt_word();
         }
         // 상용구 교체 페이로드(확장·되돌리기). 한자 교체와 같은 교체 채널을 탄다.
         // 한 프레임에 둘이 겹치는 일은 없다(한자키 vs 트리거 글자). 겹치면 한자
@@ -529,7 +537,10 @@ impl WorkerState {
             );
         }
         // 모드 변경 시 키스트로크 버퍼 초기화
-        self.keystroke_buffers.remove(&context_id);
+        self.keystroke_buffers
+            .entry(context_id)
+            .or_default()
+            .note_mode_switch();
 
         // PerApp 모드에서는 앱별 모드 저장
         if self.config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp

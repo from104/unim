@@ -113,7 +113,15 @@ impl WorkerState {
             );
             return None;
         }
-        self.keystroke_buffers.remove(&context_id);
+        // 빈칸까지 되살렸으면 다음은 새 낱말이다.
+        if undo.original.ends_with(' ') {
+            self.keystroke_buffers.remove(&context_id);
+        } else {
+            self.keystroke_buffers
+                .entry(context_id)
+                .or_default()
+                .interrupt_word();
+        }
         self.reset_engine_for_fix(engine, context_id);
         // 되살린 글이 공백 없이 커서 앞에 놓인다(홀로 쌍초성 풀어쓰기 판정).
         if !undo.original.ends_with(char::is_whitespace) {
@@ -159,28 +167,6 @@ pub(super) fn rollback_threshold_met(r: &RecentCorrection) -> bool {
         Direction::Forward => r.erasure_observed && r.mode_switch_observed,
         Direction::Reverse => r.erasure_observed || r.mode_switch_observed,
     }
-}
-
-/// 영문 모드의 단어 경계 키(순방향 ATF 의 마지막 판정 기회)인가.
-///
-/// 맨 Space 가 영문 모드에서 소비되고 공백 하나를 확정 버퍼에 남긴 경우만이다. Enter·Tab 은
-/// 소비되지 않고 앱으로 그대로 전달되는 키라, 비동기로 도착하는 교정 시그널이 그 키 뒤에 적용돼
-/// 삭제가 어긋난다 — 경계로 보지 않는다(종전처럼 버퍼만 비운다). 수식 키(Ctrl/Alt/Super)가 붙은
-/// Space 는 단축키라 제외한다.
-pub(super) fn is_forward_boundary_key(
-    key: KeyCode,
-    modifier: ModifierState,
-    mode: unim::config::InputCategory,
-    consumed: bool,
-    commit: Option<&str>,
-) -> bool {
-    key == KeyCode::Space
-        && mode == unim::config::InputCategory::English
-        && consumed
-        && !modifier.control
-        && !modifier.alt
-        && !modifier.super_key
-        && commit == Some(" ")
 }
 
 /// 역방향 `AutoTypeFix`의 최종 삭제 글자 수를 결정한다 — **P0 데이터 손실 가드**.

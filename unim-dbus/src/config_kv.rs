@@ -112,6 +112,8 @@ fn korean_value(config: &Config, key: &str) -> Option<String> {
 fn typefix_value(config: &Config, key: &str) -> Option<String> {
     let value = match key {
         "auto_typefix" => config.engine.auto_typefix.enabled.to_string(),
+        "auto_typefix_method" => config.engine.auto_typefix.method.as_str().to_string(),
+        "auto_typefix_keyless" => config.engine.auto_typefix.keyless.to_string(),
         "auto_typefix_forward" => config.engine.auto_typefix.forward.to_string(),
         "auto_typefix_reverse" => config.engine.auto_typefix.reverse.to_string(),
         "auto_typefix_kor_threshold" => config
@@ -371,6 +373,13 @@ fn set_typefix(config: &mut Config, key: &str, value: &str) -> Result<()> {
     match key {
         "auto_typefix" => {
             config.engine.auto_typefix.enabled = parse_bool(value)?;
+        }
+        "auto_typefix_method" => {
+            config.engine.auto_typefix.method = unim::config::AtfMethod::parse(value)
+                .ok_or_else(|| Error::InvalidArgs(format!("model 또는 rules: {value}")))?;
+        }
+        "auto_typefix_keyless" => {
+            config.engine.auto_typefix.keyless = parse_bool(value)?;
         }
         "auto_typefix_forward" => {
             config.engine.auto_typefix.forward = parse_bool(value)?;

@@ -306,6 +306,8 @@ fn debug_of_result_and_outcome_never_prints_text() {
         replay_keys: vec![(KeyCode::A, ModifierState::default())],
         replace_composition: false,
         at_boundary: false,
+        mode_after: InputCategory::Korean,
+        committed_before_key: None,
     };
     for d in [format!("{fix:?}"), format!("{:?}", AtfOutcome::Fix(fix.clone()))] {
         for secret in ["비밀", "COMMIT", "CORRECTED", "ORIGINAL", "xyz"] {

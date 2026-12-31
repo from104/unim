@@ -165,6 +165,9 @@ impl Worker {
                 if self.st.undo_states.get(&context_id).is_some_and(UndoState::ends_on_reset) {
                     self.st.undo_states.remove(&context_id);
                 }
+                if let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) {
+                    buf.note_reset(commit.as_ref().is_some_and(|c| !c.is_empty()));
+                }
                 let _ = response.send(commit);
             }
             _ => unreachable!("on_reset: 다른 묶음의 요청"),
@@ -253,6 +256,32 @@ impl Worker {
         }
     }
 
+    /// 엔진을 거치지 않은 키·클릭 뒤에 오타 교정 버퍼를 문서에 맞춘다. 두면 이미 지운 글자까지 세어 교정이 앞 글을 지운다.
+    fn note_unseen_event(&mut self, context_id: u32, kind: u32, keyval: u32, state: u32) {
+        const KEYSYM_BACKSPACE: u32 = 0xff08;
+        const KEYSYM_MODIFIERS: std::ops::RangeInclusive<u32> = 0xffe1..=0xffee;
+        const COMMAND_MASK: u32 = (1 << 2) | (1 << 3) | (1 << 6);
+        let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) else {
+            return;
+        };
+        if kind != unim::input_engine::SURROUNDING_HINT_KEY {
+            buf.forget();
+        } else if keyval == KEYSYM_BACKSPACE && state & COMMAND_MASK == 0 {
+            if let Some(engine) = self.contexts.get(&context_id) {
+                unim::auto_typefix::note_other_key(
+                    buf,
+                    &self.st.config,
+                    unim::keycode::KeyCode::Backspace,
+                    unim::keycode::ModifierState::default(),
+                    engine.input_category(),
+                    engine.preedit_str(),
+                );
+            }
+        } else if !KEYSYM_MODIFIERS.contains(&keyval) {
+            buf.forget();
+        }
+    }
+
     /// 커서 주변 글과 그에 걸린 보류 판정.
     pub(super) fn on_surrounding(&mut self, request: EngineRequest) {
         match request {
@@ -271,6 +300,7 @@ impl Worker {
                         | unim::input_engine::SURROUNDING_HINT_POINTER_APP
                 ) {
                     self.st.undo_states.remove(&context_id);
+                    self.note_unseen_event(context_id, kind, keyval, state);
                 }
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
                 if let Some(engine) = self.contexts.get_mut(&context_id) {
@@ -406,7 +436,15 @@ impl Worker {
                         );
                         // idle 만료: preedit 유지 모드 (사용자 명세 v4 후속 결정).
                         // commit 은 비자모/composer 종결분만, preedit 은 진행 중 음절.
-                        Some(engine.chord_idle_flush_pending())
+                        let flushed = engine.chord_idle_flush_pending();
+                        // 글쇠 없이 확정된 글도 센다. 빠뜨리면 교정이 그만큼 덜 지운다.
+                        if let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id)
+                            && !buf.is_empty()
+                        {
+                            buf.update_on_commit(flushed.0.as_deref().unwrap_or_default());
+                            buf.update_on_preedit(&flushed.1);
+                        }
+                        Some(flushed)
                     } else {
                         unim_log!(
                             "ENGINE_WORKER",
