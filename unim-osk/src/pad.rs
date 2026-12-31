@@ -243,6 +243,10 @@ impl Pad {
         self.keypad = Keypad::load(&config);
         self.opacity = config.engine.korean.keypad_popup_opacity.into();
         self.look = Settings::load();
+        // 목록을 편 사이 다른 곳에서 바꾼 자판도 바로 보인다.
+        if !self.choices.is_empty() {
+            self.choose_from(self.keypad.choices());
+        }
         true
     }
 
