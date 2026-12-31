@@ -16,21 +16,21 @@
 // 한다 — embed_resource::compile 은 그 크레이트의 `[target.'cfg(windows)'.
 // build-dependencies]` 의 embed-resource 를 요구한다.
 
-/// 아이콘(선택) + VS_VERSION_INFO 를 합친 .rc 를 OUT_DIR 에 생성해 embed-resource
+/// 아이콘(선택) + `VS_VERSION_INFO` 를 합친 .rc 를 `OUT_DIR` 에 생성해 embed-resource
 /// 로 컴파일한다.
 ///
-/// - `icon_rel_path`: 크레이트 디렉터리(CARGO_MANIFEST_DIR) 기준 상대경로.
+/// - `icon_rel_path`: 크레이트 디렉터리(`CARGO_MANIFEST_DIR`) 기준 상대경로.
 ///   `None` 이면 ICON 리소스 없이 VERSIONINFO 만 담는다(unim-popup-win 처럼
 ///   기존에 아이콘 리소스가 없던 크레이트용 — 새 아이콘을 추가하는 건 이 헬퍼의
 ///   범위 밖이다).
 /// - `file_description` / `original_filename`: VERSIONINFO 문자열 필드.
-///   `original_filename` 은 실제 빌드 산출 파일명(예: "unim_tsf.dll") — MSI 가
-///   설치 시 다른 이름(unim_tsf32.dll 등)으로 복사해도 "원래 파일명"은 바뀌지
+///   `original_filename` 은 실제 빌드 산출 파일명(예: `unim_tsf.dll`) — MSI 가
+///   설치 시 다른 이름(`unim_tsf32.dll` 등)으로 복사해도 "원래 파일명"은 바뀌지
 ///   않는 게 맞다.
 /// - `file_type`: `"VFT_DLL"` 또는 `"VFT_APP"` (winver.h 매크로, .rc 안에서 그대로
 ///   토큰으로 쓰인다 — `#include <winver.h>` 로 정의를 끌어온다).
 ///
-/// OUT_DIR 은 크레이트 밖(target/.../build/<crate>-<hash>/out/)에 있으므로 아이콘
+/// `OUT_DIR` 은 크레이트 밖(target/.../build/<crate>-<hash>/out/)에 있으므로 아이콘
 /// 경로는 절대경로로 박아야 rc.exe/windres 가 찾는다. 백슬래시는 전부 `/` 로
 /// 정규화한다 — MSVC 네이티브 빌드(Windows 러너, 백슬래시 경로)에서 RC 문자열
 /// 리터럴에 raw backslash 를 그대로 넣으면 이스케이프 시퀀스로 오독될 위험이

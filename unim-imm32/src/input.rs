@@ -248,8 +248,8 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
     }
 
     // 조합 중: Backspace, Space, Enter, Tab, Esc, 화살표 소비
-    if engine.is_composing() {
-        matches!(
+    engine.is_composing()
+        && matches!(
             keycode,
             KeyCode::Backspace
                 | KeyCode::Space
@@ -261,9 +261,6 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
                 | KeyCode::Up
                 | KeyCode::Down
         )
-    } else {
-        false
-    }
 }
 
 /// 소비하지 않아 앱으로 곧장 가는 키를 엔진에 알린다 — `press_key` 를 거치지 않는 경로라서다.

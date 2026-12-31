@@ -109,6 +109,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - AutoTypeFix: in English mode, contractions (`didn't`), words with punctuation attached (`work.`) and names missing from the English dictionary (`American`) can be wrongly turned into Korean. Press `Ctrl+Z` right away to undo it, or turn correction off for a while with `Shift+F8` when typing a lot of English
 - Snippets: in Chrome on Windows, a text with several lines loses its line breaks
+- Voice input (Linux): the speech engine in the deb packages is built without CPU acceleration (AVX2 and the like), so recognition with the Cohere model is very slow when no GPU is used. On one PC it took on average 14 (8 threads) to 28 (4 threads) times as long as a build with the acceleration on. We have not yet checked whether the rpm packages have the same problem. Windows is not affected. A fix is planned for the next version
 - AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`). This was not rechecked in Telegram with the released build. It does not happen in Windows Terminal or WPF apps
 
 #### Known limits

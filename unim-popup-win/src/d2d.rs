@@ -175,7 +175,7 @@ unsafe fn create_state(font_px: f32) -> Option<D2dState> {
 }
 
 thread_local! {
-    /// `paint_with` 가 장치 손실(D2DERR_RECREATE_TARGET)을 알리는 표시. 호출자가 비운다.
+    /// `paint_with` 가 장치 손실(`D2DERR_RECREATE_TARGET`)을 알리는 표시. 호출자가 비운다.
     static RECREATE_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
