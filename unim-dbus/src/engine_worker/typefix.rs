@@ -396,6 +396,11 @@ impl WorkerState {
         // 버퍼 초기화 전에 ascii 미리 캡처
         // (역방향의 delete_chars 계산에 사용)
         let buf_ascii = buf.to_ascii_string(&self.config.engine.english.layout);
+        // 이번 키 앞까지 문서에 확정된 글자 수. 이번 키의 확정은 막고 교정한다.
+        let committed_before = buf
+            .committed_chars
+            .saturating_sub(step.commit.as_ref().map_or(0, |c| c.chars().count()));
+        let preedit_before = buf.preedit_chars_before_key();
 
         // 교정 전 화면 글자(알림·Ctrl+Z 되돌리기). 역방향은 `fix.original` 이 비어 있어
         // 버퍼 ASCII 의 한글 환산으로 만든다.
@@ -438,7 +443,7 @@ impl WorkerState {
             step.preedit = Some(String::new());
             (fix.delete_chars, format!("{}{}", fix.commit_text, boundary_tail), String::new())
         } else if fix.replay_keys.is_empty() {
-            self.finish_reverse_fix(engine, context_id, fix, &buf_ascii)
+            self.finish_reverse_fix(engine, context_id, fix, &buf_ascii, committed_before, preedit_before)
         } else {
             step.preedit = Some(String::new());
             self.replay_forward_fix(engine, context_id, fix, &all_keys)
@@ -552,6 +557,8 @@ impl WorkerState {
         context_id: u32,
         fix: &auto_typefix::AutoTypeFixResult,
         buf_ascii: &str,
+        committed_before: usize,
+        preedit_before: usize,
     ) -> (u32, String, String) {
         self.reset_engine_for_fix(engine, context_id);
         // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다: 교정한 영문
@@ -570,11 +577,15 @@ impl WorkerState {
         ascii_before_trigger.next_back();
         let kor_sim = unim::typefix::KoreanSimulator::cached(&self.config)
             .convert(ascii_before_trigger.as_str());
-        // trigger 키 제외 시뮬 결과에서 마지막 글자는 preedit(조합 중).
-        // trigger 키의 ProcessKeyEvent 응답이 preedit을 clear하므로
-        // 그 글자는 화면에서 사라짐 → 추가로 1개 차감.
-        let real_delete =
-            u32::try_from(kor_sim.chars().count().saturating_sub(1)).unwrap_or(u32::MAX);
+        // trigger 키 제외 시뮬 결과의 끝은 preedit(조합 중)이고, trigger 키의 응답이 그것을 비운다.
+        // 조합은 보통 한 글자지만 두 글자로 보일 때도 있다(`process` 의 `ㄷㄴ`). 엔진이 확정한 글자보다
+        // 많이 지우면 앞의 글이 사라지므로 그 수도 넘지 않는다.
+        let real_delete = kor_sim
+            .chars()
+            .count()
+            .saturating_sub(preedit_before.max(1))
+            .min(committed_before);
+        let real_delete = u32::try_from(real_delete).unwrap_or(u32::MAX);
 
         // P0 가드: word(라이브 조합) 모드면 확정문이 없으므로
         // 삭제를 0으로 강제한다. 그렇지 않으면 조합 이전의

@@ -26,7 +26,7 @@ pub(super) struct UndoState {
 
 /// 교정 직후의 Reset 은 프런트가 교체를 마치며 스스로 보낸 것일 수 있다(XIM). 이보다 늦은 Reset 은
 /// 사용자가 캐럿을 옮긴 것으로 본다.
-const SELF_RESET_WINDOW: Duration = Duration::from_millis(400);
+pub(super) const SELF_RESET_WINDOW: Duration = Duration::from_millis(400);
 
 impl UndoState {
     pub(super) fn is_expired(&self) -> bool {

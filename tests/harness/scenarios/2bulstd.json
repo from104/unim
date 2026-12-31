@@ -40,5 +40,16 @@
     {"click": "core.plain2", "field": "core.plain2", "expect": {"rendered": ""}},
     {"click": "core.password", "field": "core.password", "expect": {"committed": "eogksals", "preedit": ""}},
     {"wait": 600, "field": "core.password", "expect": {"committed": "eogksals"}}
+   ]},
+  {"name": "atf-unseen-keys", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "GTK 모듈이 데몬에 보내지 않는 Backspace·화살표 뒤에 이어 친 낱말이 교정돼도 앞 글을 지우지 않는다",
+   "steps": [
+    {"keys": ["o", "k", "space", "e", "o", "g", "BackSpace", "g", "k", "s", "a", "l", "s"], "expect": {"rendered": "ok eo한민"}},
+    {"key": "space"}
+   ]},
+  {"name": "atf-reverse-keeps-space", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "조합이 두 글자(ㄷㄴ)로 보일 때 한→영 교정이 일어나도 낱말 앞의 빈칸이 남는다",
+   "steps": [
+    {"keys": ["g", "k", "s", "space", "p", "r", "o", "c", "e", "s", "s", "space"], "expect": {"preedit": "", "committed": "한 process "}}
    ]}
 ]
