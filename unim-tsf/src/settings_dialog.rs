@@ -1035,7 +1035,7 @@ unsafe fn build_page_typefix(page: HWND, config: &Config) { unsafe {
     y += row_h + gap * 2;
 
     // 슬라이더: kor_syllable_threshold
-    create_static(page, "순방향 트리거: 한글 음절 수 (2~6)", lm, y, 280, row_h);
+    create_static(page, "순방향 트리거: 한글 음절 수 (1~6)", lm, y, 280, row_h);
     create_value_label(page, ID_LBL_KOR_THRESHOLD, &atf.kor_syllable_threshold.to_string(), lbl_x, y, lbl_val_w, row_h);
     y += row_h;
     create_trackbar(page, ID_TRK_KOR_THRESHOLD, lm, y, trk_w, trk_h,
@@ -1044,7 +1044,7 @@ unsafe fn build_page_typefix(page: HWND, config: &Config) { unsafe {
     y += trk_h + gap;
 
     // 슬라이더: eng_word_min_length
-    create_static(page, "역방향 트리거: 영문 단어 최소 길이 (3~8)", lm, y, 280, row_h);
+    create_static(page, "역방향 트리거: 영문 단어 최소 길이 (2~8)", lm, y, 280, row_h);
     create_value_label(page, ID_LBL_ENG_MIN_LEN, &atf.eng_word_min_length.to_string(), lbl_x, y, lbl_val_w, row_h);
     y += row_h;
     create_trackbar(page, ID_TRK_ENG_MIN_LEN, lm, y, trk_w, trk_h,

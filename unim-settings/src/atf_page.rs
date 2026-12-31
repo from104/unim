@@ -5,7 +5,7 @@ use super::{SettingsWindow, Tr};
 use std::rc::Rc;
 use slint::{ComponentHandle, ModelRc, SharedString, StandardListViewItem, VecModel};
 use unim::config::{
-    AutoTypeFixConfig, Config,
+    AtfMethod, AutoTypeFixConfig, Config,
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
     AUTO_TYPEFIX_KOR_THRESHOLD_MAX, AUTO_TYPEFIX_KOR_THRESHOLD_MIN,
     AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
@@ -60,6 +60,8 @@ pub(super) fn push_atf_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
 /// [`push_atf_to_ui`] 에서 글 칸(단축키)을 뺀 스위치·슬라이더만 채운다.
 pub(super) fn push_atf_controls_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
     ui.set_atf_enabled(a.enabled);
+    ui.set_atf_model(a.method == AtfMethod::Model);
+    ui.set_atf_keyless(a.keyless);
     ui.set_atf_forward(a.forward);
     ui.set_atf_reverse(a.reverse);
     // 수치 항목은 Slider(값 라벨 병기) 와 양방향 바인딩하므로 float 로 노출한다.
@@ -198,6 +200,12 @@ pub(super) fn refresh_userdict(ui: &SettingsWindow, ud: &UserDictionary) {
 /// 오타 교정 카드의 화면 값을 설정으로 옮긴다.
 pub(super) fn pull_atf_from_ui(ui: &SettingsWindow, a: &mut AutoTypeFixConfig) {
     a.enabled = ui.get_atf_enabled();
+    a.method = if ui.get_atf_model() {
+        AtfMethod::Model
+    } else {
+        AtfMethod::Rules
+    };
+    a.keyless = ui.get_atf_keyless();
     a.forward = ui.get_atf_forward();
     a.reverse = ui.get_atf_reverse();
     // Slider 는 float 값을 주므로 반올림 후 정수 범위로 clamp 한다.

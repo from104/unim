@@ -292,7 +292,7 @@ pub fn selection_from_read(surrounding_text: &str, cursor: u32, anchor: u32) -> 
 
 /// 영문 모드 글자 키를 엔진이 소비해야 하는가.
 ///
-/// 종전에는 ATF 순방향이 켜져 있을 때만 소비했다(소비하지 않으면 대부분의 앱이 `OnKeyDown` 을
+/// 종전에는 ATF 가 영문 글쇠를 볼 때만 소비했다(소비하지 않으면 대부분의 앱이 `OnKeyDown` 을
 /// 부르지 않아 엔진이 영문 글자를 못 본다). 상용구는 영문으로 친 약어도 보아야 하므로, 켜져
 /// 있고(`snippet_enabled` — 색인이 비면 호스트가 꺼 둔다) 비밀번호 칸이 아니면 소비한다.
 /// 영문 자판이 QWERTY 가 아니면 교정·상용구가 꺼져 있어도 소비한다([`remaps_english`]).
@@ -305,7 +305,7 @@ pub fn english_char_consumed(
 ) -> bool {
     let atf = &engine_config.auto_typefix;
     !excluded
-        && ((atf.enabled && atf.forward)
+        && (atf.watches_english()
             || snippet_enabled
             || remaps_english(&engine_config.english.layout))
 }
@@ -561,6 +561,9 @@ mod tests {
         c.auto_typefix.forward = true;
         assert!(english_char_consumed(&c, false, false));
         c.auto_typefix.forward = false;
+        // 역방향만 켜도 고친 영어에 붙인 조사를 보아야 한다.
+        assert!(english_char_consumed(&c, false, false));
+        c.auto_typefix.reverse = false;
         assert!(english_char_consumed(&c, true, false));
         assert!(!english_char_consumed(&c, false, false));
         // 오타 교정과 상용구가 모두 꺼져도 Colemak 등은 엔진이 글자를 넣어야 한다.

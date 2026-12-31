@@ -89,7 +89,11 @@ impl Worker {
                     }
                     if replaced {
                         // 교체 채널 확정 후 ATF 키스트로크 버퍼는 문서와 어긋나므로 폐기(§4.1).
-                        self.st.keystroke_buffers.remove(&target_id);
+                        self.st
+                            .keystroke_buffers
+                            .entry(target_id)
+                            .or_default()
+                            .interrupt_word();
                     }
                     outcome
                 } else {

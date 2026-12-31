@@ -305,6 +305,12 @@ key.hanja-output-format:
 key.auto-typefix:
   ko: "자동 오타 교정 전체"
   en: "Automatic typo correction as a whole"
+key.auto-typefix-method:
+  ko: "낱말의 언어를 가리는 방법: model(판정 모델) / rules(옛 규칙)"
+  en: "How a word's language is decided: model (small judging model) / rules (older rules)"
+key.auto-typefix-keyless:
+  ko: "한/영 키 없이 쓰기: 낱말이 끝날 때마다 알맞은 언어로 맞춤"
+  en: "Type without the Korean/English key: each finished word is set to the likelier language"
 key.auto-typefix-forward:
   ko: "영문으로 잘못 친 한글을 고침 (dkssud → 안녕)"
   en: "Fix Korean typed in English mode (dkssud → 안녕)"

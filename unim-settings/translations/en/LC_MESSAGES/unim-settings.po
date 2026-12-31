@@ -439,6 +439,18 @@ msgstr "Observation timeout"
 msgid "옵션"
 msgstr "Options"
 
+msgid "판정 모델로 가리기"
+msgstr "Decide with the judging model"
+
+msgid "작은 판정 모델이 낱말마다 한글인지 영어인지 가립니다. 이 컴퓨터 안에서만 돌고 친 글을 남기지 않습니다. 끄면 영어 사전과 음절 수로 정하는 옛 규칙을 씁니다."
+msgstr "A small model decides whether each word is Korean or English. It runs only on this computer and keeps none of your text. Turn it off to use the older rules based on an English dictionary and syllable counts."
+
+msgid "한/영 키 없이 쓰기"
+msgstr "Type without the Korean/English key"
+
+msgid "스페이스로 낱말을 끝낼 때마다 더 그럴듯한 언어로 맞춥니다. 두벌식에서 잘 맞고, 한 글자 낱말이나 한글과 영어가 자주 섞이는 글에서는 틀릴 수 있습니다. 한/영 키도 그대로 쓸 수 있습니다."
+msgstr "Each time you finish a word with Space, it is set to the likelier language. Works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. The Korean/English key still works."
+
 msgid "영어 단어는 교정 건너뛰기"
 msgstr "Skip correction for English words"
 
@@ -1422,8 +1434,8 @@ msgstr "Longer typo-correction detection time"
 msgid "이 프리셋 적용"
 msgstr "Apply this preset"
 
-msgid "임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다."
-msgstr "Sets the threshold, word length and detection window at once. Fine-tune them under 'Advanced settings' below."
+msgid "임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다. 옛 규칙을 쓸 때만 듣습니다."
+msgstr "Sets the threshold, word length and detection window at once. Fine-tune them under 'Advanced settings' below. Only used by the older rules."
 
 msgid "입력"
 msgstr "Input"

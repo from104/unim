@@ -21,7 +21,6 @@ const G: u32 = 34;
 const Y: u32 = 21;
 const D: u32 = 32;
 const S: u32 = 31;
-const U: u32 = 22;
 const Z: u32 = 44;
 const LEFT_CTRL: u32 = 29;
 const CTRL_MASK: u32 = 1 << 2;
@@ -106,7 +105,7 @@ async fn ctrl_z(p: &P2p, path: &str) -> (bool, String, String) {
 async fn ctrl_z_right_after_a_correction_restores_the_typed_text() {
     type Case = (InputCategory, &'static [u32], (&'static str, &'static str), (u32, &'static str));
     let cases: [Case; 3] = [
-        (InputCategory::English, &[D, K, S, S, U], ("안", "녀"), (1, "dkssu")),
+        (InputCategory::English, &[D, K, S], ("", "안"), (0, "dks")),
         (InputCategory::Korean, &[H, E, L, L, O], ("hello", ""), (5, "ㅗ디ㅣㅐ")),
         (InputCategory::English, &[T, H, R, O, SPACE], ("소개 ", ""), (3, "thro ")),
     ];

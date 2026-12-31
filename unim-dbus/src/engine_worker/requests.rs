@@ -13,7 +13,7 @@ use super::{Worker, client_tag_from_frontend, external_commit_blocked, new_daemo
 use super::clock::mono_ms;
 use super::focus::{apply_content_type, handle_focus_in, voice_interrupt_on_focus_in, voice_interrupt_on_focus_out};
 use super::hanja_pull::{apply_surrounding_text, defer_due, defer_poll, popup_open};
-use super::atf_undo::{SELF_RESET_WINDOW, UndoState};
+use super::atf_undo::UndoState;
 use super::snippet_host::{apply_snippet_host, set_ibus_surrounding_context};
 use super::word_gate::{WordGateVerdict, apply_word_gate, context_desired_word_mode, context_word_gate_verdict, extract_app_id, log_word_gate};
 
@@ -165,17 +165,8 @@ impl Worker {
                 if self.st.undo_states.get(&context_id).is_some_and(UndoState::ends_on_reset) {
                     self.st.undo_states.remove(&context_id);
                 }
-                // 커서가 옮겨졌을 수 있다. 치던 글쇠를 남겨 두면 다음 교정이 옮긴 자리의 글을 지운다. 키를 받은 직후의
-                // Reset 은 앱이 스스로 보낸 것이라 남기되(XIM), 조합하던 글이 확정됐으면 셈이 어긋나므로 버린다.
-                let committed = commit.as_ref().is_some_and(|c| !c.is_empty());
                 if let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) {
-                    let just_typed = buf
-                        .entries_vec()
-                        .last()
-                        .is_some_and(|e| e.timestamp.elapsed() <= SELF_RESET_WINDOW);
-                    if committed || !just_typed {
-                        buf.clear();
-                    }
+                    buf.note_reset(commit.as_ref().is_some_and(|c| !c.is_empty()));
                 }
                 let _ = response.send(commit);
             }
@@ -265,6 +256,32 @@ impl Worker {
         }
     }
 
+    /// 엔진을 거치지 않은 키·클릭 뒤에 오타 교정 버퍼를 문서에 맞춘다. 두면 이미 지운 글자까지 세어 교정이 앞 글을 지운다.
+    fn note_unseen_event(&mut self, context_id: u32, kind: u32, keyval: u32, state: u32) {
+        const KEYSYM_BACKSPACE: u32 = 0xff08;
+        const KEYSYM_MODIFIERS: std::ops::RangeInclusive<u32> = 0xffe1..=0xffee;
+        const COMMAND_MASK: u32 = (1 << 2) | (1 << 3) | (1 << 6);
+        let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) else {
+            return;
+        };
+        if kind != unim::input_engine::SURROUNDING_HINT_KEY {
+            buf.forget();
+        } else if keyval == KEYSYM_BACKSPACE && state & COMMAND_MASK == 0 {
+            if let Some(engine) = self.contexts.get(&context_id) {
+                unim::auto_typefix::note_other_key(
+                    buf,
+                    &self.st.config,
+                    unim::keycode::KeyCode::Backspace,
+                    unim::keycode::ModifierState::default(),
+                    engine.input_category(),
+                    engine.preedit_str(),
+                );
+            }
+        } else if !KEYSYM_MODIFIERS.contains(&keyval) {
+            buf.forget();
+        }
+    }
+
     /// 커서 주변 글과 그에 걸린 보류 판정.
     pub(super) fn on_surrounding(&mut self, request: EngineRequest) {
         match request {
@@ -283,11 +300,7 @@ impl Worker {
                         | unim::input_engine::SURROUNDING_HINT_POINTER_APP
                 ) {
                     self.st.undo_states.remove(&context_id);
-                    // 치던 글쇠도 버린다. 남겨 두면 다음 교정이 이미 지운 글자까지 세어 앞 글을 지운다.
-                    // 수정자만 누른 것은 글을 바꾸지 않는다.
-                    if kind != unim::input_engine::SURROUNDING_HINT_KEY || !(0xffe1..=0xffee).contains(&keyval) {
-                        self.st.keystroke_buffers.remove(&context_id);
-                    }
+                    self.note_unseen_event(context_id, kind, keyval, state);
                 }
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
                 if let Some(engine) = self.contexts.get_mut(&context_id) {

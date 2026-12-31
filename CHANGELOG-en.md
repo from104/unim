@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Typing without the Korean/English key. Each time you finish a word with Space, it is set to the likelier language. It works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. Turn it on under Typo Correction in the settings app or with `unim-cli config set auto-typefix-keyless true`. It is off by default
+
+### Changed
+
+- AutoTypeFix now decides between Korean and English with a small judging model. Correctly typed English such as `didn't` or `work.` is almost never turned into Korean any more, and it fixes more English typed in Korean mode, including commands and English words with a Korean particle such as `GUI는`. The model runs only on this computer and keeps none of your text. To use the older rules, turn off "Decide with the judging model" in the settings app or run `unim-cli config set auto-typefix-method rules`
+- English typed by mistake in Korean mode is now corrected from 3 letters (it used to be 5). Short words that could be correct Korean (`the` = `솓`) are left alone. The value in an existing settings file does not change; you can change it in the advanced settings of the AutoTypeFix page
+- The shortest text that AutoTypeFix corrects can be lowered to 1 Korean syllable and 2 English letters. The "Aggressive" strength now uses these values. The lower they are, the more often correct text may be changed
+
 ## [0.5.3] 2027-01-01
 
 ### Added

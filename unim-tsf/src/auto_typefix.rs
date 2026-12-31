@@ -118,6 +118,7 @@ impl AutoTypeFixState {
         self.undo = None;
         self.recent_corrections.pop();
         self.notify_events.clear();
+        self.buf.note_fix_dropped();
     }
 
     /// 아직 유효한 되돌리기가 문서에서 지울 글(교정문). 없거나 만료됐으면 `None`.
@@ -139,7 +140,18 @@ impl AutoTypeFixState {
     /// 글자를 넣고 더 지운다(`wn` Esc `wnth` → `주주소`).
     pub fn forget_after_passthrough(&mut self) {
         self.discard_undo();
-        self.buf.clear();
+        self.buf.forget();
+    }
+
+    /// 앱이 직접 처리한 키가 무엇인지 알 때의 [`Self::forget_after_passthrough`]. `OnTestKeyDown` 과 `OnKeyDown` 이
+    /// 한 키에 여러 번 올 수 있으므로 Backspace 도 글쇠 수를 세지 않는다.
+    pub fn note_passthrough(&mut self, keycode: KeyCode) {
+        self.discard_undo();
+        if keycode == KeyCode::Backspace {
+            self.buf.note_app_deletion();
+        } else {
+            self.buf.forget();
+        }
     }
 
     /// config reload 시 `blacklist/user_dict` 재로드 (mtime 기반).
@@ -153,12 +165,12 @@ impl AutoTypeFixState {
     /// 키스트로크 버퍼만 비운다 — 패스쓰루 키(Ctrl+A·화살표 등)로 단어 문맥이 끊겼을 때.
     /// undo·최근 교정은 남긴다(교정 직후 Ctrl+Z 가 이 경로를 타도 되돌릴 수 있게).
     pub fn clear_keystrokes(&mut self) {
-        self.buf.clear();
+        self.buf.interrupt_word();
     }
 
     /// 포커스 이동 시 상태 초기화 (`engine_worker` `handle_focus_in` 대응).
     pub fn reset_on_focus(&mut self) {
-        self.buf.clear();
+        self.buf.forget();
         self.undo = None;
         self.recent_corrections.clear();
         self.notify_events.clear();
@@ -173,7 +185,7 @@ impl AutoTypeFixState {
     /// `blacklist/user_dict`(디스크 학습본)는 건드리지 않는다 — ATF 관찰 게이트가 비번
     /// 중 학습 자체를 차단하므로 잔류 원천이 없다.
     pub fn clear_sensitive(&mut self) {
-        self.buf.clear();
+        self.buf.forget();
         self.undo = None;
         self.recent_corrections.clear();
         // 보류 알림 이벤트에도 직전 입력 단어가 실려 있을 수 있다.
@@ -258,7 +270,12 @@ pub fn try_undo(
         return None;
     }
     let delete_chars = u32::try_from(obs.corrected.chars().count()).unwrap_or(u32::MAX);
-    state.buf.clear();
+    // 빈칸까지 되살렸으면 다음은 새 낱말이다.
+    if obs.original.ends_with(' ') {
+        state.buf.forget();
+    } else {
+        state.buf.interrupt_word();
+    }
     unim_log!(
         "TSF_ATF",
         "[TSF AutoTypeFix] Ctrl+Z 되돌리기: {}자 → {}자",
@@ -292,7 +309,7 @@ pub fn observe_mode_switch(
         observe_rollback_event(&mut state.recent_corrections, false, true);
     }
     // 모드 전환 시 키스트로크 버퍼 초기화 (engine_worker:613)
-    state.buf.clear();
+    state.buf.note_mode_switch();
 }
 
 /// `press_key` 이후 `AutoTypeFix` 오케스트레이션 (engine_worker:668-940 포팅).
@@ -354,21 +371,12 @@ pub fn process_after_key(
     }
 
     // buf.push: 비알파벳 키면 false
-    let pushed = buf_push_key(&mut state.buf, keycode, modifier);
-    // 영문 모드의 단어 경계(Space) — 버퍼에 들어가지 않아 글자 키 판정이 못 본 마지막 기회라
-    // 영어 단어 앞부분 대기 없이 한 번 더 판정한다(thro=소개·antl=무시·rheo=고대). 교정이 없으면
-    // 종전처럼 버퍼를 비운다. 맨 Space 가 영문 모드에서 공백 하나를 확정한 경우만 해당한다
-    // (Enter·Tab 은 앱으로 그대로 전달되는 키라 제외 — Linux 데몬과 같은 정의).
+    let pushed = auto_typefix::takes_key(config, modifier) && state.buf.push(keycode, modifier);
+    // 단어 경계(Space) — 버퍼에 들어가지 않아 글자 키 판정이 못 본 마지막 기회라 영어 단어 앞부분
+    // 대기 없이 한 번 더 판정한다(thro=소개·antl=무시·rheo=고대). 교정이 없으면 버퍼를 비운다.
     let at_boundary = !pushed
-        && is_forward_boundary_key(keycode, modifier, current_mode, commit_str);
+        && auto_typefix::is_boundary_key(config, keycode, modifier, current_mode, commit_str);
     if pushed || at_boundary {
-        // 시간 윈도우 expire
-        let window_ms = match current_mode {
-            InputCategory::English => atf_config.forward_time_window_ms,
-            InputCategory::Korean => atf_config.reverse_time_window_ms,
-        };
-        state.buf.expire(window_ms);
-
         // commit/preedit 추적 (역방향용) — 경계 키(공백)는 추적 대상이 아니다.
         if pushed {
             if let Some(c) = commit_str {
@@ -388,13 +396,24 @@ pub fn process_after_key(
         if suppress_fix {
             state.undo = None;
             if at_boundary {
-                state.buf.clear();
+                state.buf.end_word();
             }
             return None;
         }
 
         // 방향별 check — 3분 판정(교정/억제/미해당). 억제 사유는 상황 알림 대상이다.
-        let (outcome, direction) = judge_fix(state, config, current_mode, at_boundary);
+        let direction = match current_mode {
+            InputCategory::English => Direction::Forward,
+            InputCategory::Korean => Direction::Reverse,
+        };
+        let outcome = auto_typefix::check(
+            &mut state.buf,
+            config,
+            current_mode,
+            at_boundary,
+            &state.blacklist,
+            &state.user_dict,
+        );
         // 학습 규칙(블랙리스트)이 막은 경우 → atf_suppressed. 단어는 show_text=true 일 때만 문구에
         // 쓰이고(코어 render), 비밀번호 칸은 ATF 자체가 꺼져 여기 도달하지 않는다(게이트가 이중 방어).
         if outcome.suppressed().is_some() {
@@ -423,47 +442,72 @@ pub fn process_after_key(
         };
 
         if let Some((fix, suppression_key)) = fix_opt {
-            let fix_has_replay = !fix.replay_keys.is_empty();
-
-            // Phase 4(순방향 word 모드): 전체 단어를 word 라이브 조합으로 재구성하려면 전체
-            // 키스트로크가 필요하다(fix.replay_keys 는 마지막 음절만 담음). 아래 buf.clear()
-            // 전에 전체 시퀀스를 포착한다. 비-word/역방향에서는 사용하지 않으므로 무해.
-            let all_keys: Vec<(KeyCode, ModifierState)> = state
-                .buf
-                .entries_vec()
-                .iter()
-                .map(|e| (e.keycode, e.modifier))
-                .collect();
-
-            // 경계 교정은 이 키의 공백이 이미 문서에 들어간 뒤라, 지우는 글자 수·되돌리기 문자열에
-            // 공백을 함께 센다.
-            let boundary_tail = if fix.at_boundary { commit_str.unwrap_or("") } else { "" };
-
-            record_fix(state, engine, config, &fix, suppression_key, direction, boundary_tail);
-
-            // 버퍼 초기화
-            state.buf.clear();
-
-            let was_word = engine.is_word_mode();
-            reset_engine_after_fix(engine);
-            if fix.at_boundary {
-                Some(boundary_apply(&fix, boundary_tail))
-            } else if fix_has_replay {
-                Some(replay_forward_fix(state, engine, config, &fix, was_word, &all_keys))
-            } else {
-                Some(finish_reverse_fix(engine, fix))
-            }
+            Some(apply_fix(state, engine, config, fix, suppression_key, direction, commit_str))
         } else {
             None
         }
     } else {
-        // 비알파벳 키 → 버퍼 초기화 (engine_worker:923-931)
-        state.buf.clear();
+        // 비알파벳 키 → 버퍼를 문서에 맞춘다 (engine_worker 와 같은 함수)
+        auto_typefix::note_other_key(
+            &mut state.buf,
+            config,
+            keycode,
+            modifier,
+            current_mode,
+            engine.preedit_str(),
+        );
         // Backspace 이외는 undo 맥락 종료
         if keycode != KeyCode::Backspace {
             state.undo = None;
         }
         None
+    }
+}
+
+/// 정해진 교정을 되돌리기 기록에 남기고 엔진과 버퍼를 맞춘 뒤, 문서에 할 일을 돌려준다.
+fn apply_fix(
+    state: &mut AutoTypeFixState,
+    engine: &mut InputEngine,
+    config: &Config,
+    fix: AutoTypeFixResult,
+    suppression_key: String,
+    direction: Direction,
+    commit_str: Option<&str>,
+) -> AutoFixApply {
+    let fix_has_replay = !fix.replay_keys.is_empty();
+
+    // Phase 4(순방향 word 모드): 전체 단어를 word 라이브 조합으로 재구성하려면 전체
+    // 키스트로크가 필요하다(fix.replay_keys 는 마지막 음절만 담음). 아래 buf.clear()
+    // 전에 전체 시퀀스를 포착한다. 비-word/역방향에서는 사용하지 않으므로 무해.
+    let all_keys: Vec<(KeyCode, ModifierState)> = state
+        .buf
+        .entries_vec()
+        .iter()
+        .map(|e| (e.keycode, e.modifier))
+        .collect();
+
+    // 경계 교정은 이 키의 확정문(공백, 한글 상태면 조합하던 글자까지)이 이미 문서에 들어간 뒤라,
+    // 지우는 글자 수에 함께 센다. 되돌리기 문자열에는 공백만 붙인다.
+    let boundary_commit = if fix.at_boundary {
+        commit_str.unwrap_or("")
+    } else {
+        ""
+    };
+    let boundary_tail = if fix.at_boundary { " " } else { "" };
+
+    record_fix(state, engine, config, &fix, suppression_key, direction, boundary_tail);
+
+    // 버퍼 초기화
+    state.buf.clear();
+
+    let was_word = engine.is_word_mode();
+    reset_engine_after_fix(engine);
+    if fix.at_boundary {
+        boundary_apply(&fix, boundary_commit)
+    } else if fix_has_replay {
+        replay_forward_fix(state, engine, config, &fix, was_word, &all_keys)
+    } else {
+        finish_reverse_fix(engine, fix)
     }
 }
 
@@ -487,47 +531,6 @@ fn log_reverse_check(buf: &KeystrokeBuffer, config: &Config, fixed: bool) {
     );
 }
 
-/// 방향별 3분 판정(교정/억제/미해당).
-fn judge_fix(
-    state: &AutoTypeFixState,
-    config: &Config,
-    current_mode: InputCategory,
-    at_boundary: bool,
-) -> (auto_typefix::AtfOutcome, Direction) {
-    let atf_config = &config.engine.auto_typefix;
-    match current_mode {
-        InputCategory::English if at_boundary => (
-            auto_typefix::check_forward_boundary_outcome_for_config(
-                &state.buf,
-                atf_config,
-                config,
-                &state.blacklist,
-            ),
-            Direction::Forward,
-        ),
-        InputCategory::English => (
-            auto_typefix::check_forward_outcome_for_config(
-                &state.buf,
-                atf_config,
-                config,
-                &state.blacklist,
-            ),
-            Direction::Forward,
-        ),
-        InputCategory::Korean => (
-            auto_typefix::check_reverse_outcome(
-                &state.buf,
-                atf_config,
-                &config.engine.korean.layout,
-                &config.engine.english.layout,
-                &state.blacklist,
-                &state.user_dict,
-            ),
-            Direction::Reverse,
-        ),
-    }
-}
-
 /// 방금 롤백한 교정이 되풀이되면 억제하고 블랙리스트에 임시 등록한다(`None`).
 /// 아니면 교정과 그 억제 키를 그대로 돌려준다.
 fn suppress_retrigger(
@@ -536,10 +539,7 @@ fn suppress_retrigger(
     fix: AutoTypeFixResult,
     direction: Direction,
 ) -> Option<(AutoTypeFixResult, String)> {
-    let suppression_key = match direction {
-        Direction::Forward => fix.original.clone(),
-        Direction::Reverse => fix.corrected.clone(),
-    };
+    let suppression_key = fix.typed_keys().to_string();
     let retrigger_layouts = if atf_config.suppress.rollback {
         find_retrigger_layouts(&state.recent_corrections, &suppression_key, direction)
     } else {
@@ -570,7 +570,7 @@ fn suppress_retrigger(
             direction,
             suppression_key.chars().count()
         );
-        state.buf.clear();
+        state.buf.note_fix_dropped();
         None
     } else {
         Some((fix, suppression_key))
@@ -622,10 +622,7 @@ fn record_fix(
     );
 
     // 교정 후 모드 전환 (engine_worker:820-833)
-    let new_mode = match current_mode {
-        InputCategory::English => InputCategory::Korean,
-        InputCategory::Korean => InputCategory::English,
-    };
+    let new_mode = fix.mode_after;
     engine.set_input_category(new_mode);
 
     unim_log!(
@@ -657,16 +654,17 @@ fn reset_engine_after_fix(engine: &mut InputEngine) {
     engine.set_input_category(current_cat);
 }
 
-/// 단어 경계(Space)에서 한 교정의 적용 명령.
-fn boundary_apply(fix: &AutoTypeFixResult, boundary_tail: &str) -> AutoFixApply {
-    // 단어 경계(Space) 교정: 문서에는 영문 N자 + 방금 확정된 공백이 있고 조합은 없다.
-    // 둘을 지우고 교정 단어 + 공백을 확정한다. 엔진은 영문 조합이 없으므로 reset 뒤
-    // (교정 후 모드 = 한글) 카테고리·word 게이트만 재동기한다. 확정 문서 텍스트를
+/// 단어 경계(Space)에서 한 교정의 적용 명령. `committed` 는 이 키가 문서에 확정한 글이다.
+fn boundary_apply(fix: &AutoTypeFixResult, committed: &str) -> AutoFixApply {
+    // 단어 경계(Space) 교정: 문서에는 친 글 + 방금 확정된 공백(한글 상태면 마지막 글자도)이 있고 조합은
+    // 없다. 모두 지우고 교정 단어 + 공백을 확정한다. 엔진은 조합이 없으므로 reset 뒤
+    // 카테고리·word 게이트만 재동기한다. 확정 문서 텍스트를
     // 지우는 경로라 라이브 조합 치환(replace_composition)은 쓰지 않는다 — 삭제가
-    // 막힌 앱(Word 보유 영문 등)은 편집 실패 처리로 교정이 철회되고 영문이 남는다.
+    // 막힌 앱(Word 보유 영문 등)은 편집 실패 처리로 교정이 철회되고 친 글이 남는다.
     AutoFixApply {
-        delete_chars: fix.delete_chars + u32::try_from(boundary_tail.chars().count()).unwrap_or(u32::MAX),
-        commit_text: format!("{}{}", fix.commit_text, boundary_tail),
+        delete_chars: fix.delete_chars
+            + u32::try_from(committed.chars().count()).unwrap_or(u32::MAX),
+        commit_text: format!("{} ", fix.commit_text),
         replay_preedit: String::new(),
         end_composition: false,
         replace_composition: false,
@@ -795,31 +793,6 @@ fn finish_reverse_fix(engine: &mut InputEngine, fix: AutoTypeFixResult) -> AutoF
     }
 }
 
-// ── 내부 헬퍼 ─────────────────────────────────────────────────────────────────
-
-/// 영문 모드의 단어 경계 키(순방향 ATF 의 마지막 판정 기회)인가.
-///
-/// 맨 Space 가 영문 모드에서 공백 하나를 확정한 경우만이다(`commit_str == " "`). 수식 키
-/// (Ctrl/Alt/Super)가 붙은 Space 는 단축키라 제외한다.
-fn is_forward_boundary_key(
-    keycode: KeyCode,
-    modifier: ModifierState,
-    mode: InputCategory,
-    commit_str: Option<&str>,
-) -> bool {
-    keycode == KeyCode::Space
-        && mode == InputCategory::English
-        && !modifier.control
-        && !modifier.alt
-        && !modifier.super_key
-        && commit_str == Some(" ")
-}
-
-/// buf.push 래퍼: Space 는 `KeystrokeBuffer` 내부에서 이미 걸러지므로 그대로 위임.
-fn buf_push_key(buf: &mut KeystrokeBuffer, keycode: KeyCode, modifier: ModifierState) -> bool {
-    buf.push(keycode, modifier)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -884,13 +857,13 @@ mod tests {
 
     #[test]
     fn reverse_undo_restores_hangul_not_empty() {
-        use KeyCode::{E, H, L, O};
-        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L, O]);
-        assert_eq!(state.undo_target(), Some("hello"));
+        use KeyCode::{E, H, L};
+        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L]);
+        assert_eq!(state.undo_target(), Some("hell"));
         let apply = try_undo(&mut state, KeyCode::Z, ctrl()).expect("되돌리기");
-        assert_eq!(apply.delete_chars, 5);
+        assert_eq!(apply.delete_chars, 4);
         // 빈 문자열이면 교정문만 지워져 글이 사라진다.
-        assert_eq!(apply.commit_text, "ㅗ디ㅣㅐ");
+        assert_eq!(apply.commit_text, "ㅗ디ㅣ");
     }
 
     /// 확정 단위가 「단어」여도 음절로만 쓰는 앱(터미널)에서는 교정 뒤에도 음절이다. 켜 두면 다음 키의

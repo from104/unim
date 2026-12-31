@@ -324,7 +324,10 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             if !key_handler::leaves_text_alone(raw_vk) {
                 self.engine.lock().unwrap().forget_text_before_caret();
                 // 자동 교정도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문도, 방금 친 글도 아닐 수 있다.
-                self.atf_state.lock().unwrap().forget_after_passthrough();
+                self.atf_state
+                    .lock()
+                    .unwrap()
+                    .note_passthrough(unim::keycode::KeyCode::from_win32_vk(raw_vk));
             }
         }
         if crate::voice_commit::active() && !eaten {

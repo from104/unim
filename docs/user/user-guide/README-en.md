@@ -775,10 +775,32 @@ Example: type `ㅁ`, press Hanja, pick `2` from the shapes grid → `□` is com
 
 Auto-recovers text typed in the wrong mode. Two directions:
 
-- **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Complete English words such as `the` are never touched. Enter and Tab do not trigger a correction.
+- **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If it is not clear yet (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Enter and Tab do not trigger a correction.
 - **Reverse (Korean→English)**: opposite — `ㅗ디ㅣㅐ` becomes `hello`.
 
+English words followed by a Korean particle are corrected in two parts. If you meant to type `GUI는` in Korean mode and only the first part was turned into English, the particle becomes Korean again when you press Space.
+
+A small judging model built into UNIM decides between Korean and English. It runs only on this computer and does not store or send what you type. Words of one or two keys are often ambiguous and may be left alone. If you prefer the older method based on an English dictionary and syllable counts, turn off "Decide with the judging model" in the settings app or run:
+
+```bash
+unim-cli config set auto-typefix-method rules
+```
+
 If you did not want a correction, press **`Ctrl+Z` right away, before any other key**, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app.
+
+#### Typing without the Korean/English key
+
+You can type both languages without pressing the Korean/English key. This is off by default. Turn it on with "Type without the Korean/English key" on the Typo Correction page or with:
+
+```bash
+unim-cli config set auto-typefix-keyless true
+```
+
+- Each time you finish a word with Space, it is set to the likelier language, whatever the current mode. Clear cases change while you are still typing.
+- It works best with Dubeolsik. Sebeolsik and Anmatae get more words wrong.
+- One-letter words and text that often mixes Korean and English can come out wrong. Press `Ctrl+Z` right away to undo.
+- The Korean/English key still works.
+- It does nothing in password fields.
 
 #### Suppression dictionary (Blacklist) — user learning
 
@@ -1244,10 +1266,12 @@ Eleven pages (left-hand navigation; "Voice Input" appears only in builds that su
 | Group | Widget | Note |
 |------|------|------|
 | **Enable** | Enable AutoTypeFix | Master switch. OFF stops both forward and reverse |
+| **Enable** | Decide with the judging model | OFF uses the older rules based on an English dictionary and syllable counts. "Correction strength" below only affects the older rules |
+| **Enable** | Type without the Korean/English key | Off by default — see 4.4 |
 | **Correction strength** | Conservative / Standard / Aggressive presets | Tunes thresholds, minimum word length, and detection window all at once. The "Advanced settings" section below still lets you fine-tune individual values |
 | **Direction** | Enable forward / Enable reverse | Each can be toggled independently — see 4.4 |
 | **Toggle hotkeys** | Master on/off, Forward on/off, Reverse on/off (three fields, one group) | Toggle instantly with the assigned key. Leave empty to disable. Modifier combos like `Shift+F9` are allowed — see 4.4 |
-| **Advanced settings** (collapsible) | Korean-syllable threshold / English minimum word length / forward & reverse detection windows (ms) / Tentative expiry (hours) / Observation timeout (sec) — all sliders | The "Correction strength" presets above cover most cases |
+| **Advanced settings** (collapsible) | Korean-syllable threshold (1–6, default 2) / English minimum word length (2–8, default 3) / forward & reverse detection windows (ms) / Tentative expiry (hours) / Observation timeout (sec) — all sliders | The "Correction strength" presets above cover most cases |
 | **Options** (inside Advanced) | Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only | — |
 | — | Restore defaults | Resets AutoTypeFix settings to their initial values (undo within 5 seconds) |
 

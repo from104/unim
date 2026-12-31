@@ -532,8 +532,10 @@ impl AppState {
                 // 삭제할 텍스트의 바이트 수 계산
                 // 순방향(영→한): commit이 한글 → 삭제 대상은 ASCII (1 byte/char)
                 // 역방향(한→영): commit이 ASCII → 삭제 대상은 한글 (3 bytes/char)
+                // 한 음절 교정은 확정할 글 없이 조합만 온다.
                 let is_forward = commit_text
                     .chars()
+                    .chain(preedit_text.chars())
                     .next()
                     .is_some_and(|c| {
                         ('\u{AC00}'..='\u{D7A3}').contains(&c)

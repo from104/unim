@@ -742,10 +742,25 @@ Digit 1   만세 大韓民國| 만만세
 <h4 id="user-guide--44-autotypefix">4.4 AutoTypeFix</h4>
 <p>Auto-recovers text typed in the wrong mode. Two directions:</p>
 <ul>
-<li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
+<li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If it is not clear yet (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Enter and Tab do not trigger a correction.</li>
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅗ디ㅣㅐ</code> becomes <code>hello</code>.</li>
 </ul>
+<p>English words followed by a Korean particle are corrected in two parts. If you meant to type <code>GUI는</code> in Korean mode and only the first part was turned into English, the particle becomes Korean again when you press Space.</p>
+<p>A small judging model built into UNIM decides between Korean and English. It runs only on this computer and does not store or send what you type. Words of one or two keys are often ambiguous and may be left alone. If you prefer the older method based on an English dictionary and syllable counts, turn off "Decide with the judging model" in the settings app or run:</p>
+<pre><code class="language-bash">unim-cli config set auto-typefix-method rules
+</code></pre>
 <p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes <code>Ctrl+Z</code> to the app.</p>
+<h5 id="user-guide--typing-without-the-koreanenglish-key">Typing without the Korean/English key</h5>
+<p>You can type both languages without pressing the Korean/English key. This is off by default. Turn it on with "Type without the Korean/English key" on the Typo Correction page or with:</p>
+<pre><code class="language-bash">unim-cli config set auto-typefix-keyless true
+</code></pre>
+<ul>
+<li>Each time you finish a word with Space, it is set to the likelier language, whatever the current mode. Clear cases change while you are still typing.</li>
+<li>It works best with Dubeolsik. Sebeolsik and Anmatae get more words wrong.</li>
+<li>One-letter words and text that often mixes Korean and English can come out wrong. Press <code>Ctrl+Z</code> right away to undo.</li>
+<li>The Korean/English key still works.</li>
+<li>It does nothing in password fields.</li>
+</ul>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
 <p>When a particular word keeps getting corrected against your wishes:</p>
 <ol>
@@ -980,10 +995,12 @@ appear as an inverted block instead of an underline.</p>
 <!-- screenshot: settings-typefix -->
 <div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Enable</strong></td><td>Enable AutoTypeFix</td><td>Master switch. OFF stops both forward and reverse</td></tr>
+<tr><td><strong>Enable</strong></td><td>Decide with the judging model</td><td>OFF uses the older rules based on an English dictionary and syllable counts. "Correction strength" below only affects the older rules</td></tr>
+<tr><td><strong>Enable</strong></td><td>Type without the Korean/English key</td><td>Off by default — see 4.4</td></tr>
 <tr><td><strong>Correction strength</strong></td><td>Conservative / Standard / Aggressive presets</td><td>Tunes thresholds, minimum word length, and detection window all at once. The "Advanced settings" section below still lets you fine-tune individual values</td></tr>
 <tr><td><strong>Direction</strong></td><td>Enable forward / Enable reverse</td><td>Each can be toggled independently — see 4.4</td></tr>
 <tr><td><strong>Toggle hotkeys</strong></td><td>Master on/off, Forward on/off, Reverse on/off (three fields, one group)</td><td>Toggle instantly with the assigned key. Leave empty to disable. Modifier combos like <code>Shift+F9</code> are allowed — see 4.4</td></tr>
-<tr><td><strong>Advanced settings</strong> (collapsible)</td><td>Korean-syllable threshold / English minimum word length / forward &amp; reverse detection windows (ms) / Tentative expiry (hours) / Observation timeout (sec) — all sliders</td><td>The "Correction strength" presets above cover most cases</td></tr>
+<tr><td><strong>Advanced settings</strong> (collapsible)</td><td>Korean-syllable threshold (1–6, default 2) / English minimum word length (2–8, default 3) / forward &amp; reverse detection windows (ms) / Tentative expiry (hours) / Observation timeout (sec) — all sliders</td><td>The "Correction strength" presets above cover most cases</td></tr>
 <tr><td><strong>Options</strong> (inside Advanced)</td><td>Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only</td><td>—</td></tr>
 <tr><td>—</td><td>Restore defaults</td><td>Resets AutoTypeFix settings to their initial values (undo within 5 seconds)</td></tr>
 </tbody></table>

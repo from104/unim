@@ -20,7 +20,7 @@ use super::persist::{SaveOutcome, persist_and_report};
 fn atf_preset_values(preset: i32) -> (u8, u8, u32) {
     match preset {
         0 => (4, 7, 2000), // 보수적: 더 많은 근거를 모은 뒤 교정 → 오탐 최소
-        2 => (2, 3, 5000), // 적극적: 짧은 입력·긴 감지창으로 더 자주 교정
+        2 => (1, 2, 5000), // 적극적: 짧은 입력·긴 감지창으로 더 자주 교정
         _ => (3, 5, 3500), // 표준(1): 균형
     }
 }
@@ -29,7 +29,7 @@ fn atf_preset_values(preset: i32) -> (u8, u8, u32) {
 /// 인지부하가 큰 임계값·단어 길이·감지창만 일괄 세팅하고, 만료/관찰 타임아웃과
 /// 불리언 옵션(사전·롤백 등)은 사용자가 고급에서 정한 값을 존중해 건드리지 않는다.
 /// 세 프리셋은 단조 증가(보수적→적극적)로 교정 적극성이 커진다. 모든 값은
-/// config clamp 허용 범위(kor 2~6, eng 3~8, window 500~5000) 안이다.
+/// config clamp 허용 범위(kor 1~6, eng 2~8, window 500~5000) 안이다.
 pub(super) fn apply_atf_preset(a: &mut AutoTypeFixConfig, preset: i32) {
     let (kor, eng, window) = atf_preset_values(preset);
     a.kor_syllable_threshold = kor;
@@ -53,7 +53,7 @@ pub(super) fn active_atf_preset(a: &AutoTypeFixConfig) -> i32 {
 }
 
 /// 강도 네 값이 출하 기본값 그대로인가. 기본값은 세 프리셋 어느 것과도 다르므로
-/// (kor 2·eng 5·감지창 5000) '직접 조정한 값'이 아니라 '기본값'으로 따로 알려 준다.
+/// (kor 2·eng 3·감지창 5000) '직접 조정한 값'이 아니라 '기본값'으로 따로 알려 준다.
 pub(super) fn atf_strength_is_default(a: &AutoTypeFixConfig) -> bool {
     let d = AutoTypeFixConfig::default();
     a.kor_syllable_threshold == d.kor_syllable_threshold

@@ -9,16 +9,23 @@
   {"name": "atf-forward-ctrl-z", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
    "desc": "영→한 교정 직후 Ctrl+Z: 조합 중인 끝 음절까지 친 영문으로 돌아가고 앞 글은 그대로다",
    "steps": [
-    {"keys": ["o", "k", "space", "d", "k", "s", "s", "u"], "expect": {"rendered": "ok 안녀"}},
-    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok dkssu"}},
-    {"wait": 300, "expect": {"preedit": "", "committed": "ok dkssu"}}
+    {"keys": ["o", "k", "space", "d", "k", "s"], "expect": {"rendered": "ok 안"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok dks"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "ok dks"}}
    ]},
   {"name": "atf-reverse-ctrl-z", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
    "desc": "한→영 교정 직후 Ctrl+Z: 친 한글이 돌아오고 앞 글은 그대로다",
    "steps": [
-    {"keys": ["g", "k", "s", "space", "h", "e", "l", "l", "o"], "expect": {"rendered": "한 hello"}},
-    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "한 ㅗ디ㅣㅐ"}},
-    {"wait": 300, "expect": {"preedit": "", "committed": "한 ㅗ디ㅣㅐ"}}
+    {"keys": ["g", "k", "s", "space", "h", "e", "l", "l"], "expect": {"rendered": "한 hell"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "한 ㅗ디ㅣ"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "한 ㅗ디ㅣ"}}
+   ]},
+  {"name": "atf-short-words", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "짧은 영어 낱말과 글쇠가 겹치는 한글(dud = 영, ahem = 모드)은 그대로 두고, 한글로 읽히지 않는 this 는 세 글자를 넘기면 영어로 고친다",
+   "steps": [
+    {"keys": ["d", "u", "d", "g", "h", "k", "space"], "expect": {"committed": "영화 "}},
+    {"keys": ["a", "h", "e", "m", "s", "space"], "expect": {"committed": "영화 모든 "}},
+    {"keys": ["t", "h", "i", "s", "space"], "expect": {"preedit": "", "committed": "영화 모든 this "}}
    ]},
   {"name": "password-no-atf", "layout": "ko_2bulstd", "korean": true, "field": "core.password",
    "desc": "비밀번호 칸(purpose=Password)에서는 한글 모드여도 영문이 강제되고, atf-forward-plain 에서 교정되던 eogksals 가 그대로 남아 AutoTypeFix 가 일어나지 않는가, 일반 칸으로 옮기면 한글 모드가 복구되는가 (engine_worker.rs atf_active_for_field·surrounding.rs set_content_purpose)",
@@ -51,5 +58,29 @@
    "desc": "조합이 두 글자(ㄷㄴ)로 보일 때 한→영 교정이 일어나도 낱말 앞의 빈칸이 남는다",
    "steps": [
     {"keys": ["g", "k", "s", "space", "p", "r", "o", "c", "e", "s", "s", "space"], "expect": {"preedit": "", "committed": "한 process "}}
+   ]},
+  {"name": "atf-model-keeps-english", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "영문 상태에서 바르게 친 영어는 부호나 줄임말이 붙어도 그대로다",
+   "steps": [
+    {"keys": ["d", "i", "d", "n", "apostrophe", "t", "space", "w", "o", "r", "k", "period", "space"], "expect": {"preedit": "", "committed": "didn't work. "}}
+   ]},
+  {"name": "atf-model-word-start", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "한글 상태에서 친 영어를 되살릴 때 앞 글을 건드리지 않고, 뒤에 붙인 조사는 한글로 남는다",
+   "steps": [
+    {"keys": ["g", "k", "s", "space", "d", "o", "c", "k", "e", "r", "s", "m", "s", "space"], "expect": {"preedit": "", "committed": "한 docker는 "}},
+    {"keys": ["p", "r", "o", "c", "e", "s", "s", "space"], "expect": {"preedit": "", "committed": "한 docker는 process "}}
+   ]},
+  {"name": "atf-keyless", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "config": {"auto_typefix_keyless": "true"},
+   "desc": "한/영 키 없이 쓰기 — 두 언어를 섞어 쳐도 낱말마다 알맞은 언어로 맞는다",
+   "steps": [
+    {"keys": ["d", "k", "s", "s", "u", "d", "space"], "expect": {"preedit": "", "committed": "안녕 "}},
+    {"keys": ["t", "h", "i", "s", "space", "i", "s", "space"], "expect": {"preedit": "", "committed": "안녕 this is "}},
+    {"keys": ["g", "k", "s", "r", "m", "f", "space"], "expect": {"preedit": "", "committed": "안녕 this is 한글 "}}
+   ]},
+  {"name": "atf-model-backspace", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "영문 상태에서 낱말 도중 지우고 이어 쳐도 남은 글자만큼 교정하고 앞 글은 그대로다",
+   "steps": [
+    {"keys": ["o", "k", "space", "d", "l", "BackSpace", "k", "s", "s", "u", "d", "space"], "expect": {"preedit": "", "committed": "ok 안녕 "}}
    ]}
 ]
