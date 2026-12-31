@@ -1,5 +1,5 @@
 /**
- * 패널 메뉴의 「한글 자판」·「영문 자판」·「음성 모델」 빠른 선택 하위 메뉴.
+ * 패널 메뉴의 「한글 자판」·「영문 자판」·「숫자패드」·「음성 모델」 빠른 선택 하위 메뉴.
  *
  * 항목·차례·이름은 데몬의 GetQuickMenu(JSON, 코어 src/quick_menu.rs)가 정하고 여기서는 그리기만
  * 한다. 고른 값은 SetConfig 로 쓴다. 전부 비동기다.
@@ -16,7 +16,7 @@ import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.j
 import { unimLog, unimError } from './logging.js';
 
 /** GetQuickMenu 의 칸 이름. 데몬 SetConfig 의 키와 같다. 메뉴에 보이는 차례다. */
-const SECTIONS = ['korean_layout', 'english_layout', 'voice_model'];
+const SECTIONS = ['korean_layout', 'english_layout', 'korean_keypad_layout', 'voice_model'];
 
 export class QuickSelect {
     /** @param {PopupMenu.PopupMenu} menu - 하위 메뉴를 붙일 메뉴(지금 끝에 붙인다) */

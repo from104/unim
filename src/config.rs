@@ -62,11 +62,14 @@ pub struct EngineConfig {
     pub hanja_keys: Vec<String>,
     /// 앱별 기본 모드 규칙
     pub app_rules: Vec<AppRule>,
-    /// 화면 키보드를 켜고 끄는 단축키(기본 `Ctrl+Shift+O`, 비우면 쓰지 않는다). 표기는 `voice.toggle_keys` 와 같다.
+    /// 화면 키보드를 켜고 끄는 단축키(기본 `Ctrl+Shift+F12`, 비우면 쓰지 않는다). 표기는 `voice.toggle_keys` 와 같다.
+    /// 파일의 이름이 다른 까닭: 0.5.3 시험판이 옛 기본값(빈 목록, `Ctrl+Shift+O`)을 옛 이름으로 저장해 두었다.
+    #[serde(rename = "screen_keyboard_hotkeys")]
     pub screen_keyboard_keys: Vec<String>,
-    /// 숫자패드로 글자를 치는 기능의 켬/끔. 고른 자판(`korean.keypad_layout`)은 꺼도 남는다.
+    /// 숫자패드로 글자(한글·영문)를 치는 기능의 켬/끔. 고른 자판(`korean.keypad_layout`)은 꺼도 남는다.
     pub keypad_enabled: bool,
-    /// 숫자패드 입력을 켜고 끄는 단축키(기본 `Ctrl+Shift+K`, 비우면 쓰지 않는다).
+    /// 숫자패드 입력을 켜고 끄는 단축키(기본 `Ctrl+Shift+F11`, 비우면 쓰지 않는다). 파일의 이름은 위와 같은 까닭으로 다르다.
+    #[serde(rename = "keypad_hotkeys")]
     pub keypad_keys: Vec<String>,
     /// 자동 오타 교정 (`AutoTypeFix`) 설정
     pub auto_typefix: AutoTypeFixConfig,
@@ -112,9 +115,9 @@ impl Default for EngineConfig {
             toggle_keys: vec!["Korean".to_string(), "RightAlt".to_string()],
             hanja_keys: vec!["Hanja".to_string(), "F9".to_string()],
             app_rules: Vec::new(),
-            screen_keyboard_keys: vec!["Ctrl+Shift+O".to_string()],
+            screen_keyboard_keys: vec!["Ctrl+Shift+F12".to_string()],
             keypad_enabled: true,
-            keypad_keys: vec!["Ctrl+Shift+K".to_string()],
+            keypad_keys: vec!["Ctrl+Shift+F11".to_string()],
             auto_typefix: AutoTypeFixConfig::default(),
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),
@@ -136,33 +139,23 @@ impl EngineConfig {
         if self.keypad_enabled { &self.korean.keypad_layout } else { "" }
     }
 
-    /// 키패드 자판을 고른다(빈 글 = 고르지 않음). 고르면 꺼 두었던 숫자패드 입력도 켜진다.
+    /// 키패드 자판을 고르고 켠다. 빈 글이면 끄기만 하고, 고른 자판은 다음에 켤 때를 위해 남긴다.
     pub fn set_keypad_layout(&mut self, name: &str) {
-        self.korean.keypad_layout = name.to_string();
-        self.keypad_enabled |= !name.is_empty();
-    }
-
-    /// 영문 모드에서 숫자패드로 영문을 치는가. 꺼 두었으면 거짓.
-    #[must_use]
-    pub fn english_keypad(&self) -> bool {
-        self.keypad_enabled && self.english.keypad
-    }
-
-    /// 숫자패드로 영문 입력을 고른다. 고르면 꺼 두었던 숫자패드 입력도 켜진다.
-    pub fn set_english_keypad(&mut self, on: bool) {
-        self.english.keypad = on;
-        self.keypad_enabled |= on;
+        self.keypad_enabled = !name.is_empty();
+        if self.keypad_enabled {
+            self.korean.keypad_layout = name.to_string();
+        }
     }
 
     /// 숫자패드 배열 팝업(`unim-osk --pad`)이 떠 있어야 하는가.
     #[must_use]
     pub fn keypad_popup_wanted(&self) -> bool {
-        self.korean.keypad_popup && (!self.keypad_layout().is_empty() || self.english_keypad())
+        self.korean.keypad_popup && !self.keypad_layout().is_empty()
     }
 
     /// 숫자패드 입력(한글·영문)을 켜거나 끄고 새 값을 돌려준다.
     pub fn toggle_keypad(&mut self) -> bool {
-        if self.korean.keypad_layout.is_empty() && !self.english.keypad {
+        if self.korean.keypad_layout.is_empty() {
             self.set_keypad_layout(Self::FIRST_KEYPAD);
         } else {
             self.keypad_enabled = !self.keypad_enabled;

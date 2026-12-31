@@ -1,4 +1,4 @@
-//! 트레이 메뉴의 「한글 자판」·「영문 자판」·「음성 모델」 빠른 선택 목록.
+//! 트레이 메뉴의 「한글 자판」·「영문 자판」·「숫자패드」·「음성 모델」 빠른 선택 목록.
 //!
 //! 트레이(`unim-gui-common`)와 Windows 언어 표시줄(`unim-tsf`)은 [`QuickMenuSource`] 를 직접 쓰고,
 //! GNOME 확장은 데몬의 `GetQuickMenu` 가 내주는 JSON([`QuickMenu`])을 쓴다. 세 메뉴의 항목·차례·
@@ -21,16 +21,21 @@ use crate::voice_models::{InstallState, catalog_entry, engine_for_model, entries
 /// 다른 프로그램이 설정을 고치는 동안 기다리는 시간.
 const LOCK_WAIT: Duration = Duration::from_millis(500);
 
+/// 숫자패드로 글자 치기를 끄는 항목의 `id`. 데몬 `SetConfig` 도 이 값을 끔으로 읽는다.
+const KEYPAD_OFF: &str = "off";
+
 /// 고르는 설정의 종류.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickKind {
     KoreanLayout,
     EnglishLayout,
+    /// 숫자패드로 글자 치기: 끔 또는 키패드 자판.
+    Keypad,
     VoiceModel,
 }
 
 impl QuickKind {
-    pub const ALL: [Self; 3] = [Self::KoreanLayout, Self::EnglishLayout, Self::VoiceModel];
+    pub const ALL: [Self; 4] = [Self::KoreanLayout, Self::EnglishLayout, Self::Keypad, Self::VoiceModel];
 
     /// 데몬 `SetConfig` 의 키.
     #[must_use]
@@ -38,6 +43,7 @@ impl QuickKind {
         match self {
             Self::KoreanLayout => "korean_layout",
             Self::EnglishLayout => "english_layout",
+            Self::Keypad => "korean_keypad_layout",
             Self::VoiceModel => "voice_model",
         }
     }
@@ -50,6 +56,8 @@ impl QuickKind {
             (Self::KoreanLayout, false) => "Korean Layout",
             (Self::EnglishLayout, true) => "영문 자판",
             (Self::EnglishLayout, false) => "English Layout",
+            (Self::Keypad, true) => "숫자패드",
+            (Self::Keypad, false) => "Numeric Keypad",
             (Self::VoiceModel, true) => "음성 모델",
             (Self::VoiceModel, false) => "Voice Model",
         }
@@ -97,6 +105,7 @@ impl QuickSection {
 pub struct QuickMenu {
     pub korean_layout: QuickSection,
     pub english_layout: QuickSection,
+    pub korean_keypad_layout: QuickSection,
     pub voice_model: QuickSection,
 }
 
@@ -106,6 +115,7 @@ impl QuickMenu {
         match kind {
             QuickKind::KoreanLayout => &self.korean_layout,
             QuickKind::EnglishLayout => &self.english_layout,
+            QuickKind::Keypad => &self.korean_keypad_layout,
             QuickKind::VoiceModel => &self.voice_model,
         }
     }
@@ -121,6 +131,7 @@ pub fn apply(config: &mut Config, kind: QuickKind, id: &str) -> bool {
     match kind {
         QuickKind::KoreanLayout => config.engine.korean.switch_layout(id, None),
         QuickKind::EnglishLayout => config.engine.english.layout = normalize_english_layout_name(id),
+        QuickKind::Keypad => config.engine.set_keypad_layout(if id == KEYPAD_OFF { "" } else { id }),
         QuickKind::VoiceModel => {
             let Some(model) = VoiceModel::parse(id) else { return false };
             config.engine.voice.engine = engine_for_model(config.engine.voice.engine, &model);
@@ -174,6 +185,7 @@ pub struct QuickMenuSource {
     layouts_read: bool,
     korean: Vec<QuickItem>,
     english: Vec<QuickItem>,
+    keypad: Vec<QuickItem>,
 }
 
 impl QuickMenuSource {
@@ -188,6 +200,7 @@ impl QuickMenuSource {
             layouts_read: false,
             korean: Vec::new(),
             english: Vec::new(),
+            keypad: Vec::new(),
         }
     }
 
@@ -224,6 +237,7 @@ impl QuickMenuSource {
             let reg = registry();
             self.korean = korean_items(&reg, self.korean_ui);
             self.english = english_items(&reg, self.korean_ui);
+            self.keypad = keypad_items(&reg, self.korean_ui);
             self.layouts_seen = layouts;
             self.layouts_read = true;
         }
@@ -238,6 +252,11 @@ impl QuickMenuSource {
                 QuickKind::EnglishLayout,
                 normalize_english_layout_name(&engine.english.layout),
                 self.english.clone(),
+            ),
+            korean_keypad_layout: self.section(
+                QuickKind::Keypad,
+                Some(engine.keypad_layout()).filter(|n| !n.is_empty()).unwrap_or(KEYPAD_OFF).to_string(),
+                self.keypad.clone(),
             ),
             voice_model: self.voice_section(&engine.voice.model, model_dirs),
         }
@@ -297,6 +316,17 @@ fn english_items(reg: &ProfileRegistry, ko: bool) -> Vec<QuickItem> {
     items
 }
 
+fn keypad_items(reg: &ProfileRegistry, ko: bool) -> Vec<QuickItem> {
+    let off = QuickItem { id: KEYPAD_OFF.to_string(), label: if ko { "끔" } else { "Off" }.to_string(), group: "" };
+    let layouts = reg.keypad_names().into_iter().filter_map(|n| {
+        let label = reg.find_keypad(&n)?.display_name(if ko { "ko" } else { "en" });
+        Some(QuickItem { id: n, label, group: "" })
+    });
+    let mut items: Vec<QuickItem> = std::iter::once(off).chain(layouts).collect();
+    tell_apart(&mut items);
+    items
+}
+
 fn layout_label(p: &LayoutProfile, name: &str, ko: bool) -> String {
     let shown = p.metadata.display_name.as_ref().map(|d| d.resolve(if ko { "ko" } else { "en" }).trim());
     shown.filter(|d| !d.is_empty()).unwrap_or(name).to_string()
@@ -330,6 +360,7 @@ mod tests {
         let m = src.load_from(Some(&conf), &models, None, reg);
         assert_eq!(m.korean_layout.heading(), "한글 자판: 두벌식 표준");
         assert_eq!(m.english_layout.heading(), "영문 자판: QWERTY");
+        assert_eq!(m.korean_keypad_layout.heading(), "숫자패드: 끔");
         assert_eq!(m.voice_model.items.len(), 0);
         let titles: Vec<_> = m.korean_layout.groups().iter().map(|g| g.0).collect();
         assert_eq!(titles, ["두벌식", "세벌식", "세벌식 갈마들이", "세벌식 모아치기"]);
@@ -354,6 +385,13 @@ mod tests {
             voice,
             [("auto", "자동"), ("local:mine.gguf", "mine.gguf"), ("qwen3-asr-0.6b", "Qwen3-ASR 0.6B (받지 않음)")]
         );
+
+        // 숫자패드는 꺼도 고른 자판이 남아, 단축키로 켜면 그 자판으로 돌아온다.
+        let mut pad = Config::default();
+        assert!(apply(&mut pad, QuickKind::Keypad, "ko_pad_sky") && apply(&mut pad, QuickKind::Keypad, KEYPAD_OFF));
+        assert_eq!(pad.engine.keypad_layout(), "");
+        assert!(pad.engine.toggle_keypad());
+        assert_eq!(pad.engine.keypad_layout(), "ko_pad_sky");
 
         // 고른 것만 바뀌고, 깨진 설정 파일은 읽을 때도 고를 때도 그대로 둔다.
         save_choice_to(&conf, QuickKind::EnglishLayout, "dvorak").unwrap();

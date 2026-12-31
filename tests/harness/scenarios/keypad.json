@@ -10,9 +10,9 @@
     {"pad": "+", "expect": {"preedit": "", "committed": "한글"}},
     {"pad": "-", "expect": {"preedit": "", "committed": "한"}},
     {"pad": "+", "expect": {"committed": "한 "}},
-    {"pad": "/47", "expect": {"committed": "한 47"}},
-    {"pad": "/478222", "expect": {"rendered": "한 47갔"}},
-    {"pad": "--", "expect": {"rendered": "한 47갓"}}
+    {"pad": "/47", "expect": {"committed": "한 g"}},
+    {"pad": "/478222", "expect": {"rendered": "한 g'갔"}},
+    {"pad": "--", "expect": {"rendered": "한 g'갓"}}
    ]},
   {"name": "pad-with-main-layout", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
    "config": {"korean_keypad_layout": "ko_pad_naratgul"},
@@ -46,7 +46,7 @@
     {"pad": "-", "expect": {"committed": "間架間架", "preedit": "", "rendered": "間架間架"}}
    ]},
   {"name": "pad-english", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
-   "config": {"english_keypad": "true"},
+   "config": {"korean_keypad_layout": "ko_pad_cheonjiin"},
    "desc": "숫자패드 영문 — 거듭 누르기, + 확정, * 대소문자, - 지우기, 본 자판과 섞어 치기, / 한/영",
    "steps": [
     {"pad": "/44*", "expect": {"preedit": "H"}},
@@ -58,6 +58,6 @@
     {"pad": "-", "expect": {"committed": "hello a"}},
     {"pad": "8", "expect": {"preedit": "a"}},
     {"key": "space", "expect": {"committed": "hello aa ", "preedit": ""}},
-    {"pad": "/8", "expect": {"committed": "hello aa 8"}}
+    {"pad": "/4", "expect": {"committed": "hello aa ", "preedit": "ㄱ"}}
    ]}
 ]

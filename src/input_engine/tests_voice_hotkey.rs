@@ -210,7 +210,7 @@ fn hint_bypassed_keys_follow_the_same_table() {
 #[test]
 fn screen_keyboard_key_signals_once() {
     let mut config = Config::default();
-    assert_eq!(config.engine.screen_keyboard_keys, ["Ctrl+Shift+O"]);
+    assert_eq!(config.engine.screen_keyboard_keys, ["Ctrl+Shift+F12"]);
     config.engine.screen_keyboard_keys = vec!["Super+Shift+A".to_string()];
     let mut engine = InputEngine::new(&config);
     engine.set_screen_keyboard_hotkeys(&config);

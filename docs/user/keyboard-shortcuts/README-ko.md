@@ -21,8 +21,8 @@ Windows에서 UNIM은 **TSF**(Text Services Framework — 윈도우가 앱에 �
 
 | 단축키 | 동작 | 바꾸는 곳 |
 |--------|------|-----------|
-| `Ctrl+Shift+O` | 화면 키보드를 켜고 끈다 | 설정 앱 「화면 키보드 단축키」, `unim-cli config set screen-keyboard-keys` |
-| `Ctrl+Shift+K` | 숫자패드 글자 입력(한글·영문)을 켜고 끈다. 고른 자판이 없으면 천지인으로 켜진다 | 설정 앱 「숫자패드 입력 단축키」, `unim-cli config set keypad-keys` |
+| `Ctrl+Shift+F12` | 화면 키보드를 켜고 끈다 | 설정 앱 「화면 키보드 단축키」, `unim-cli config set screen-keyboard-keys` |
+| `Ctrl+Shift+F11` | 숫자패드 글자 입력(한글·영문)을 켜고 끈다. 고른 자판이 없으면 천지인으로 켜진다 | 설정 앱 「숫자패드 입력 단축키」, `unim-cli config set keypad-keys` |
 
 쓰던 앱이 같은 키를 쓰면 UNIM 이 먼저 받는다. 겹치면 다른 조합으로 바꾸거나 비운다. 비우면 그 키는 앱으로 간다. 쓰는 법은 사용자 매뉴얼 [§5.13 화면 키보드](../user-guide/README-ko.md#513-화면-키보드-screen-keyboard)와 [§4.8 숫자패드](../user-guide/README-ko.md#48-숫자패드로-한글-입력-천지인나랏글스카이)에 있다.
 

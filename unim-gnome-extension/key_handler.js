@@ -1049,8 +1049,8 @@ export class KeyHandler {
             const voice = cfg && cfg.engine ? cfg.engine.voice : null;
             const snippet = cfg && cfg.engine ? cfg.engine.snippet : null;
             const snippetOn = !!(snippet && snippet.enabled);
-            const osk = cfg && cfg.engine ? cfg.engine.screen_keyboard_keys : null;
-            const keypad = cfg && cfg.engine ? cfg.engine.keypad_keys : null;
+            const osk = cfg && cfg.engine ? cfg.engine.screen_keyboard_hotkeys : null;
+            const keypad = cfg && cfg.engine ? cfg.engine.keypad_hotkeys : null;
             if (!atf && !voice && !snippetOn && !osk && !keypad) return false;
             const name = EVDEV_TO_KEYNAME.get(evdevKeycode);
             if (!name) return false;

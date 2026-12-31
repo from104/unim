@@ -136,8 +136,6 @@ impl Layouts {
 pub struct Keypad {
     profile: Option<KeypadProfile>,
     pub by_digit: bool,
-    /// 영문 상태에서 숫자패드로 영문을 치는가.
-    english: bool,
 }
 
 impl Keypad {
@@ -146,13 +144,12 @@ impl Keypad {
         Self {
             profile: ProfileRegistry::new().find_keypad(config.engine.keypad_layout()),
             by_digit: k.keypad_arrangement == KeypadArrangement::Digit,
-            english: config.engine.english_keypad(),
         }
     }
 
-    /// 이 한/영 상태에서 숫자패드로 글자를 치는가.
-    pub fn on(&self, korean: bool) -> bool {
-        if korean { self.profile.is_some() } else { self.english }
+    /// 숫자패드로 글자를 치는가.
+    pub fn on(&self) -> bool {
+        self.profile.is_some()
     }
 
     pub fn name(&self, korean: bool) -> Option<String> {
@@ -162,11 +159,16 @@ impl Keypad {
         Some(self.profile.as_ref()?.display_name(&rust_i18n::locale()))
     }
 
-    /// 다음 자판의 이름. 마지막 다음은 빈 글(끔)이고, 끔 다음은 첫 자판이다.
-    pub fn next(&self) -> String {
-        let names = ProfileRegistry::new().keypad_names();
-        let at = self.profile.as_ref().and_then(|p| names.iter().position(|n| *n == p.name));
-        names.get(at.map_or(0, |i| i + 1)).cloned().unwrap_or_default()
+    /// 고를 수 있는 한글 자판: (이름, 보이는 이름, 지금 쓰는가).
+    pub fn choices(&self) -> Vec<(String, String, bool)> {
+        let reg = ProfileRegistry::new();
+        let now = self.profile.as_ref().map(|p| p.name.as_str());
+        let shown = |n: String| {
+            let label = reg.find_keypad(&n)?.display_name(&rust_i18n::locale());
+            let chosen = now == Some(n.as_str());
+            Some((n, label, chosen))
+        };
+        reg.keypad_names().into_iter().filter_map(shown).collect()
     }
 
     pub fn label(&self, row: u8, col: u8, korean: bool) -> Option<String> {
@@ -282,17 +284,15 @@ mod tests {
     }
 
     #[test]
-    fn keypad_layouts_cycle_through_off() {
+    fn keypad_layouts_to_choose_from() {
         let mut config = Config::default();
-        let mut seen = Vec::new();
-        for _ in 0..3 {
-            let pad = Keypad::load(&config);
-            config.engine.korean.keypad_layout = pad.next();
-            seen.push(config.engine.korean.keypad_layout.clone());
-        }
-        assert_eq!(seen, ["ko_pad_cheonjiin", "ko_pad_naratgul", "ko_pad_sky"]);
+        assert!(Keypad::default().choices().iter().all(|c| !c.2));
+        config.engine.set_keypad_layout("ko_pad_sky");
+        let all = Keypad::load(&config).choices();
+        let names: Vec<_> = all.iter().map(|c| (c.0.as_str(), c.2)).collect();
+        assert_eq!(names, [("ko_pad_cheonjiin", false), ("ko_pad_naratgul", false), ("ko_pad_sky", true)]);
         let pad = Keypad::load(&config);
         assert_eq!(pad.label(0, 0, true).as_deref(), Some("ㄱㅋㄲ"));
-        assert!(!Keypad::default().on(true) && Keypad::default().label(0, 0, true).is_none());
+        assert!(!Keypad::default().on() && Keypad::default().label(0, 0, true).is_none());
     }
 }

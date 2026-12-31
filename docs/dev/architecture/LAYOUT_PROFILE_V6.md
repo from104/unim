@@ -68,7 +68,7 @@ NumLock 이 켜져 있고 한글 모드일 때만 가져간다. Ctrl·Alt·Super
 
 ### 영문
 
-`engine.english.keypad`(기본 꺼짐)를 켜면 영문 모드에서도 숫자패드 글쇠를 가져간다. 배열은 휴대폰 표준 하나뿐이라 이 명세의 파일로 적지 않고 `src/keystroke/profile/keypad_english.rs` 에 둔다. `r4c1`(`*`)은 치는 중인 글자의 대소문자를 바꾸고, `-` 는 거듭 누르기를 되돌리지 않고 글자를 지운다. 나머지 글쇠와 `keypad_arrangement`·`keypad_repeat_timeout_ms` 는 한글과 같다.
+키패드 자판이 켜져 있으면 영문 모드에서도 숫자패드 글쇠를 가져간다. 배열은 휴대폰 표준 하나뿐이라 이 명세의 파일로 적지 않고 `src/keystroke/profile/keypad_english.rs` 에 둔다. `r4c1`(`*`)은 치는 중인 글자의 대소문자를 바꾸고, `-` 는 거듭 누르기를 되돌리지 않고 글자를 지운다. 나머지 글쇠와 `keypad_arrangement`·`keypad_repeat_timeout_ms` 는 한글과 같다.
 
 1. **음절 단위 확정(기본값):** 치는 중인 글자 하나만 조합하고, 단어 모드에서도 쌓지 않는다.
 2. **자동 오타 교정:** 한글과 같이 교정하지 않고, 교정이 세던 글쇠를 비운다.

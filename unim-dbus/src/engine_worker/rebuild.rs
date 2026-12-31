@@ -34,7 +34,7 @@ use super::word_gate::{WordGateVerdict, apply_word_gate, context_word_gate_verdi
 pub(super) fn korean_context_fingerprint(config: &Config) -> String {
     let k = &config.engine.korean;
     format!(
-        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{:?}|{}|{}|{}|{:?}",
+        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{}|{}|{}|{:?}",
         k.effective_layout_name(),
         k.active_rule_sets,
         k.bidirectional_combine,
@@ -49,7 +49,6 @@ pub(super) fn korean_context_fingerprint(config: &Config) -> String {
         config.engine.keypad_layout(),
         k.keypad_arrangement.as_str(),
         k.keypad_repeat_timeout_ms,
-        config.engine.english_keypad(),
         // 영어 자판은 한국어 키맵 생성(`create_keyboard_map`)의 짝이므로 함께 본다.
         config.engine.english.layout,
         // 사용자 자판 프로필 디렉토리의 변화(파일 추가·삭제·제자리 편집).

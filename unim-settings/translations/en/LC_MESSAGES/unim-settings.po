@@ -1877,17 +1877,11 @@ msgstr "Never"
 msgid "숫자패드 자판"
 msgstr "Numeric keypad layout"
 
-msgid "숫자패드로 한글 입력"
-msgstr "Type Hangul on the numeric keypad"
+msgid "숫자패드로 글자 입력"
+msgstr "Type letters on the numeric keypad"
 
-msgid "휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, / 를 누르면 한/영이 바뀝니다."
-msgstr "Types Hangul on the numeric keypad with a phone layout (Cheonjiin, Naratgul or Sky). Works for one-handed typing, alongside the Korean layout above. Active only while NumLock is on. Press / to switch between Korean and English."
-
-msgid "숫자패드로 영문 입력"
-msgstr "Type English on the numeric keypad"
-
-msgid "영문 상태에서 숫자패드가 휴대폰 글쇠판(abc, def …)이 됩니다. 거듭 누르면 글자가 바뀌고 끝에 숫자가 나옵니다. 0 은 띄어쓰기, * 는 대소문자, + 는 다음 글자입니다. 꺼 두면 영문 상태의 숫자패드는 숫자를 칩니다."
-msgstr "In English mode the numeric keypad becomes a phone keypad (abc, def …). Pressing a key again changes the letter and ends with the digit. 0 types a space, * switches case and + moves on to the next letter. When off, the keypad types digits in English mode."
+msgid "휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 치고, 영문 상태에서는 abc, def … 를 거듭 눌러 영문을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, / 를 누르면 한/영이 바뀝니다."
+msgstr "Types Hangul on the numeric keypad with a phone layout (Cheonjiin, Naratgul or Sky). In English mode, press abc, def … repeatedly to type English. Works for one-handed typing, alongside the Korean layout above. Active only while NumLock is on. Press / to switch between Korean and English."
 
 msgid "글쇠 배치"
 msgstr "Key arrangement"
@@ -1922,17 +1916,17 @@ msgstr "Screen keyboard shortcut"
 msgid "화면 키보드를 켜거나 끕니다. 비워 두면 쓰지 않습니다. 정한 키는 앱으로 전달되지 않습니다."
 msgstr "Opens or closes the screen keyboard. Leave empty for none. The keys you set are not passed on to apps."
 
-msgid "예: Ctrl+Shift+O"
-msgstr "e.g. Ctrl+Shift+O"
+msgid "예: Ctrl+Shift+F12"
+msgstr "e.g. Ctrl+Shift+F12"
 
 msgid "숫자패드 입력 단축키"
 msgstr "Numeric keypad typing shortcut"
 
-msgid "숫자패드로 한글과 영문을 치는 기능을 함께 켜거나 끕니다. 끄면 숫자가 들어갑니다. 비워 두면 쓰지 않습니다. 골라 둔 것이 없으면 천지인으로 켜집니다."
-msgstr "Turns typing Hangul and English on the numeric keypad on or off together. When off, the keypad types digits. Leave empty for none. If nothing is chosen, Cheonjiin is turned on."
+msgid "숫자패드로 글자를 치는 기능을 켜거나 끕니다. 끄면 숫자가 들어갑니다. 비워 두면 쓰지 않습니다. 골라 둔 것이 없으면 천지인으로 켜집니다."
+msgstr "Turns typing letters on the numeric keypad on or off. When off, the keypad types digits. Leave empty for none. If nothing is chosen, Cheonjiin is turned on."
 
-msgid "예: Ctrl+Shift+K"
-msgstr "e.g. Ctrl+Shift+K"
+msgid "예: Ctrl+Shift+F11"
+msgstr "e.g. Ctrl+Shift+F11"
 
 msgid "작은 창의 투명도"
 msgstr "Small window opacity"

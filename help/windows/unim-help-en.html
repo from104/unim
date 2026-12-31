@@ -884,23 +884,23 @@ appear as an inverted block instead of an underline.</p>
 <tr><td><code>0</code>-<code>9</code> <code>.</code> <code>*</code></td><td>The twelve keys of the layout. The picture on the settings page shows the letters on each key</td></tr>
 <tr><td><code>+</code></td><td>Commits while composing, otherwise types a space. Use it to start a new letter with the same key</td></tr>
 <tr><td><code>-</code></td><td>Undoes one press. When nothing is being composed, deletes the previous character</td></tr>
-<tr><td><code>/</code></td><td>Switches Korean/English. Unless English on the keypad is on, the keypad types digits in English</td></tr>
+<tr><td><code>/</code></td><td>Switches Korean/English. In English the keypad uses the English layout below</td></tr>
 <tr><td><code>Enter</code></td><td>New line</td></tr>
 </tbody></table>
 </div>
 <ul>
-<li><code>Ctrl+Shift+K</code> turns typing on the numeric keypad on and off. It turns English (below) off too, which helps when you type many digits. Your choices are kept while it is off; if you have chosen neither Hangul nor English, Cheonjiin is turned on. Change the shortcut under "Numeric keypad typing shortcut" in the settings app, or leave it empty for none.</li>
-<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag its top row, except "−", to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.</li>
+<li><code>Ctrl+Shift+F11</code> turns typing on the numeric keypad on and off. When it is off, the keypad types digits in both Korean and English. The layout you chose is kept; if you have not chosen one, Cheonjiin is turned on. "Numeric Keypad" in the tray, GNOME panel and Windows language indicator menus also turns it on and off or picks a layout. Change the shortcut under "Numeric keypad typing shortcut" in the settings app, or leave it empty for none.</li>
+<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag its top row, except "−", to move it. You can also press its keys. Press the layout name in the top row to choose the Hangul layout (Cheonjiin, Naratgul or Sky). To never show it, turn off "Show the layout in a small window" in the settings app.</li>
 <li>Keys you press on the physical keypad light up in this window, except in password fields. To turn this off, open the screen keyboard's Settings and turn off "Show keys you press on the keyboard". Set how see-through the window is with "Small window opacity" (50 to 100%) in the settings app.</li>
 <li>On Windows the window shows whenever NumLock is on in a mode where the keypad types letters, even outside text fields.</li>
-<li>Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.</li>
+<li>Works only while NumLock is on. In password fields the keypad types digits.</li>
 <li>While Hanja or symbol candidates are open, digits pick a candidate, <code>0</code> goes to the next page and <code>/</code> cancels.</li>
 <li>Set a time under "New letter after a pause" to make the same key start a new letter after that pause.</li>
 <li>AutoTypeFix does not change text typed on the numeric keypad.</li>
 <li>In apps that cannot compose two syllables at once, such as KakaoTalk and consoles, consonants that fit as a final come first.</li>
 </ul>
 <h5 id="user-guide--english-on-the-numeric-keypad">English on the numeric keypad</h5>
-<p>Turn on "Type English on the numeric keypad" in the settings app under Layout, and the keypad becomes a phone keypad in English mode. It works with or without a Hangul keypad layout. It is off by default, and the keypad then types digits in English mode.</p>
+<p>While typing on the numeric keypad is on, the keypad becomes a phone keypad in English mode. There is nothing else to turn on. To type digits, turn keypad typing off (<code>Ctrl+Shift+F11</code>) or use the number row.</p>
 <div class="tablewrap"><table><thead><tr><th>Keypad key (same position)</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>8</code> <code>9</code> <code>4</code> <code>5</code> <code>6</code> <code>1</code> <code>2</code> <code>3</code></td><td>abc, def, ghi, jkl, mno, pqrs, tuv, wxyz. Press again for the next letter; the key's digit comes last</td></tr>
 <tr><td><code>7</code></td><td><code>'</code> <code>-</code> <code>@</code> <code>/</code> <code>:</code> <code>_</code> <code>"</code> <code>(</code> <code>)</code> and the digit</td></tr>
@@ -943,7 +943,7 @@ appear as an inverted block instead of an underline.</p>
 <tr><td><strong>Layout</strong></td><td>Add a layout from a file</td><td>Pick a layout file (<code>.json</code>) that you downloaded or exported from Keymap Studio, and it appears in the list for its language right away. If a layout with the same name exists, you are asked before it is replaced</td></tr>
 <tr><td><strong>Layout options</strong></td><td>Per-layout rule set</td><td>Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here</td></tr>
 <tr><td><strong>Splitting double consonants</strong></td><td>Lone double consonant: follow layout / on / off</td><td>When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout)</td></tr>
-<tr><td><strong>Numeric keypad layout</strong></td><td>Type Hangul on the numeric keypad / Type English on the numeric keypad / Key arrangement / New letter after a pause / Show the layout in a small window</td><td>Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky, and English with phone-style multi-tap (§4.8). Both are off by default</td></tr>
+<tr><td><strong>Numeric keypad layout</strong></td><td>Type letters on the numeric keypad / Key arrangement / New letter after a pause / Show the layout in a small window</td><td>Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky, and English with phone-style multi-tap (§4.8). Off by default</td></tr>
 <tr><td><strong>Moachigi (chord input)</strong></td><td>Enable moachigi / Bidirectional jamo combine / chord-window slider</td><td>Shown only for layouts that support moachigi</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--52-page-2--input-behavior">5.2 Page 2 — Input Behavior</h4>
@@ -1029,7 +1029,7 @@ appear as an inverted block instead of an underline.</p>
 </ul>
 <hr />
 <h3 id="user-guide--513-screen-keyboard">5.13 Screen Keyboard</h3>
-<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); <code>Ctrl+Shift+O</code> opens and closes it. Change that shortcut under "Screen keyboard shortcut" in the settings app, or with <code>unim-cli config set screen-keyboard-keys "Super+F10"</code>; leave it empty for none.</p>
+<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); <code>Ctrl+Shift+F12</code> opens and closes it. Change that shortcut under "Screen keyboard shortcut" in the settings app, or with <code>unim-cli config set screen-keyboard-keys "Super+F10"</code>; leave it empty for none.</p>
 <p>It sends <strong>keys</strong>, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.</p>
 <ul>
 <li><strong>Layout</strong>: pick full, compact, one-hand or number pad at the top. On the last two, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.</li>
@@ -1146,8 +1146,8 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <hr />
 <h3 id="keyboard-shortcuts--screen-keyboard-and-numeric-keypad-shortcuts">Screen keyboard and numeric keypad shortcuts</h3>
 <div class="tablewrap"><table><thead><tr><th>Shortcut</th><th>Action</th><th>Where to change it</th></tr></thead><tbody>
-<tr><td><code>Ctrl+Shift+O</code></td><td>Show or hide the screen keyboard</td><td>Screen keyboard shortcut in the settings app, <code>unim-cli config set screen-keyboard-keys</code></td></tr>
-<tr><td><code>Ctrl+Shift+K</code></td><td>Turn typing with the numeric keypad (Korean and English) on or off; with no layout chosen it starts with Cheonjiin</td><td>Numeric keypad typing shortcut in the settings app, <code>unim-cli config set keypad-keys</code></td></tr>
+<tr><td><code>Ctrl+Shift+F12</code></td><td>Show or hide the screen keyboard</td><td>Screen keyboard shortcut in the settings app, <code>unim-cli config set screen-keyboard-keys</code></td></tr>
+<tr><td><code>Ctrl+Shift+F11</code></td><td>Turn typing with the numeric keypad (Korean and English) on or off; with no layout chosen it starts with Cheonjiin</td><td>Numeric keypad typing shortcut in the settings app, <code>unim-cli config set keypad-keys</code></td></tr>
 </tbody></table>
 </div>
 <p>When an app uses the same keys, UNIM gets them first. If they clash, choose another combination or clear the field; a cleared shortcut goes to the app. See the user guide, <a href="#user-guide--513-screen-keyboard">§5.13</a> and <a href="#user-guide--48-hangul-on-the-numeric-keypad-cheonjiin-naratgul-sky">§4.8</a>.</p>
@@ -1691,8 +1691,8 @@ $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q41-what-changes-when-i-upgrade-to-053">Q41. What changes when I upgrade to 0.5.3?</h3>
 <p><strong>From 0.5.2</strong></p>
 <ul>
-<li><strong>Two new shortcuts.</strong> <code>Ctrl+Shift+O</code> shows and hides the screen keyboard, and <code>Ctrl+Shift+K</code> turns typing with the numeric keypad on and off. If they clash with an app you use, change or clear them in the settings app.</li>
-<li><strong>Typing with the numeric keypad starts off.</strong> Until you choose a keypad layout on the Layout page or press <code>Ctrl+Shift+K</code>, the keypad types digits as before.</li>
+<li><strong>Two new shortcuts.</strong> <code>Ctrl+Shift+F12</code> shows and hides the screen keyboard, and <code>Ctrl+Shift+F11</code> turns typing with the numeric keypad on and off. If they clash with an app you use, change or clear them in the settings app.</li>
+<li><strong>Typing with the numeric keypad starts off.</strong> Until you choose a keypad layout on the Layout page or press <code>Ctrl+Shift+F11</code>, the keypad types digits as before.</li>
 <li>Settings, your own layouts and dictionaries carry over. Galmadeuli layout files made with 0.5.3 cannot be read by 0.5.2 or older.</li>
 </ul>
 <p><strong>From 0.5.1 or older, in addition</strong></p>

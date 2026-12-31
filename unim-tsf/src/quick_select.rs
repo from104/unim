@@ -82,7 +82,7 @@ mod tests {
                 items: vec![item("a", "두벌식"), item("b", "세벌식")],
             },
             english_layout: QuickSection { title: "영문 자판", current: "q".into(), items: vec![item("q", "")] },
-            voice_model: QuickSection::default(),
+            ..QuickMenu::default()
         };
         let tree = build(&menu);
         let row = |id, label: &str, checked| Node::Item { id, label: label.into(), checked };

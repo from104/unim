@@ -21,8 +21,8 @@ Keys handled by the input engine itself — popup navigation, commit, cancel, ba
 
 | Shortcut | Action | Where to change it |
 |----------|--------|--------------------|
-| `Ctrl+Shift+O` | Show or hide the screen keyboard | Screen keyboard shortcut in the settings app, `unim-cli config set screen-keyboard-keys` |
-| `Ctrl+Shift+K` | Turn typing with the numeric keypad (Korean and English) on or off; with no layout chosen it starts with Cheonjiin | Numeric keypad typing shortcut in the settings app, `unim-cli config set keypad-keys` |
+| `Ctrl+Shift+F12` | Show or hide the screen keyboard | Screen keyboard shortcut in the settings app, `unim-cli config set screen-keyboard-keys` |
+| `Ctrl+Shift+F11` | Turn typing with the numeric keypad (Korean and English) on or off; with no layout chosen it starts with Cheonjiin | Numeric keypad typing shortcut in the settings app, `unim-cli config set keypad-keys` |
 
 When an app uses the same keys, UNIM gets them first. If they clash, choose another combination or clear the field; a cleared shortcut goes to the app. See the user guide, [§5.13](../user-guide/README.md#513-screen-keyboard) and [§4.8](../user-guide/README.md#48-hangul-on-the-numeric-keypad-cheonjiin-naratgul-sky).
 

@@ -507,9 +507,9 @@ fi
 %changelog
 * Thu Dec 31 2026 from104 <from104@gmail.com> - 0.5.3-1
 - Screen keyboard (new package unim-osk): mouse, touch, dwell, switch
-  scanning and gamepad; Ctrl+Shift+O shows and hides it.
+  scanning and gamepad; Ctrl+Shift+F12 shows and hides it.
 - Typing with the numeric keypad: Korean phone layouts (Cheonjiin,
-  Naratgul, Sky) and English; off by default, Ctrl+Shift+K toggles it.
+  Naratgul, Sky) and English; off by default, Ctrl+Shift+F11 toggles it.
 - 19 more Korean layouts, galmadeuli layouts, user English layouts, adding
   layout files from the settings app, a try-typing tab in Keymap Studio.
 - Tray and GNOME menus: quick selection of layouts and voice model, and

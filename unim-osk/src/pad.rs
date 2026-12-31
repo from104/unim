@@ -1,6 +1,6 @@
 //! 숫자패드 팝업(`--pad`): 실제 숫자패드로 글자를 칠 때 자판 배열을 비치는 작은 창으로 보여 준다.
 //!
-//! 지금 한/영 상태의 숫자패드 입력(한글 자판, 영문 배열)이 켜져 있고, `NumLock` 이 켜져 있고, 글을 넣을 칸이 있을 때만 뜬다. 「−」나
+//! 숫자패드로 글자 치기가 켜져 있고, `NumLock` 이 켜져 있고, 글을 넣을 칸이 있을 때만 뜬다. 「−」나
 //! `NumLock` 두 번으로 접으면 작은 단추만 남는다. 실제로 누른 글쇠는 입력기가 알려 줄 때만
 //! 비추며(비밀번호 칸은 뺀다), 스스로 엿듣지 않는다.
 //!
@@ -81,6 +81,8 @@ struct Pad {
     timer: Timer,
     screen_timer: Timer,
     board: Board,
+    /// 글쇠 대신 펴 둔 한글 자판 목록. 비어 있으면 글쇠를 보인다.
+    choices: Vec<(String, String, bool)>,
     memory: Memory,
     look: Settings,
     system: (bool, f32),
@@ -135,6 +137,7 @@ pub fn start(ui: &PadWindow, pipe: bool) -> Running {
             timer: Timer::default(),
             screen_timer: Timer::default(),
             board: board::numpad_popup(),
+            choices: Vec::new(),
             memory: Memory::load(),
             look: Settings::load(),
             system: session::system_look(),
@@ -240,12 +243,16 @@ impl Pad {
         self.keypad = Keypad::load(&config);
         self.opacity = config.engine.korean.keypad_popup_opacity.into();
         self.look = Settings::load();
+        // 목록을 편 사이 다른 곳에서 바꾼 자판도 바로 보인다.
+        if !self.choices.is_empty() {
+            self.choose_from(self.keypad.choices());
+        }
         true
     }
 
     /// 지금 떠 있어야 하는가.
     fn wanted(&self, now: Ms) -> bool {
-        self.keypad.on(self.korean)
+        self.keypad.on()
             && !self.locked
             && self.num.on(now)
             && self.left_at.is_none_or(|at| now < at + LEAVE_MS)
@@ -255,7 +262,7 @@ impl Pad {
     fn update(&mut self) {
         let now = self.now();
         // 칠 일이 없을 때는 상태를 자주 들여다보지 않는다.
-        session::num_lock_matters(self.keypad.on(self.korean) && !self.locked && self.left_at.is_none());
+        session::num_lock_matters(self.keypad.on() && !self.locked && self.left_at.is_none());
         if self.pressed.is_some_and(|(_, until)| now >= until) {
             self.pressed = None;
         }
@@ -340,8 +347,17 @@ impl Pad {
         }
     }
 
+    /// 한글 자판 목록을 펴거나(빈 목록이 아니면) 글쇠로 돌아간다.
+    fn choose_from(&mut self, choices: Vec<(String, String, bool)>) {
+        self.board = if choices.is_empty() { board::numpad_popup() } else { board::numpad_choices(choices.len()) };
+        self.choices = choices;
+        self.pressed = None;
+        self.real.clear();
+    }
+
     fn hide(&mut self) {
         self.visible = false;
+        self.choose_from(Vec::new());
         self.press = None;
         self.drag = None;
         self.pressed = None;
@@ -366,6 +382,7 @@ impl Pad {
     }
 
     fn fold(&mut self, folded: bool) {
+        self.choose_from(Vec::new());
         self.press = None;
         self.drag = None;
         self.pressed = None;
@@ -483,7 +500,20 @@ impl Pad {
                 return CellView {
                     style: legend::TOOL,
                     weight: 700,
+                    icon: icons::CHEVRON.into(),
                     name: format!("{}, {name}", word("pad_layout")).into(),
+                    main: name.into(),
+                    ..CellView::default()
+                };
+            }
+            Action::PadChoice(i) => {
+                let Some((_, name, chosen)) = self.choices.get(i) else { return CellView::default() };
+                return CellView {
+                    style: legend::FN,
+                    size: 15.0,
+                    weight: 700,
+                    active: *chosen,
+                    name: name.into(),
                     main: name.into(),
                     ..CellView::default()
                 };
@@ -600,11 +630,14 @@ impl Pad {
                     self.pressed = Some((index, self.now() + FLASH_MS));
                 }
             }
-            // 영문 배열은 하나뿐이다.
-            Action::PadLayout if self.korean => {
-                // 끄는 차례는 건너뛴다 — 끄면 이 창도 없어진다.
-                let next = [self.keypad.next(), Keypad::default().next()].into_iter().find(|n| !n.is_empty());
-                if next.is_some_and(|n| session::set_keypad_layout(&n)) {
+            Action::PadLayout => {
+                let choices = if self.choices.is_empty() { self.keypad.choices() } else { Vec::new() };
+                self.choose_from(choices);
+            }
+            Action::PadChoice(i) => {
+                let picked = self.choices.get(i).filter(|c| !c.2).map(|c| c.0.clone());
+                self.choose_from(Vec::new());
+                if picked.is_some_and(|n| session::set_keypad_layout(&n)) {
                     self.read_config();
                     self.resize();
                 }
@@ -629,9 +662,6 @@ mod tests {
         config.engine.keypad_enabled = false;
         assert!(!enabled(&config));
         config.engine.keypad_enabled = true;
-        config.engine.korean.keypad_layout.clear();
-        config.engine.english.keypad = true;
-        assert!(enabled(&config));
         config.engine.korean.keypad_popup = false;
         assert!(!enabled(&config));
     }

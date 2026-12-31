@@ -378,9 +378,8 @@ pub fn num_lock_reader() -> Option<Box<dyn FnMut() -> Option<bool>>> {
     Some(Box::new(move || Some(conn.query_pointer(root).ok()?.reply().ok()?.mask.contains(KeyButMask::MOD2))))
 }
 
-/// 숫자패드용 키패드 자판을 바꾼다(빈 글 = 끔). 데몬이 저장하고 모두에게 알린다.
+/// 숫자패드용 키패드 자판을 바꾼다. 데몬이 저장하고 모두에게 알린다.
 pub fn set_keypad_layout(name: &str) -> bool {
-    let value = if name.is_empty() { "off" } else { name };
     Connection::session()
         .and_then(|conn| {
             conn.call_method(
@@ -388,7 +387,7 @@ pub fn set_keypad_layout(name: &str) -> bool {
                 INPUT_METHOD_PATH,
                 Some(IM_INTERFACE),
                 "SetConfig",
-                &("korean_keypad_layout", value),
+                &("korean_keypad_layout", name),
             )
         })
         .is_ok()

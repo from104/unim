@@ -116,9 +116,8 @@ fn slash_toggles_both_ways() {
     let mut t = T::new("ko_pad_cheonjiin");
     assert_eq!(t.pad("478/").shown(), "가|");
     assert_eq!(t.0.input_category, InputCategory::English);
-    // 영문 모드에서 숫자는 숫자다.
-    assert!(!t.key(KeyCode::Kp4, NUM).consumed);
-    assert!(t.key(KeyCode::KpDivide, NUM).consumed);
+    // 영문은 따로 켜지 않아도 된다.
+    assert_eq!(t.pad("4/").shown(), "가g|");
     assert_eq!(t.0.input_category, InputCategory::Korean);
 }
 
@@ -254,13 +253,13 @@ fn the_shortcut_turns_the_keypad_on_and_off() {
     let mut t = T::new("ko_pad_cheonjiin");
     // 치던 글은 확정한다. 그래야 호스트가 곧바로 자판을 바꾼다.
     t.pad("4");
-    assert!(t.key(KeyCode::K, combo).consumed);
+    assert!(t.key(KeyCode::F11, combo).consumed);
     assert_eq!(t.shown(), "ㄱ|");
     assert_eq!(t.0.take_atf_toggle(), Some(AtfToggleKind::Keypad));
     // 누르고 있어 되풀이된 글쇠는 시간 창을 벗어나도 다시 뒤집지 않는다.
     t.0.last_atf_hotkey = None;
     t.0.set_voice_key_repeat(true);
-    assert!(t.key(KeyCode::K, combo).consumed);
+    assert!(t.key(KeyCode::F11, combo).consumed);
     assert_eq!(t.0.take_atf_toggle(), None);
     t.0.set_voice_key_repeat(false);
 
@@ -273,19 +272,11 @@ fn the_shortcut_turns_the_keypad_on_and_off() {
     let mut fresh = Config::default().engine;
     assert!(fresh.toggle_keypad());
     assert_eq!(fresh.keypad_layout(), "ko_pad_cheonjiin");
-    // 영문만 골랐으면 영문을 끄고 켜며, 한글 자판을 새로 고르지 않는다.
-    let mut latin = Config::default().engine;
-    latin.set_english_keypad(true);
-    assert!(!latin.toggle_keypad() && !latin.english_keypad() && !latin.keypad_popup_wanted());
-    assert!(latin.toggle_keypad() && latin.english_keypad());
-    assert_eq!(latin.keypad_layout(), "");
 }
 
-/// 영문 숫자패드만 켠 영문 모드.
+/// 숫자패드를 켠 영문 모드.
 fn english() -> T {
-    let mut c = config("");
-    c.engine.english.keypad = true;
-    let mut t = T::with(c);
+    let mut t = T::new("ko_pad_cheonjiin");
     t.0.set_input_category(InputCategory::English);
     t
 }
@@ -352,15 +343,7 @@ fn english_letter_is_kept_when_another_key_comes() {
 #[test]
 fn slash_moves_between_hangul_and_english_pads() {
     let mut t = T::new("ko_pad_cheonjiin");
-    t.1.engine.english.keypad = true;
-    t.0.rebuild_korean_context(&t.1);
     assert_eq!(t.pad("478/8/478").shown(), "가a|가");
-    // 영문만 켰을 때 한글 모드의 숫자는 숫자이고 `/` 로만 돌아온다.
-    let mut t = english();
-    t.pad("/");
-    assert_eq!(t.0.input_category, InputCategory::Korean);
-    assert!(!t.key(KeyCode::Kp8, NUM).consumed);
-    assert_eq!(t.pad("/8").shown(), "|a");
 }
 
 #[test]
