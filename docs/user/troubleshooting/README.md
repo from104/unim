@@ -313,7 +313,7 @@ busctl --user monitor org.atit.unim.InputMethod
 | ----------- | ----------------------- | ---- |
 | GNOME+Wayland | GNOME extension `popup_view.js` (St widget) | Extension receives `PopupRender` and paints directly |
 | GNOME X11 / KDE / Xfce / X11 WM | `unim-popup-service` (GTK4) | Auto-launched via D-Bus activation |
-| Wayland (KDE Plasma 6 / Sway, etc.) | `unim-popup-service` (GTK4, wayland-backend) | Needs `libgtk4-layer-shell`, experimental — see [popup spec §12](../../dev/specs/POPUP_SPEC.md) |
+| Wayland (KDE Plasma 6 / Sway, etc.) | Not available yet | The released packages lack the `gtk4-layer-shell` feature — see [§G](#g-environment-matrix) |
 
 > Since 0.3.0, IM modules no longer draw their own popups. Rendering of the hanja /
 > special-char / emoji popups is centralized in `unim-popup-service` (or the GNOME
@@ -1047,7 +1047,7 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 
 #### Fixes
 
-- If the service file is absent, the **`unim-desktop`** package (which bundles `unim-popup-service` together with the indicator and the legacy settings dialog) is not installed — `unim-popup-service` is not a standalone package.
+- If the service file is absent, the **`unim-desktop`** package (which bundles `unim-popup-service` together with the indicator) is not installed — `unim-popup-service` is not a standalone package.
 
   ```bash
   # deb (match the version to whatever you actually downloaded)
@@ -1078,19 +1078,14 @@ Clicking **outside** the popup is intentional dismiss behavior — the popup clo
 
 `Meta.is_wayland_compositor()` detection has failed, causing both the extension `PopupView` and the popup-service GTK4 window to render simultaneously. Check your GNOME Shell version, then disable and re-enable the `unim-gnome@from104.github.io` extension.
 
-### "The character after a commit does not show up (XIM)"
+### Symptom: the next letter does not appear right after an XIM commit (fixed in 0.5.1)
 
-Right after a syllable is committed, the next jamo you type does not appear on screen. Open since 0.3.0, and **the status now differs by path.**
+Right after a syllable was committed, the next jamo you typed did not appear on screen. This was fixed in 0.4.2 and 0.5.1.
 
-**Fixed (2026-08-07)** — for self-hosted XIM clients and OVER-THE-SPOT clients (XTerm, WezTerm). The cause was **not** what this page previously claimed (the xim crate's `commit()` not updating `preedit_started`) — removing that workaround entirely left the symptom unchanged. The real cause is that **ON-THE-SPOT clients stop processing messages once they hit `Commit` while handling a key**, so a new preedit sent after the commit was discarded. XIM now sends the preedit **before** the commit; see the exception in `docs/dev/architecture/IME_BEHAVIOR.md` §8.1.
+- **Apps connected through XIM**: since 0.5.1 the composing text appears at once instead of waiting for the next key.
+- **Flatpak and Snap apps**: these do not use XIM; they type through Wayland text-input or the IBus compatibility path. The missing composing text was fixed in 0.4.2, and the failure to connect to the IBus portal in 0.5.1.
 
-**Still open (confirmed 2026-08-10)** — when GTK attaches through its XIM module (`im-xim`), the symptom remains and the cause is different. There the input method stalls right after the commit, so **the next character is swallowed for several seconds** (libX11 recovers on its own after a timeout). Sending `PreeditDraw` is what wedges that input context: it stops receiving further keys. Reproduces 3/3.
-
-- **Who hits this**: mostly **Flatpak and Snap apps**. The host's `im-unim.so` is not visible inside the sandbox, so GTK falls back to XIM. Obsidian (Electron) is the common case.
-- **Unaffected**: normally installed GTK/Qt apps (they use the native IM modules), and OVER-THE-SPOT clients such as XTerm and WezTerm.
-- **Workaround today**: none within the sandbox. Installing the same app from a **non-sandboxed package** (deb, AppImage) makes it use the native IM module and the symptom disappears. The IBus compatibility path was substantially repaired in 0.4.0 but does not yet display preedit text, so it is not a usable alternative.
-
-Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input path".
+If you still see this, check the version with `unim-cli --version` and upgrade to 0.5.1 or later. Flatpak Qt apps in an X11 session need their own setup ([user guide §3.1](../user-guide/README.md#31-flatpaksnap-apps-that-fail-to-type-korean)).
 
 ---
 
@@ -1113,7 +1108,7 @@ Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input pat
 - English-mode space drop (gedit): fixed via `consumed=true commit=" "` path.
 - AutoTypeFix residual BS (XIM): fixed via N+1 BS model. Chrome preedit edge case is a known SKIP.
 - `tentative_expiry_hours` unit changed days → hours (1..=12) since 0.2.0; existing config auto-migrates.
-- **XIM preedit drop after commit (PARTIALLY FIXED)**: Self-hosted XIM clients and OVER-THE-SPOT were fixed on 2026-08-07 — ON-THE-SPOT clients stop processing messages once they hit `Commit` while handling a key (the long-standing claim that xim's `commit()` fails to update `preedit_started` was a misdiagnosis), so XIM — and only XIM — now sends the preedit before the commit (`IME_BEHAVIOR.md` §8.1). **However, the path where GTK attaches via `im-xim` is still broken as of 2026-08-10, with a different cause**: sending `PreeditDraw` wedges that input context so it receives no further keys (reproduces 3/3). Flatpak and Snap apps are the main victims. Regression watch: `tests/unim-test-xim` and `tests/unim-test-gtk3` (ON-THE-SPOT), `xterm` (OVER-THE-SPOT), plus `tests/unim-test-gtk3` launched with `GTK_IM_MODULE=xim`.
+- **XIM preedit drop after commit**: fixed in 0.5.1 (`IME_BEHAVIOR.md` §8.1). Regression watch: `tests/unim-test-xim` and `tests/unim-test-gtk3` (ON-THE-SPOT), `xterm` (OVER-THE-SPOT), plus `tests/unim-test-gtk3` launched with `GTK_IM_MODULE=xim`.
 
 ### C. Multiple daemon instances
 
@@ -1136,22 +1131,21 @@ Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input pat
 - The daemon failed to hot-reload on mtime change → `pkill -SIGHUP unim-daemon`
 - Possible 5-point sync breakage → verify the CLI/engine/GUI/locale/DBus all got updated together
 
-### G. Environment matrix (reconfirmed for 0.4.0 — originally written for 0.3.0)
+### G. Environment matrix
 
-| Environment | Support | Notes |
-| --- | --- | --- |
-| GNOME Wayland | ✅ Validated | GNOME extension `popup_view.js` (St widgets) renders popups directly |
-| GNOME X11 | ✅ Validated | popup-service GTK4 + GNOME extension assist |
-| X11 + KDE Plasma 5.x | ✅ Validated | popup-service GTK4 |
-| X11 + XFCE / MATE / Cinnamon / LXDE | ✅ Validated | popup-service GTK4 |
-| Wayland + KDE Plasma 5.x | ❌ Unsupported | `gtk4-layer-shell` missing in Ubuntu 24.04 (noble) standard repos → use X11 session or GNOME |
-| Wayland + KDE Plasma 6 | ⚠️ Experimental | Requires `wayland-backend` feature + `libgtk4-layer-shell`. Not exercised in 0.4.0 QA either (unchanged since 0.3.0) |
-| Sway / Hyprland / river (standalone Wayland) | ⚠️ Experimental | Same as above. Possible regressions in popup placement and IME focus handover |
-| Weston etc. reference Wayland | ⚠️ Experimental | Same as above |
+| Environment | Typing Korean | Hanja, special-character and emoji popups | Notes |
+| --- | --- | --- | --- |
+| GNOME Wayland | ✅ | ✅ | The GNOME extension draws the popups |
+| GNOME X11 | ✅ | ✅ | `unim-popup-service` draws the popups |
+| KDE Plasma 5.x, XFCE, MATE, Cinnamon, LXDE on X11 | ✅ | ✅ | `unim-popup-service` draws the popups |
+| KDE Plasma 6 Wayland | ✅ (since 0.5.1) | ⚠️ Not available | Choose UNIM under Virtual Keyboard in System Settings |
+| Sway, labwc (Wayland) | ✅ | ❌ Not available | Typing uses `input-method-v2` |
+| Hyprland, river and others (Wayland) | ⚠️ Not checked | ❌ Not available | The compositor must support `input-method-v2` |
+| KDE Plasma 5.x Wayland | ❌ Unsupported | ❌ | Use an X11 session |
 
-> **0.4.0 reconfirmation**: the table above still holds as of the v0.4.0 release — **pure (non-GNOME) Wayland still does not support the hanja/special-character popup** in this release (a deliberate design constraint, unchanged), and Wayland compositors that don't go through GNOME remain "experimental". Windows (TSF, both 64-bit and 32-bit via `unim_tsf32.dll`) is a newly added **experimental** platform in v0.4.0 and is not included in this table — see [FAQ Q11](../faq/README.md#q11-does-unim-run-on-macos--windows) instead.
+Typing Korean was checked with real key events in headless sessions of KDE Plasma 6 (KWin 6.6.7), GNOME 50.1, Sway 1.11 and labwc 0.9.3 (2026-12-15). Popups are not available on Wayland other than GNOME because the released packages lack the `gtk4-layer-shell` feature. You can build from source with the `wayland-backend` feature, but this has not been tested. The voice bar is not drawn there for the same reason. Windows is not in this table; see [FAQ Q11](../faq/README.md#q11-does-unim-run-on-macos--windows).
 
-⚠️ For issues on experimental environments, please file a bug at [GitHub Issues](https://github.com/from104/unim/issues).
+If you find something that differs from this table, please file a bug at [GitHub Issues](https://github.com/from104/unim/issues).
 
 ### H. Log-analysis slash command
 

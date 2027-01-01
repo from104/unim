@@ -276,15 +276,13 @@ If all five steps work, you are done. If not, head to [troubleshooting](../troub
 |-------------|---------------|-------|
 | GNOME Wayland | GNOME Extension `popup_view.js` (St widget) | Mutter does not support wlr-layer-shell; extension renders directly |
 | GNOME X11 / KDE / Xfce / X11 WM | `unim-popup-service` GTK4 window | Auto-launched via D-Bus activation |
-| Wayland (KDE Plasma 6 / Sway / Hyprland) | `unim-popup-service` GTK4 window (wayland-backend) | Requires `libgtk4-layer-shell` |
+| Wayland (KDE Plasma 6 / Sway / labwc / Hyprland) | Not available yet | The released packages lack the `gtk4-layer-shell` feature |
 
 **Single source of truth**: regardless of environment, the daemon's `PopupRender` payload (cells, header, footer, tabs, highlight) is the single view-model delivered to all renderers. Only the rendering implementation differs.
 
 **Outside-click dismiss**: clicking outside the popup closes it, and the click event is passed through to the window below. If a popup closes unexpectedly, this is intended behavior — see [troubleshooting](../troubleshooting/README.md).
 
-**KDE Plasma 5.x Wayland — unsupported**: `gtk4-layer-shell` is not available in the Ubuntu 24.04 standard repository, so popups do not appear. Workaround: use an X11 session or switch to GNOME.
-
-**KDE Plasma 6 Wayland / Sway / Hyprland / river — experimental, undertested**: builds with the `wayland-backend` cargo feature and `libgtk4-layer-shell` installed are theoretically functional, but this experimental status has **not changed since the 0.3.0 QA cycle** — no additional verification was done for v0.4.0. Expect possible regressions in popup placement, IME focus handover, and layer-shell coordinate translation. For the full per-environment support matrix, see [troubleshooting §G environment matrix](../troubleshooting/README.md#g-environment-matrix-reconfirmed-for-040--originally-written-for-030).
+**Wayland other than GNOME**: typing Korean works, but the Hanja, special-character and emoji popups and the voice bar cannot be relied on yet. The released packages lack the `gtk4-layer-shell` feature needed to place a window next to the cursor. On Sway the popup closes as soon as it opens. Use an X11 session or GNOME if you need the popups. For each environment, see [troubleshooting §G environment matrix](../troubleshooting/README.md#g-environment-matrix).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -310,8 +308,8 @@ If all five steps work, you are done. If not, head to [troubleshooting](../troub
 | **X11 + Qt apps** | `QT_IM_MODULE=unim` | qt5/qt6 IM plugin | Same | On Plasma, prefer Qt mode |
 | **X11 + legacy (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim frontend | XIM's own Xft popup | over-the-spot mode |
 | **GNOME + Wayland** | Enable GNOME extension | (apps speak text-input-v3 directly) | GNOME Extension | IBus removal mandatory |
-| **KDE Plasma 6 + Wayland** | System Settings → Keyboard → Virtual Keyboard → **UNIM** | wayland (input-method-v1) | `unim-popup-service` (wayland-backend) | KWin starts the input method itself and grants the protocol only to that process |
-| **Sway/Hyprland (Wayland)** | env vars + Wayland frontend | wayland | `unim-popup-service` (wayland-backend) | Compositor must support input-method-v2 |
+| **KDE Plasma 6 + Wayland** | System Settings → Keyboard → Virtual Keyboard → **UNIM** | wayland (input-method-v1) | Not available yet (§2.5) | KWin starts the input method itself and grants the protocol only to that process |
+| **Sway/Hyprland (Wayland)** | env vars + Wayland frontend | wayland | Not available yet (§2.5) | Compositor must support input-method-v2 |
 
 > Detect your environment: `echo $XDG_SESSION_TYPE` (x11/wayland), `echo $XDG_CURRENT_DESKTOP` (GNOME/KDE/sway).
 
@@ -592,7 +590,7 @@ The same `Hanja` key does different things depending on whether the app tells th
 | | GTK3 apps, LibreOffice | yes | yes (emoji while a selection may still exist) | no — use the cursor method |
 | | Firefox | yes | no (emoji — Firefox reports the cursor position late, so this is blocked to avoid replacing the wrong word) | no |
 | **Only the word just typed** | Terminals (GNOME Terminal etc.), XIM apps, Chromium/Electron apps running on X11 | yes | no (the key opens the emoji popup) | no |
-| | Pure Wayland (KDE Plasma, Sway, etc.) | yes | not yet | depends on the app |
+| | Pure Wayland (KDE Plasma, Sway, etc.) | not yet (no popup, §2.5) | not yet | not yet |
 
 - In **special widgets of GTK3 apps** (anything other than ordinary text fields and text areas) both selection and cursor methods rest and the emoji popup opens. The LibreOffice document window in an X11 session and web input fields in Firefox and Thunderbird belong here. In those places press `Hanja` right after typing the word (word being typed).
 - In any app, hanja conversion is **turned off in password fields**.
@@ -667,25 +665,18 @@ When candidates exceed one page (9 cells or 81 cells), the footer shows **◀ / 
 
 > **Acronym**: *cursor* here means the highlighted cell currently holding keyboard focus (rendered as a background highlight).
 
-##### Right-click semantics — frontend differences
+##### Right-click
 
 <!-- @platform:linux -->
-The ◀ / ▶ page buttons behave identically across every frontend, but **right-clicking on the grid body itself** carries different meaning depending on the frontend you are using. If you want to use it as a mouse shortcut, learn your environment's mapping; otherwise stick to the keyboard shortcuts which are uniform.
+The ◀ / ▶ page buttons and right-click work the same in the GNOME extension and the popup service.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 Here is everything the mouse can do in the popup.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-- **GNOME Shell extension** (Wayland and X11): **toggle ★ bookmark** — equivalent to keyboard Space.
-- **GTK IM modules** (gtk3 / gtk4): **next page** (wrap-around) — equivalent to `→` / Page Down.
-- **Qt IM modules** (qt5 / qt6): **next page** (wrap-around).
-- **XIM** (hanja / special-character / emoji popups alike): **next page** (wrap-around).
-- **Other frontends** (`unim-popup-service` Standalone, raw Wayland): no action (undefined).
-
-> **Why is GNOME different?** GNOME Shell exposes each candidate cell as a `Clutter.Actor`, so per-cell right-click hit-testing is natural — mapping right-click to the bookmark toggle saves a hand move. GTK/Qt IM modules and XIM run in X11/Wayland override-redirect windows where per-cell hit-testing is more limited, so they keep the classical IME convention of right-click = next page.
->
-> **In short**: ◀ / ▶, keyboard `←` / `→`, and Space mean the same thing everywhere. Only the right-click on the grid body varies. If in doubt, the keyboard alone covers every action.
+- **Right-click on a Hanja candidate**: toggles its ★ bookmark, the same as Space on the keyboard.
+- In the special-character and emoji popups, right-click has no function.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 On Windows a single process draws every popup (§2.5), so nothing varies from app to app.
@@ -693,7 +684,7 @@ On Windows a single process draws every popup (§2.5), so nothing varies from ap
 - **Left-click**: clicking a cell commits that candidate. Clicking ◀ / ▶ in the footer changes page.
 - **Right-click**: **does nothing at all** — deliberately. Clicking it by accident will not close the popup or commit a candidate.
 
-> On Linux, right-clicking the grid means either "toggle bookmark" or "next page" depending on the desktop environment. Windows has no such split. Use **Space** to bookmark and **`←` / `→`** (or the ◀ / ▶ buttons) to change page.
+> On Linux, right-clicking a Hanja candidate toggles its bookmark. Windows has no such function. Use **Space** to bookmark and **`←` / `→`** (or the ◀ / ▶ buttons) to change page.
 <!-- @endplatform -->
 
 #### Bookmarks ☆/★
@@ -844,7 +835,7 @@ In the Slint settings app (`unim-settings`, including Windows) the three fields 
 > - The default is `Shift+F8` — F9–F11 are avoided because some keyboards lose them to media functions or remapping (cut/copy/paste) before they reach the OS. It does not clash with the hanja/emoji key (bare `F9`), and an F9 combo like `Shift+F9` leaves the bare-`F9` popup intact.
 > - Key names must be ones UNIM knows, such as `F1`–`F12` (`ScrollLock`, `Pause`, `PrintScreen`, and `Menu` are not recognized). The CLI and the settings app warn about names they cannot parse when saving, and the daemon logs the parse failure — nothing is dropped silently.
 > - Clear the list (`""`) to disable a shortcut; it then consumes no key.
-> - On GNOME (Wayland), Ctrl/Alt/Super combinations such as `Ctrl+Left` work too — the UNIM extension forwards toggle combos to the engine (re-login after updating the extension).
+> - On GNOME (Wayland), Ctrl/Alt/Super combinations such as `Ctrl+Left` work too — the UNIM extension forwards toggle combos to the engine.
 > - On Windows (TSF), combination specs behave exactly as on Linux — the default `Shift+F8` works as-is.
 > - Toggling only forward on while the master switch is off flips the flag but produces no correction until the master switch is on again (the master gates everything). The forward/reverse toggles change only each direction's flag.
 > - Accessibility note: with `toggle-announce-beep` enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — **on both Windows and Linux** (on Linux the daemon plays the tone via whichever of `paplay`/`pw-cat`/`aplay` it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in [4.1](#41-koreanenglish-mode-toggle).
@@ -1070,7 +1061,7 @@ With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`
 <!-- @endplatform -->
 <!-- @platform:windows -->
 - **Apps not in the "Word-mode apps" list** (while on Smart): syllable-unit. In other words, out of the box nothing but MS Word is affected.
-- **With moachigi (chord input) enabled**: incompatible with word-unit, so it always falls back to syllable-unit.
+- **Apps that take input through the legacy IMM32 path** (KakaoTalk, Hancom Hangul, Telegram and others): syllable-unit even when the commit unit is "word".
 <!-- @endplatform -->
 
 > In word-unit mode, AutoTypeFix's reverse correction (Korean→English) only replaces the composition — it never touches already-committed text. In all of the excluded cases above, UNIM automatically falls back to syllable-unit, so it's safe to leave word-unit turned on without worrying about data loss.
@@ -1357,8 +1348,8 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
   support both "Save" and "Save As". A new user layout is written as JSON under
   `~/.config/unim/layouts/`, which the daemon auto-scans so it shows up in the settings GUI's
   layout list.
-  If you edit one of those JSON files by hand, the daemon picks the change up the next time the
-  settings file is saved (any setting) or at the next login — it does not watch the layout files themselves.
+  If you edit one of those JSON files by hand, the change is picked up shortly (UNIM checks the layout
+  folder about once a second).
 
 #### Shortcuts
 
@@ -1450,7 +1441,7 @@ Good to know:
 | Hanja popup | Arrows | Move focus |
 | Hanja popup | `←`/`→` or PageUp/PageDown | Page navigation (wrap-around) |
 | Hanja popup | Mouse ◀ / ▶ | Page navigation (wrap-around, hidden on single page) |
-| Hanja popup | Mouse right-click | **Frontend-specific**: GNOME = toggle ★ bookmark / GTK·Qt IM·XIM = next page / others = no action (see §4.2) |
+| Hanja popup | Right-click on a candidate | Toggle ★ bookmark (see §4.2) |
 | Hanja popup | Enter | Commit focused |
 | Hanja popup | ESC | Cancel |
 | Hanja popup | `.` | 9 ↔ 81 grid toggle (single-character candidates only) |
@@ -1610,7 +1601,11 @@ unim-cli config set auto-typefx true --json       # ok is false on failure
 | `~/.config/unim/typefix-blacklist.json` | Learned suppressions | YES |
 | `~/.config/unim/typefix-userdict.json` | Reverse auto-correction dict | YES |
 | `~/.config/unim/hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
-| `~/.config/unim/layouts/*.json` | Custom v1 layouts | YES |
+| `~/.config/unim/layouts/*.json` | Custom layouts | YES |
+| `~/.config/unim/snippets.toml` | Snippets | YES |
+| `~/.config/unim/hanja-bookmarks.json` | Hanja bookmarks | YES |
+| `~/.config/unim/emoji-recent.json` | Recently used emoji | Optional |
+| `~/.config/unim/osk.json`, `osk-pad.json` | Screen keyboard settings, keypad window position | Optional |
 | `~/.unim-errors.log` | Debug log (`UNIM_DEVELOP=1`) | NO |
 
 ```bash
@@ -1629,6 +1624,11 @@ Everything lives under **`%APPDATA%\unim\`** — usually `C:\Users\<you>\AppData
 | `typefix-blacklist.json` | Learned suppressions | YES |
 | `typefix-userdict.json` | Reverse auto-correction dictionary | YES |
 | `hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
+| `layouts\*.json` | Custom layouts | YES |
+| `snippets.toml` | Snippets | YES |
+| `hanja-bookmarks.json` | Hanja bookmarks | YES |
+| `emoji-recent.json` | Recently used emoji | Optional |
+| `osk.json`, `osk-pad.json` | Screen keyboard settings, keypad window position | Optional |
 
 ```powershell
 # Back up everything to a dated zip on your Desktop

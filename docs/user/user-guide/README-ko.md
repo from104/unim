@@ -276,15 +276,13 @@ sudo apt remove ibus
 |------|--------------|------|
 | GNOME Wayland | GNOME Extension `popup_view.js` (St 위젯) | Mutter가 wlr-layer-shell 미지원이므로 extension 자체 렌더 |
 | GNOME X11 / KDE / Xfce / WM (X11) | `unim-popup-service` GTK4 윈도우 | D-Bus auto-activation으로 자동 기동 |
-| Wayland (KDE Plasma 6 / Sway / Hyprland) | `unim-popup-service` GTK4 윈도우 (wayland-backend) | `libgtk4-layer-shell` 필요 |
+| Wayland (KDE Plasma 6 / Sway / labwc / Hyprland) | 아직 쓸 수 없음 | 배포 꾸러미에 `gtk4-layer-shell` 기능이 없다 |
 
 **공통 SoT**: 환경과 무관하게 daemon의 `PopupRender` payload(셀·헤더·푸터·탭·하이라이트)가 단일 view-model로 모든 렌더러에 전달된다. 렌더 구현만 다를 뿐 동작은 동일하다.
 
 **외부 클릭 dismiss**: 팝업 바깥 좌클릭 시 팝업이 닫히며, 클릭 이벤트는 아래 창에 그대로 전달된다. 팝업이 예상치 않게 닫혔다면 의도된 동작이다 — [트러블슈팅 §popup-dismiss](../troubleshooting/README-ko.md) 참고.
 
-**KDE Plasma 5.x Wayland 미지원**: `gtk4-layer-shell`이 Ubuntu 24.04 표준 저장소에 없어 팝업이 표시되지 않는다. X11 세션 또는 GNOME으로 우회.
-
-**KDE Plasma 6 Wayland / Sway / Hyprland / river — 실험적, 검증 미흡**: `wayland-backend` cargo feature + `libgtk4-layer-shell` 조합으로 빌드 시 이론상 동작하나, 0.3.0 QA 사이클 이후 v0.4.0까지 이 실험적 지위는 변하지 않았다(추가 검증 없음). popup 위치, IME 포커스 전환, layer-shell 좌표 변환에서 미세 회귀가 있을 수 있다. 자세한 환경별 지원 현황은 [트러블슈팅 §G 환경 매트릭스](../troubleshooting/README-ko.md#g-환경-매트릭스-040-재확인--최초-작성은-030) 참고.
+**GNOME 이 아닌 Wayland**: 한글 입력은 되지만 한자·특수문자·이모지 팝업과 음성 막대는 아직 믿고 쓸 수 없다. 창을 커서 곁에 띄우는 데 필요한 `gtk4-layer-shell` 기능이 배포 꾸러미에 들어 있지 않기 때문이다. Sway 에서는 팝업이 뜨자마자 닫힌다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다. 환경별 현황은 [트러블슈팅 §G 환경 매트릭스](../troubleshooting/README-ko.md#g-환경-매트릭스)를 본다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -310,8 +308,8 @@ sudo apt remove ibus
 | **X11 + Qt 앱** | `QT_IM_MODULE=unim` | qt5/qt6 IM 플러그인 | 동상 | Plasma는 Qt 모드로 통일 권장 |
 | **X11 + 레거시 (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim 프론트엔드 | XIM 자체 Xft 팝업 | over-the-spot 모드 |
 | **GNOME + Wayland** | GNOME Extension 활성화 | (앱은 텍스트-인풋-v3 직접) | GNOME Extension | IBus 제거 필수 |
-| **KDE Plasma 6 + Wayland** | 시스템 설정 → 키보드 → 가상 키보드에서 **UNIM** 선택 | wayland (input-method-v1) | `unim-popup-service`(wayland-backend) | KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다 |
-| **Sway/Hyprland (Wayland)** | 환경변수 + Wayland 프론트엔드 | wayland | `unim-popup-service`(wayland-backend) | 컴포지터의 input-method-v2 지원 필요 |
+| **KDE Plasma 6 + Wayland** | 시스템 설정 → 키보드 → 가상 키보드에서 **UNIM** 선택 | wayland (input-method-v1) | 아직 쓸 수 없음 (§2.5) | KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다 |
+| **Sway/Hyprland (Wayland)** | 환경변수 + Wayland 프론트엔드 | wayland | 아직 쓸 수 없음 (§2.5) | 컴포지터의 input-method-v2 지원 필요 |
 
 > 환경 판별: `echo $XDG_SESSION_TYPE`(x11/wayland), `echo $XDG_CURRENT_DESKTOP`(GNOME/KDE/sway).
 
@@ -592,7 +590,7 @@ Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건�
 | | GTK3 앱, LibreOffice | 됨 | 됨 (선택이 남아 있을 수 있는 동안에는 이모지) | 안 됨 — 커서 방식을 쓴다 |
 | | Firefox | 됨 | 안 됨 (이모지 — Firefox 가 알려 주는 커서 위치가 늦게 바뀌어, 엉뚱한 단어를 바꾸지 않도록 막아 두었다) | 안 됨 |
 | **방금 입력한 단어만 된다** | 터미널(GNOME 터미널 등), XIM 앱, X11에서 도는 크롬·Electron 앱 | 됨 | 안 됨 (한자 키를 누르면 이모지) | 안 됨 |
-| | 순수 Wayland(KDE Plasma·Sway 등) | 됨 | 아직 안 됨 | 앱에 따라 다름 |
+| | 순수 Wayland(KDE Plasma·Sway 등) | 아직 안 됨 (팝업을 쓸 수 없음, §2.5) | 아직 안 됨 | 아직 안 됨 |
 
 - **GTK3 앱의 특수 위젯**(일반 입력칸·텍스트 영역이 아닌 것)에서는 선택과 커서 방식이 모두 쉬고 이모지가 뜬다. X11 세션의 LibreOffice 문서 창, Firefox·Thunderbird 의 웹 입력칸이 여기에 든다. 이런 곳에서는 단어를 친 직후(입력 중인 단어)에 `한자` 를 누른다.
 - 어떤 앱에서든 **비밀번호 칸**에서는 한자 변환이 꺼져 있다.
@@ -667,25 +665,18 @@ Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건�
 
 > **약어 풀이**: cursor란 현재 키보드 포커스가 가 있는 셀을 가리키는 시각 표시 (배경 하이라이트로 보인다).
 
-##### 우클릭 동작 — 환경별 차이
+##### 우클릭 동작
 
 <!-- @platform:linux -->
-페이지 이동 ◀/▶ 버튼은 모든 프런트엔드에서 동일하게 동작하지만, **그리드 영역 위에서의 우클릭(마우스 오른쪽 버튼)**은 프런트엔드마다 의미가 다르다. 시각적 단축으로 활용하려면 자기 환경의 매핑을 알아 둬야 한다.
+페이지 이동 ◀/▶ 버튼과 우클릭은 GNOME 확장과 팝업 서비스에서 똑같이 동작한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 마우스로 할 수 있는 조작은 다음이 전부다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-- **GNOME Shell 확장** (Wayland/X11 모두): **★ 즐겨찾기 토글** — 키보드 Space와 동일.
-- **GTK IM 모듈** (gtk3 / gtk4): **다음 페이지** (wrap-around) — `→` / Page Down과 동일.
-- **Qt IM 모듈** (qt5 / qt6): **다음 페이지** (wrap-around).
-- **XIM** (한자 / 특수문자 / 이모지 팝업 공통): **다음 페이지** (wrap-around).
-- **그 외** (`unim-popup-service` Standalone, 순수 Wayland): 동작 없음 (정의되지 않음).
-
-> **왜 GNOME만 다른가?** GNOME Shell 확장은 후보 셀이 곧 `Clutter.Actor`라 셀 단위 우클릭 hit-test가 자연스럽다. 그래서 우클릭에 즐겨찾기를 매핑한 게 손이 덜 가는 단축이 된다. 반면 GTK/Qt IM 모듈과 XIM은 X11/Wayland override-redirect 윈도우라 셀 hit-test가 제한적이고, 우클릭으로 페이지를 넘기는 기존 관습(고전 IME 패턴)을 따른다.
->
-> **정리**: 어느 환경이든 ◀/▶ 마우스 버튼·키보드 `←`/`→`·Space는 의미가 같다. 환경에 따라 달라지는 건 오직 **그리드 본문에서의 우클릭**뿐이다. 헷갈리면 키보드 단축키만 써도 모든 동작을 할 수 있다.
+- **한자 후보 위에서 우클릭**: 그 후보의 ★ 즐겨찾기를 켜고 끈다. 키보드 Space 와 같다.
+- 특수문자·이모지 팝업에서는 우클릭에 기능이 없다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 Windows 에서는 팝업을 그리는 프로세스가 하나뿐이라(§2.5) 앱마다 달라지는 일이 없다.
@@ -693,7 +684,7 @@ Windows 에서는 팝업을 그리는 프로세스가 하나뿐이라(§2.5) 앱
 - **좌클릭**: 셀을 누르면 그 후보가 확정된다. 푸터의 ◀ / ▶ 를 누르면 페이지가 넘어간다.
 - **우클릭**: **아무 동작도 하지 않는다** — 의도된 동작이며, 실수로 눌러도 팝업이 닫히거나 후보가 확정되지 않는다.
 
-> 리눅스판 UNIM 은 데스크톱 환경에 따라 그리드 위 우클릭이 「즐겨찾기 토글」 또는 「다음 페이지」로 달라진다. Windows 에는 그 분기가 없다. 즐겨찾기는 **Space**, 페이지 이동은 **`←`/`→`** 또는 **◀/▶ 버튼**을 쓴다.
+> 리눅스판 UNIM 에서는 한자 후보를 우클릭하면 즐겨찾기를 켜고 끄지만 Windows 에는 그 기능이 없다. 즐겨찾기는 **Space**, 페이지 이동은 **`←`/`→`** 또는 **◀/▶ 버튼**을 쓴다.
 <!-- @endplatform -->
 
 #### 즐겨찾기 ☆/★
@@ -837,16 +828,12 @@ unim-cli config set auto-typefix-toggle-keys ""
 
 **설정 GUI(`unim-settings`, 5.5)** 에서는 세 칸이 **오타 교정** 페이지의 **「토글 단축키」** 그룹에 나란히 모여 있다.
 
-<!-- @platform:linux -->
-> 레거시 GTK 다이얼로그(`unim-settings-gtk`, 앱 메뉴에는 숨겨져 있음 — [§5](#5-설정-gui-투어) 참고)에서는 세 칸이 한 그룹에 모여 있지 않고 각 기능 그룹에 나뉘어 배치돼 있다 — **전체 토글**은 「오타 교정」 마스터 그룹(전체 켜기·끄기 스위치 옆), **순방향(정방향) 토글**은 「순방향」 그룹, **역방향 토글**은 「역방향」 그룹에 각각 놓인다.
-<!-- @endplatform -->
-
 > - **수정자 조합을 쓸 수 있다** — `Shift+F8`, `Ctrl+Left`, `Ctrl+Shift+F7` 처럼 적는다(`Ctrl`/`Control`, `Alt`, `Super`/`Win`/`Meta`, `Shift`. 대소문자·순서 무관). 수정자 없이 `F10` 처럼 적으면 종전대로 그 키 단독으로만 발동한다. 구분자는 `+` 가 정식이고, `+` 가 하나도 없는 표기에서는 `-` 도 허용한다(`Ctrl-F8` = `Ctrl+F8`). 단, `Ctrl+Shift-F8` 처럼 혼용하면 무효다.
 > - **표기한 수정자가 정확히 눌렸을 때만** 발동한다. 그래서 지정하지 않은 조합(예: `Shift+F10` 컨텍스트 메뉴)은 UNIM 이 가로채지 않고 앱으로 그대로 간다.
 > - 기본값은 `Shift+F8` 이다 — F9~F11 은 미디어 키나 리매핑(잘라내기/복사/붙여넣기 등)으로 OS 에 도달하지 못하는 키보드가 있어 피했다. 한자/이모지 키(맨 `F9`)와는 키가 달라 충돌이 없고, `Shift+F9` 처럼 F9 조합을 지정해도 맨 `F9` 팝업은 그대로다.
 > - 키 이름은 `F1`~`F12` 처럼 UNIM 이 아는 이름이어야 한다(`ScrollLock`·`Pause`·`PrintScreen`·`Menu` 는 인식하지 않는다). 잘못 적으면 CLI 와 설정 앱이 저장 시 경고를 띄우고, 데몬 로그에도 파싱 실패가 기록된다 — 조용히 무시되지 않는다.
 > - 쓰지 않으려면 목록을 비운다(`""`). 그러면 그 단축키는 아무 키도 소비하지 않는다.
-> - GNOME(Wayland)에서는 `Ctrl+Left` 같은 Ctrl/Alt/Super 조합도 동작한다 — UNIM 확장이 토글 조합을 엔진으로 전달한다(확장 업데이트 후 재로그인 필요).
+> - GNOME(Wayland)에서는 `Ctrl+Left` 같은 Ctrl/Alt/Super 조합도 동작한다 — UNIM 확장이 토글 조합을 엔진으로 전달한다.
 > - Windows(TSF)에서도 조합 표기가 리눅스와 동일하게 동작한다 — 기본값 `Shift+F8` 그대로 쓰면 된다.
 > - 전체가 꺼진 상태에서 순방향만 토글로 켜도 실제 교정은 전체를 다시 켜야 발동한다(전체가 마스터 스위치). 순방향/역방향 토글은 각 방향의 플래그만 바꾼다.
 > - 접근성 참고: `toggle-announce-beep` 설정을 켜면 이 토글도 한/영 전환과 같은 차등 비프(켜짐=높은 음 2번/꺼짐=낮은 음 1번)로 상태를 알려 준다 — **Windows·Linux 공통**이다(리눅스는 daemon 이 `paplay`/`pw-cat`/`aplay` 중 PATH 에서 찾은 재생기로 소리를 낸다. 셋 다 없으면 무음 no-op). 기본값은 꺼짐 — [4.1 접근성 안내](#41-한영-모드-전환) 참고.
@@ -1071,7 +1058,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <!-- @endplatform -->
 <!-- @platform:windows -->
 - **「단어 모드 앱」 목록에 없는 앱**(스마트 모드일 때): 음절 단위로 동작한다. 즉 기본 상태에서는 MS Word 외에는 영향이 없다.
-- **모아치기(동시치기)** 를 켠 상태: 단어 단위와 양립하지 않아 항상 음절 단위로 동작한다.
+- **옛 입력 방식(IMM32)으로 입력받는 앱**(카카오톡·한글(한컴)·텔레그램 등): 확정 단위를 「단어」로 정해도 음절 단위로 동작한다.
 <!-- @endplatform -->
 
 > 단어 단위에서 자동 오타 교정 역방향(한→영)은 조합만 교체하고 앞선 확정 텍스트는 건드리지 않는다. 위 비대상 경우에는 자동으로 음절 단위로 내려가므로 데이터 손실 걱정 없이 켜 두어도 된다.
@@ -1353,8 +1340,7 @@ unim-typing-practice &    # 타자 연습
 - **저장 정책**: 빌트인 자판은 읽기 전용이라 「다른 이름으로 저장」만 가능. 사용자 자판은
   「저장」 + 「다른 이름으로 저장」 둘 다 된다. 새로 만든 사용자 자판은
   `~/.config/unim/layouts/` 에 JSON으로 떨어지고, 데몬이 자동 스캔해 설정 GUI 자판 목록에 나타난다.
-  이 JSON 파일을 손으로 고친 경우에는 다음번 설정 저장(어떤 항목이든) 또는 재로그인 때 반영된다 —
-  데몬이 자판 파일 자체를 감시하지는 않는다.
+  이 JSON 파일을 손으로 고쳐도 곧 반영된다(자판 폴더가 바뀌었는지 약 1초마다 살핀다).
 
 #### 단축키
 
@@ -1444,7 +1430,7 @@ unim-typing-practice &    # 타자 연습
 | 한자 팝업 | 화살표 | 후보 이동 |
 | 한자 팝업 | `←`/`→` 또는 PageUp/PageDown | 페이지 이동 (wrap-around) |
 | 한자 팝업 | 마우스 ◀ / ▶ | 페이지 이동 (wrap-around, 단일 페이지면 숨김) |
-| 한자 팝업 | 마우스 우클릭 | **환경별 차이**: GNOME=★ 즐겨찾기 토글 / GTK·Qt IM·XIM=다음 페이지 / 기타=동작 없음 (§4.2) |
+| 한자 팝업 | 후보 위에서 마우스 우클릭 | ★ 즐겨찾기 토글 (§4.2) |
 | 한자 팝업 | Enter | 포커스 항목 확정 |
 | 한자 팝업 | ESC | 취소 |
 | 한자 팝업 | `.` (마침표) | 9칸 ↔ 81칸 토글 (한 글자 후보만) |
@@ -1617,7 +1603,11 @@ unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
 | `~/.config/unim/typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
 | `~/.config/unim/typefix-userdict.json` | reverse 자동 교정 사전 | YES |
 | `~/.config/unim/hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
-| `~/.config/unim/layouts/*.json` | 사용자 정의 자판 v1 프로필 | YES |
+| `~/.config/unim/layouts/*.json` | 사용자 자판 | YES |
+| `~/.config/unim/snippets.toml` | 상용구 | YES |
+| `~/.config/unim/hanja-bookmarks.json` | 한자 즐겨찾기 | YES |
+| `~/.config/unim/emoji-recent.json` | 최근에 쓴 이모지 | 선택 |
+| `~/.config/unim/osk.json`·`osk-pad.json` | 화면 키보드 설정, 숫자패드 창 자리 | 선택 |
 | `~/.unim-errors.log` | 디버그 로그 (`UNIM_DEVELOP=1` 시) | NO (휘발) |
 
 ```bash
@@ -1638,6 +1628,11 @@ systemctl --user restart unim-daemon
 | `typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
 | `typefix-userdict.json` | 역방향 자동 교정 사전 | YES |
 | `hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `layouts\*.json` | 사용자 자판 | YES |
+| `snippets.toml` | 상용구 | YES |
+| `hanja-bookmarks.json` | 한자 즐겨찾기 | YES |
+| `emoji-recent.json` | 최근에 쓴 이모지 | 선택 |
+| `osk.json`·`osk-pad.json` | 화면 키보드 설정, 숫자패드 창 자리 | 선택 |
 
 ```powershell
 # 통째 백업 — 바탕화면에 날짜가 붙은 zip 을 만든다
