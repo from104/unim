@@ -380,6 +380,7 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
             crate::compartment::sync_keyboard_mode(thread_mgr, tid, is_korean);
         }
 
+        crate::char_hook::sync(thread_mgr, &self.engine, &self.config);
         self.arm_reverse_channel(thread_mgr, tid);
 
         self.sync_focused_doc(thread_mgr, tid);
@@ -405,6 +406,7 @@ impl ITfTextInputProcessor_Impl for UnimTextService_Impl {
     }
 
     fn Deactivate(&self) -> Result<()> {
+        crate::char_hook::uninstall(&self.engine);
         // 종료/IME 전환 경로 — 화면 중앙 팝업 잔존 방지 (설계서 §6.6).
         // ITfThreadMgrEventSink::OnSetFocus 는 TIP 전환 시 보장되지 않으므로
         // Deactivate 진입부에서 명시적으로 Hide 를 송신한다.

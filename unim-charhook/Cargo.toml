@@ -1,0 +1,27 @@
+[package]
+name = "unim-charhook"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "UNIM Korean IME - English layout helper for password fields (Windows)"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+# unim-tsf 가 QWERTY 가 아닌 영문 자판일 때만 불러오는 DLL. 내보내는 함수로만 이어진다.
+name = "unim_charhook"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true

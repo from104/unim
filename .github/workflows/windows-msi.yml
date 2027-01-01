@@ -77,6 +77,7 @@ jobs:
             -p unim-asr `
             -p unim-capi `
             -p unim-tsf `
+            -p unim-charhook `
             -p unim-imm32 `
             -p unim-windows-common `
             -p unim-popup-win `
@@ -167,14 +168,15 @@ jobs:
           $env:RUSTFLAGS = "$env:RUSTFLAGS -Ctarget-feature=+crt-static".Trim()
           cargo build --release --target ${{ env.WIN_TARGET }} `
             -p unim-tsf `
+            -p unim-charhook `
             -p unim-popup-win `
             -p unim-cli `
             -p unim-imm32 `
             --locked
 
       - name: cargo build (release, 32-bit payloads — SysWOW64)
-        # unim_tsf.dll 의 32-bit 사본만 MSI 에 실제 패키징된다
-        # (unim.wxs UnimTsfDll32 컴포넌트가 WOW6432Node CLSID 뷰용으로 담는다).
+        # unim_tsf.dll·unim_charhook.dll 의 32-bit 사본만 MSI 에 실제 패키징된다
+        # (unim.wxs UnimTsfDll32 컴포넌트가 WOW6432Node CLSID 뷰용으로, UnimCharhookDll32 가 그 짝으로 담는다).
         # unim_imm32 의 32-bit 빌드는 MSI 미탑재 — 컴파일 확인용 진단 빌드다.
         # 32-bit 환경 없이 --target i686 을 넘기면 링크 오류가 나므로
         # vcvarsamd64_x86 을 먼저 호출하는 별도 셸에서 실행한다.
@@ -184,7 +186,7 @@ jobs:
           RUSTFLAGS: ${{ env.RUSTFLAGS }} -Ctarget-feature=+crt-static
         run: |
           call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul
-          cargo build --release --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf --locked
+          cargo build --release --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf -p unim-charhook --locked
           if errorlevel 1 exit /b 1
 
       - name: Rename IMM32 DLL → IME (both bitnesses)
@@ -206,7 +208,7 @@ jobs:
           out32="target/i686-pc-windows-msvc/release"
           missing=0
 
-          for f in unim_tsf.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
+          for f in unim_tsf.dll unim_charhook.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1
@@ -216,13 +218,15 @@ jobs:
             fi
           done
 
-          if [[ ! -f "$out32/unim_tsf.dll" ]]; then
-            echo "::error::missing $out32/unim_tsf.dll"
-            missing=1
-          else
-            size=$(stat -c%s "$out32/unim_tsf.dll")
-            echo "  ok  $out32/unim_tsf.dll ($size bytes)"
-          fi
+          for f in unim_tsf.dll unim_charhook.dll; do
+            if [[ ! -f "$out32/$f" ]]; then
+              echo "::error::missing $out32/$f"
+              missing=1
+            else
+              size=$(stat -c%s "$out32/$f")
+              echo "  ok  $out32/$f ($size bytes)"
+            fi
+          done
 
           # IMM32 는 진단·연구용 빌드일 뿐 MSI 에 담기지 않는다 — 부재는 경고만.
           for f in "$out64/unim_imm32.ime" "$out32/unim_imm32.ime"; do
@@ -244,9 +248,11 @@ jobs:
           name: unim-x64-binaries
           path: |
             target/${{ env.WIN_TARGET }}/release/unim_tsf.dll
+            target/${{ env.WIN_TARGET }}/release/unim_charhook.dll
             target/${{ env.WIN_TARGET }}/release/unim-*.exe
             target/${{ env.WIN_TARGET }}/release/unim_imm32.ime
             target/i686-pc-windows-msvc/release/unim_tsf.dll
+            target/i686-pc-windows-msvc/release/unim_charhook.dll
             target/i686-pc-windows-msvc/release/unim_imm32.ime
           if-no-files-found: error
           retention-days: 7

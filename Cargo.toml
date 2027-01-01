@@ -66,6 +66,7 @@ members = [
     "unim-voice-ipc",
     "unim-voice-engines/transcribe-cpp",
     "unim-tsf",
+    "unim-charhook",
     "unim-imm32",
     "unim-settings",
     "unim-popup-win",

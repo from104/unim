@@ -9,12 +9,14 @@
   (docs: https://about.signpath.io/documentation/artifact-configuration)
 
   구조 = installer/wix/unim.wxs 가 패키징하는 PE(실행가능 바이너리) 전수와
-  1:1 대응한다. wxs 의 <File> 목록 중 아래 8개와 음성 입력
+  1:1 대응한다. wxs 의 <File> 목록 중 아래 10개와 음성 입력
   unim-voice.exe(unim-voice.wxs)만 우리 소스로 만든 PE 다. 나머지는 .bat/.txt/.html 이거나
   남이 만든 DLL(Microsoft 런타임, transcribe·ggml)이라 서명하지 않는다 — SignPath
   Foundation 은 자기 소스로 만든 파일만 서명하게 한다:
     - unim_tsf.dll     (x64 TSF DLL,  wxs Component UnimTsfDll,   File Id unim_tsf.dll)
     - unim_tsf32.dll   (x86 TSF DLL,  wxs Component UnimTsfDll32, File Id unim_tsf32.dll)
+    - unim_charhook.dll   (x64 영문 자판 도우미, wxs Component UnimCharhookDll)
+    - unim_charhook32.dll (x86 영문 자판 도우미, wxs Component UnimCharhookDll32)
     - unim-settings.exe(설정 GUI,     wxs Component UnimTsfSettingsExe)
     - unim-typing-practice.exe (타자 연습, wxs Component UnimTypingPracticeExe)
     - unim-osk.exe     (화면 키보드, wxs Component UnimOskExe)
@@ -25,7 +27,7 @@
   서명 대상이 아니다 — signtool 이 서명할 수 있는 대상이 아니므로 여기 포함하지
   않는다. .ps1 이었다면 <powershell-file> 로 서명 가능하지만 우리는 .bat 다.)
 
-  wxs 상 이 8개 파일은 모두 INSTALLDIR(= [ProgramFiles64Folder]\UNIM) 바로
+  wxs 상 이 10개 파일은 모두 INSTALLDIR(= [ProgramFiles64Folder]\UNIM) 바로
   아래 평평하게 설치되므로 <msi-file> 안의 <pe-file path="..."> 는 파일명만으로
   매칭하고, unim-voice.exe 만 voice/ 를 붙인다(SignPath 문서 예제 "Deep-signing an MSI
   installer with nested executables" 의 패턴과 동일:
@@ -53,6 +55,14 @@
 
       <!-- TSF DLL (x86/WOW64) — 32비트 호스트 프로세스(카톡·한컴 등)용 사본. -->
       <pe-file path="unim_tsf32.dll">
+        <authenticode-sign/>
+      </pe-file>
+
+      <!-- 영문 자판 도우미 (x64·x86). 메시지 훅 API 를 쓰는 유일한 파일이라 오탐에 가장 약하다. -->
+      <pe-file path="unim_charhook.dll">
+        <authenticode-sign/>
+      </pe-file>
+      <pe-file path="unim_charhook32.dll">
         <authenticode-sign/>
       </pe-file>
 

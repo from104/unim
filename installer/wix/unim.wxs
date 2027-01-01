@@ -236,6 +236,28 @@
             </RegistryKey>
           </Component>
 
+          <!--
+            English layout helper (unim-charhook). unim_tsf.dll loads it from its own
+            folder, and only when the English layout is not QWERTY. It is not a COM
+            server, so there is nothing to register.
+          -->
+          <Component Id="UnimCharhookDll"
+                     Guid="08AE5455-EEAE-4EC0-9D7F-AFF24408FFDE"
+                     Win64="yes">
+            <File Id="unim_charhook.dll"
+                  Name="unim_charhook.dll"
+                  Source="$(var.WIN_OUT_DIR)\unim_charhook.dll"
+                  KeyPath="yes" />
+          </Component>
+          <Component Id="UnimCharhookDll32"
+                     Guid="6122EF6C-325A-4B3F-B0F3-70803B68178B"
+                     Win64="no">
+            <File Id="unim_charhook32.dll"
+                  Name="unim_charhook32.dll"
+                  Source="$(var.WIN_OUT_DIR32)\unim_charhook.dll"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- Fallback batch scripts in case an end user needs manual (un)register.
                Scope: COM/TSF registration only (regsvr32, both 64/32-bit CLSID views).
                They do not remove files, Run-key entries, or other MSI-owned state —
@@ -509,6 +531,8 @@
              Absent="disallow">
       <ComponentRef Id="UnimTsfDll" />
       <ComponentRef Id="UnimTsfDll32" />
+      <ComponentRef Id="UnimCharhookDll" />
+      <ComponentRef Id="UnimCharhookDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
       <ComponentRef Id="UnimTypingPracticeExe" />
       <ComponentRef Id="UnimOskExe" />

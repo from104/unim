@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Undoing a correction now adds the word to the suppressed words right away (before, you had to delete it and type it again). The whole word is remembered, so other words that start the same way are still corrected. Model correction uses these records to be more careful with the same word. They stay on this computer, and nothing typed in password fields is recorded. "Rollback Detection" in the settings app is now called "Personal learning"
 - The shortest text that AutoTypeFix corrects can be lowered to 1 Korean syllable and 2 English letters. The "Aggressive" strength now uses these values. The lower they are, the more often correct text may be changed
 
+### Fixed
+
+- On Windows, password fields and the UNIM settings app typed with the Windows layout even when a non-QWERTY English layout (Dvorak, Colemak, one you made yourself and so on) was chosen. Both now use the chosen layout. What you type in a password field is never remembered or logged. The file that does this, `unim_charhook.dll`, is not loaded while you use QWERTY. If the first field you enter after starting an app is a password field, it may still use the Windows layout until you visit another text field
+
 ## [0.5.3] 2027-01-01
 
 ### Added

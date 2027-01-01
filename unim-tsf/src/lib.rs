@@ -22,6 +22,8 @@ mod auto_typefix;
 #[cfg(windows)]
 mod caret_guard;
 #[cfg(windows)]
+mod char_hook;
+#[cfg(windows)]
 mod class_factory;
 #[cfg(windows)]
 mod fn_configure;

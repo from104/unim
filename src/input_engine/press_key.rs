@@ -1010,6 +1010,21 @@ impl InputEngine {
         InputResult { preedit_changed: true, commit_changed: true, ..r }
     }
 
+    /// 고른 영문 자판에서 이 글쇠가 내는 글자. 엔진에 아무것도 남기지 않는다.
+    ///
+    /// 비밀번호 칸처럼 친 글을 기억하면 안 되는 곳에서 호스트가 글자만 바꿀 때도 쓴다.
+    #[must_use]
+    pub fn english_key_char(&self, keycode: KeyCode, modifier: ModifierState) -> Option<char> {
+        // CapsLock 은 알파벳을 내는 글쇠에만 적용한다. 글쇠 자리가 아니라 나오는 글자로 가려야
+        // Dvorak·Colemak 에서도 맞다.
+        let is_alpha = self
+            .english_keymap
+            .get_char(keycode, false)
+            .is_some_and(|c| c.is_ascii_alphabetic());
+        let shifted = modifier.shift ^ (is_alpha && modifier.caps_lock);
+        self.english_keymap.get_char(keycode, shifted)
+    }
+
     /// 영어 키 입력을 처리합니다.
     pub(super) fn process_english_key(
         &mut self,
@@ -1034,22 +1049,7 @@ impl InputEngine {
             self.key_frame.boundary = true;
         }
 
-        // JSON 키맵 기반으로 레이아웃에 따른 문자 변환
-        // CapsLock은 알파벳 문자에만 적용 (숫자/기호는 Shift만)
-
-        // 먼저 lower case 문자를 확인하여 알파벳인지 판단
-        // 이렇게 하면 Dvorak/Colemak 등 커스텀 키맵에서도 정상 동작
-        let lower_char = self.english_keymap.get_char(keycode, false);
-        let is_alpha_output = lower_char.is_some_and(|c| c.is_ascii_alphabetic());
-
-        let shifted = if is_alpha_output {
-            // 알파벳 출력: Shift XOR CapsLock (둘 다 켜면 소문자)
-            modifier.shift ^ modifier.caps_lock
-        } else {
-            // 숫자/기호 출력: Shift만 적용, CapsLock 무시
-            modifier.shift
-        };
-        let ch = self.english_keymap.get_char(keycode, shifted);
+        let ch = self.english_key_char(keycode, modifier);
 
         if let Some(c) = ch {
             self.commit_buffer.push(c);

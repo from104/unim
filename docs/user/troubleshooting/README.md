@@ -250,9 +250,10 @@ Windows에는 앱이 조합 문자열을 직접 그리지 않을 때 OS가 대�
 
 ### 이것이 오탐인 근거
 
-- 바이너리 자체에 후킹 API(`SetWindowsHookEx`, `GetAsyncKeyState`)도, 인젝션 API(`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`)도 없고, 엔트로피도 정상(~6.6 bits/byte — 패킹 아님)이다.
+- 바이너리 자체에 후킹 API(`SetWindowsHookEx`)도, 인젝션 API(`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`)도 없고, 엔트로피도 정상(~6.6 bits/byte — 패킹 아님)이다.
 - 실제로 탐지기를 건드리는 건 **행위가 아니라 배포 위생**이다: 이 DLL은 현재 **Authenticode 서명이 없다**(`VERSIONINFO` 메타데이터는 채워져 있다). 여기에 low prevalence(전 세계 설치 대수가 적음)와 "Program Files 아래 DLL이 나타나고 `regsvr32`로 등록된다"는 설치 패턴이 겹치면, 실제 악성 행위 없이도 그 조합만으로 키보드와 맞닿은 DLL에 대한 ML 탐지기 임계치를 넘는다.
 - `unim_tsf.dll`/`unim_tsf32.dll`에 Authenticode 서명을 붙이는 일이 남아 있다.
+- 후킹 API는 작은 별도 파일 `unim_charhook.dll`/`unim_charhook32.dll`에만 있다. 비밀번호 칸에서도 고른 영문 자판으로 치게 하는 파일로, 영문 자판이 QWERTY가 아닐 때만 불러온다. 글쇠를 치고 있는 앱의 그 스레드에만 걸고, 친 글을 기억하거나 기록하거나 보내지 않는다. 백신이 이 파일만 격리했다면 입력기는 그대로 동작하고, 비밀번호 칸만 Windows 자판대로 들어간다.
 
 ### 처방 (관리자 권한 필수 — **아래 순서가 핵심이다**, 순서를 뒤집으면 곧바로 재격리된다)
 
@@ -752,6 +753,7 @@ Windows용 UNIM은 **MSI 설치 관리자 하나**로 배포된다. 파일이 �
 |------|------|
 | `unim_tsf.dll` | 64비트 앱용 입력기 본체 |
 | `unim_tsf32.dll` | 32비트 앱(카카오톡·한컴 등)용 입력기 본체 |
+| `unim_charhook.dll`, `unim_charhook32.dll` | 비밀번호 칸에서도 고른 영문 자판으로 치게 한다. 영문 자판이 QWERTY가 아닐 때만 쓰인다 |
 | `unim-settings.exe` | 설정 앱 |
 | `unim-popup-win.exe` | 한자·특수문자·이모지 팝업 렌더러 |
 | `register-tsf.bat` / `unregister-tsf.bat` | 입력기 등록 / 등록 해제 (관리자 권한) |
@@ -1162,7 +1164,7 @@ Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.3 시점에 �
 | 항목 | 상태 | 설명 |
 |------|------|------|
 | 일부 앱에서 조합 끊김·직전 글자 삭제 | ⚠️ 알려진 제한 | 앱이 조합 문자열을 직접 그리지 않을 때 쓰이는 Windows 호환 계층(CUAS)의 동작 차이. UNIM이 폴백으로 대응하지만 모든 앱에서 완전하지는 않다. §3-W 참고 |
-| Windows Defender가 `unim_tsf.dll`을 트로이목마로 오판 (`*.B!ml` ML 휴리스틱) | ⚠️ 알려진 오탐 | 바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고 |
+| Windows Defender가 `unim_tsf.dll`을 트로이목마로 오판 (`*.B!ml` ML 휴리스틱) | ⚠️ 알려진 오탐 | 이 파일에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고 |
 | 콘솔·터미널 계열 앱 | ⚠️ 앱마다 다름 | 앱이 어떤 입력 방식을 쓰느냐에 따라 동작이 갈린다. 표준 텍스트 앱(메모장·Edge)이 기준 동작이다 |
 | 카카오톡·한글(한컴) 등 32비트 앱 | ✅ 지원 (제한적 검증) | 32비트 입력기(`unim_tsf32.dll`)를 함께 설치해 대응한다. 안 보이면 §2-W |
 | 32비트 앱에서의 개별 증상 | ❓ 미확인 | 한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다 |

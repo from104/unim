@@ -83,6 +83,8 @@ $RUN_VALUE_NAME   = 'UnimPopupRenderer'
 $EXPECTED_FILES = @(
     @{ Rel = 'unim_tsf.dll';                       Comp = 'UnimTsfDll'          },
     @{ Rel = 'unim_tsf32.dll';                     Comp = 'UnimTsfDll32'        },
+    @{ Rel = 'unim_charhook.dll';                  Comp = 'UnimCharhookDll'     },
+    @{ Rel = 'unim_charhook32.dll';                Comp = 'UnimCharhookDll32'   },
     @{ Rel = 'register-tsf.bat';                   Comp = 'RegisterScripts'     },
     @{ Rel = 'unregister-tsf.bat';                 Comp = 'RegisterScripts'     },
     @{ Rel = 'unim-settings.exe';                  Comp = 'UnimTsfSettingsExe'  },
@@ -484,7 +486,7 @@ function Write-LoadProbeScript {
     param([Parameter(Mandatory = $true)][string] $Path)
 
     $probe = @'
-param([Parameter(Mandatory = $true)][string] $Dll)
+param([Parameter(Mandatory = $true)][string] $Dll, [string] $Symbols = 'DllGetClassObject,DllCanUnloadNow')
 $ErrorActionPreference = 'Stop'
 Add-Type -Namespace UnimCi -Name Native -MemberDefinition @"
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -502,7 +504,7 @@ if ($h -eq [IntPtr]::Zero) {
 }
 Write-Host ("  probe{0}: handle=0x{1:X}" -f $bits, [Int64]$h)
 $rc = 0
-foreach ($sym in @('DllGetClassObject', 'DllCanUnloadNow')) {
+foreach ($sym in $Symbols.Split(',')) {
     $p = [UnimCi.Native]::GetProcAddress($h, $sym)
     if ($p -eq [IntPtr]::Zero) {
         Write-Host ("  probe{0}: {1} 미노출" -f $bits, $sym)
@@ -523,7 +525,8 @@ function Test-DllLoad {
         [Parameter(Mandatory = $true)][string] $DllPath,
         [Parameter(Mandatory = $true)][string] $HostPowerShell,
         [Parameter(Mandatory = $true)][string] $ProbeScript,
-        [Parameter(Mandatory = $true)][string] $LogPath
+        [Parameter(Mandatory = $true)][string] $LogPath,
+        [string] $Symbols = 'DllGetClassObject,DllCanUnloadNow'
     )
     if (-not (Test-Path -LiteralPath $HostPowerShell)) {
         Add-Result -Name "DLL 로드: $Label" -Status SKIP -Detail "호스트 없음: $HostPowerShell"
@@ -537,7 +540,7 @@ function Test-DllLoad {
     $ErrorActionPreference = 'Continue'
     try {
         $out = & $HostPowerShell -NoProfile -NonInteractive -ExecutionPolicy Bypass `
-                   -File $ProbeScript -Dll $DllPath 2>&1
+                   -File $ProbeScript -Dll $DllPath -Symbols $Symbols 2>&1
     } finally {
         $ErrorActionPreference = $prevEap
     }
@@ -547,7 +550,7 @@ function Test-DllLoad {
     $text.Split("`n") | ForEach-Object { if ($_.Trim()) { Write-Host ('  ' + $_.TrimEnd()) } }
     if ($code -eq 0) {
         Add-Result -Name "DLL 로드: $Label" -Status PASS `
-                   -Detail 'LoadLibraryW + DllGetClassObject OK (주의: 이 러너는 VS 빌드툴 설치로 vcruntime140/msvcp140 이 상시 존재 — 런타임 누락은 check-msi-runtime.ps1 이 본다)'
+                   -Detail 'LoadLibraryW + 내보내는 함수 OK (주의: 이 러너는 VS 빌드툴 설치로 vcruntime140/msvcp140 이 상시 존재 — 런타임 누락은 check-msi-runtime.ps1 이 본다)'
     } else {
         Add-Result -Name "DLL 로드: $Label" -Status FAIL -Detail "프로브 exit=$code (로그: $LogPath)"
     }
@@ -803,6 +806,11 @@ function Invoke-InstallPhase {
     $ps32 = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
     Test-DllLoad -Label 'unim_tsf.dll (x64)'   -DllPath $dll64 -HostPowerShell $ps64 -ProbeScript $probe -LogPath $probeLog
     Test-DllLoad -Label 'unim_tsf32.dll (x86)' -DllPath $dll32 -HostPowerShell $ps32 -ProbeScript $probe -LogPath $probeLog
+    $hookSyms = 'unim_charhook_install,unim_charhook_remove'
+    Test-DllLoad -Label 'unim_charhook.dll (x64)'   -DllPath (Join-Path $installDir 'unim_charhook.dll') `
+                 -HostPowerShell $ps64 -ProbeScript $probe -LogPath $probeLog -Symbols $hookSyms
+    Test-DllLoad -Label 'unim_charhook32.dll (x86)' -DllPath (Join-Path $installDir 'unim_charhook32.dll') `
+                 -HostPowerShell $ps32 -ProbeScript $probe -LogPath $probeLog -Symbols $hookSyms
 
     # (e) 설정 exe 헤드리스 실행. --version/--help 는 없지만, wizard.rs 의
     # should_exit_quietly_from 은 인자에 --first-run-if-needed 가 있고
@@ -897,6 +905,8 @@ function Invoke-InstallPhase {
     $versionInfoTargets = @(
         @{ Rel = 'unim_tsf.dll';       ExpectedOriginal = 'unim_tsf.dll' },
         @{ Rel = 'unim_tsf32.dll';     ExpectedOriginal = 'unim_tsf.dll' },  # 위 주석 — 설계 의도
+        @{ Rel = 'unim_charhook.dll';   ExpectedOriginal = 'unim_charhook.dll' },
+        @{ Rel = 'unim_charhook32.dll'; ExpectedOriginal = 'unim_charhook.dll' },
         @{ Rel = 'unim-settings.exe';  ExpectedOriginal = 'unim-settings.exe' },
         @{ Rel = 'unim-typing-practice.exe'; ExpectedOriginal = 'unim-typing-practice.exe' },
         @{ Rel = 'unim-osk.exe'; ExpectedOriginal = 'unim-osk.exe' },

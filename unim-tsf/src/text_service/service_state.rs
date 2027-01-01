@@ -695,6 +695,12 @@ impl UnimTextService {
             let mut atf = self.atf_state.lock().unwrap();
             atf.reset_on_focus();
             atf.reload_external_data(&config_guard.engine.auto_typefix);
+            drop((atf, comp_guard, config_guard, engine_guard));
+            // 영문 자판이 바뀌었으면 비밀번호 칸의 글자 바꾸기도 맞춘다.
+            let thread_mgr = self.thread_mgr.lock().unwrap().clone();
+            if let Some(tm) = thread_mgr {
+                crate::char_hook::sync(&tm, &self.engine, &self.config);
+            }
         }
     }
 

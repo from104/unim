@@ -823,6 +823,7 @@ Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 <p>비밀번호·PIN 입력 칸에서는 자동 오타 교정이 <strong>자동으로 꺼진다.</strong> 앱이 "이 칸은 비밀번호"라고 알려 주면(<code>content_purpose</code>) UNIM 은 그 칸에 머무는 동안 순방향·역방향 교정을 모두 멈추고, 이미 쌓인 키 관측 버퍼·되돌리기 기록도 지운다. 덕분에 <code>dkssud</code>처럼 친 비밀번호가 한글로 자동 교정돼 값이 깨지는 일이 없다.</p>
 <ul>
 <li>칸을 벗어나면 즉시 원래대로 돌아온다. 수동으로 토글해 둔 켜짐/꺼짐 상태는 그대로 유지된다 — 비밀번호 보호는 그 위에 잠깐 덮이는 안전장치일 뿐이다.</li>
+<li>영문 자판을 QWERTY 가 아닌 것(Dvorak·Colemak·직접 만든 자판 등)으로 골랐다면 비밀번호 칸에서도 그 자판으로 들어간다. 친 글은 기억하거나 기록하지 않는다. 다만 앱을 켜고 처음 들어간 칸이 비밀번호 칸이면 Windows 자판대로 들어갈 수 있다. 이때는 다른 입력 칸을 한 번 눌렀다가 돌아온다. 비밀번호 칸에 있는 동안 자판을 바꿨을 때도 칸을 나갔다가 돌아와야 바뀐다.</li>
 <li>이 보호는 앱이 비밀번호 칸임을 알려 줄 때 동작한다. 알려 주지 않는 앱(자체 입력 처리를 하는 일부 프로그램, 비밀번호임을 표시하지 않는 일부 웹 폼)에서는 자동 감지가 안 될 수 있다 → <a href="#faq">FAQ</a> Q9 참고.</li>
 <li><strong>제보 바란다.</strong> 어떤 앱이 비밀번호 칸을 제대로 알려 주고 어떤 앱이 안 알려 주는지, 아직 사례가 충분히 모이지 않았다. 리눅스·Windows 양쪽 다 마찬가지라 앱별 대응이 다 들어가 있지 못하다. 비밀번호 칸에서 교정이 발동하는 앱을 만나면 <strong>앱 이름·버전</strong>과 함께 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 주면 그 앱을 대응 목록에 넣을 수 있다.</li>
 </ul>
@@ -1852,9 +1853,10 @@ setx UNIM_DEBUG_LOG 1
 </ul>
 <h4 id="troubleshooting--이것이-오탐인-근거">이것이 오탐인 근거</h4>
 <ul>
-<li>바이너리 자체에 후킹 API(<code>SetWindowsHookEx</code>, <code>GetAsyncKeyState</code>)도, 인젝션 API(<code>VirtualAllocEx</code>, <code>CreateRemoteThread</code>, <code>WriteProcessMemory</code>)도 없고, 엔트로피도 정상(~6.6 bits/byte — 패킹 아님)이다.</li>
+<li>바이너리 자체에 후킹 API(<code>SetWindowsHookEx</code>)도, 인젝션 API(<code>VirtualAllocEx</code>, <code>CreateRemoteThread</code>, <code>WriteProcessMemory</code>)도 없고, 엔트로피도 정상(~6.6 bits/byte — 패킹 아님)이다.</li>
 <li>실제로 탐지기를 건드리는 건 <strong>행위가 아니라 배포 위생</strong>이다: 이 DLL은 현재 <strong>Authenticode 서명이 없다</strong>(<code>VERSIONINFO</code> 메타데이터는 채워져 있다). 여기에 low prevalence(전 세계 설치 대수가 적음)와 "Program Files 아래 DLL이 나타나고 <code>regsvr32</code>로 등록된다"는 설치 패턴이 겹치면, 실제 악성 행위 없이도 그 조합만으로 키보드와 맞닿은 DLL에 대한 ML 탐지기 임계치를 넘는다.</li>
 <li><code>unim_tsf.dll</code>/<code>unim_tsf32.dll</code>에 Authenticode 서명을 붙이는 일이 남아 있다.</li>
+<li>후킹 API는 작은 별도 파일 <code>unim_charhook.dll</code>/<code>unim_charhook32.dll</code>에만 있다. 비밀번호 칸에서도 고른 영문 자판으로 치게 하는 파일로, 영문 자판이 QWERTY가 아닐 때만 불러온다. 글쇠를 치고 있는 앱의 그 스레드에만 걸고, 친 글을 기억하거나 기록하거나 보내지 않는다. 백신이 이 파일만 격리했다면 입력기는 그대로 동작하고, 비밀번호 칸만 Windows 자판대로 들어간다.</li>
 </ul>
 <h4 id="troubleshooting--처방-관리자-권한-필수--아래-순서가-핵심이다-순서를-뒤집으면-곧바로-재격리된다">처방 (관리자 권한 필수 — <strong>아래 순서가 핵심이다</strong>, 순서를 뒤집으면 곧바로 재격리된다)</h4>
 <p>PowerShell을 <strong>관리자 권한</strong>으로 열고 다음을 정확히 이 순서로 실행한다.</p>
@@ -2023,6 +2025,7 @@ taskkill /f /im ctfmon.exe
 <div class="tablewrap"><table><thead><tr><th>파일</th><th>역할</th></tr></thead><tbody>
 <tr><td><code>unim_tsf.dll</code></td><td>64비트 앱용 입력기 본체</td></tr>
 <tr><td><code>unim_tsf32.dll</code></td><td>32비트 앱(카카오톡·한컴 등)용 입력기 본체</td></tr>
+<tr><td><code>unim_charhook.dll</code>, <code>unim_charhook32.dll</code></td><td>비밀번호 칸에서도 고른 영문 자판으로 치게 한다. 영문 자판이 QWERTY가 아닐 때만 쓰인다</td></tr>
 <tr><td><code>unim-settings.exe</code></td><td>설정 앱</td></tr>
 <tr><td><code>unim-popup-win.exe</code></td><td>한자·특수문자·이모지 팝업 렌더러</td></tr>
 <tr><td><code>register-tsf.bat</code> / <code>unregister-tsf.bat</code></td><td>입력기 등록 / 등록 해제 (관리자 권한)</td></tr>
@@ -2122,7 +2125,7 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 <p>Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.3 시점에 알려진 제한이며, <strong>여기에 없는 증상은 아직 확인되지 않은 것</strong>이다 — 겪는다면 제보 대상이다.</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>상태</th><th>설명</th></tr></thead><tbody>
 <tr><td>일부 앱에서 조합 끊김·직전 글자 삭제</td><td>⚠️ 알려진 제한</td><td>앱이 조합 문자열을 직접 그리지 않을 때 쓰이는 Windows 호환 계층(CUAS)의 동작 차이. UNIM이 폴백으로 대응하지만 모든 앱에서 완전하지는 않다. §3-W 참고</td></tr>
-<tr><td>Windows Defender가 <code>unim_tsf.dll</code>을 트로이목마로 오판 (<code>*.B!ml</code> ML 휴리스틱)</td><td>⚠️ 알려진 오탐</td><td>바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고</td></tr>
+<tr><td>Windows Defender가 <code>unim_tsf.dll</code>을 트로이목마로 오판 (<code>*.B!ml</code> ML 휴리스틱)</td><td>⚠️ 알려진 오탐</td><td>이 파일에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고</td></tr>
 <tr><td>콘솔·터미널 계열 앱</td><td>⚠️ 앱마다 다름</td><td>앱이 어떤 입력 방식을 쓰느냐에 따라 동작이 갈린다. 표준 텍스트 앱(메모장·Edge)이 기준 동작이다</td></tr>
 <tr><td>카카오톡·한글(한컴) 등 32비트 앱</td><td>✅ 지원 (제한적 검증)</td><td>32비트 입력기(<code>unim_tsf32.dll</code>)를 함께 설치해 대응한다. 안 보이면 §2-W</td></tr>
 <tr><td>32비트 앱에서의 개별 증상</td><td>❓ 미확인</td><td>한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다</td></tr>

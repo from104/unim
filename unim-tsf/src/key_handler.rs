@@ -70,8 +70,7 @@ pub fn leaves_text_alone(vk: u16) -> bool {
 
 /// 호스트 프로세스가 UNIM 자체 설정 GUI(unim-settings.exe)인지 — 프로세스 상수라 1회
 /// 계산 캐시. DLL 은 자신이 로드된 프로세스에서 동작하므로 `current_exe` 가 곧 호스트 exe 다.
-/// winit/Slint 는 조합 이벤트·`WM_CHAR` 로만 텍스트를 받아 영문 ATF 소비(`insert_text`) 경로가
-/// 렌더 안 되므로, 자체 설정앱에선 영문 문자키를 소비하지 않고 passthrough 한다.
+/// 설정 앱의 영문 글쇠는 자판이 글자를 바꿀 때만 소비한다(`snippet_gate::english_char_consumed`).
 fn is_own_gui_host() -> bool {
     use std::sync::OnceLock;
     static CACHE: OnceLock<bool> = OnceLock::new();
@@ -256,11 +255,8 @@ pub fn test_key_down(
     // 무반응이던 원인. 엔진은 영문 문자를 consumed=true/commit='x' 로 직접
     // 커밋하므로(메모장 검증 경로) 일반 타이핑 결과는 동일하다.
     //
-    // 예외: 호스트가 UNIM 자체 설정 GUI(unim-settings.exe, winit/Slint)면 소비하지
-    // 않는다. winit 은 조합 이벤트 or WM_CHAR 로만 텍스트를 받는데, 영문 소비 경로는
-    // 조합 없는 insert_text(SetText)라 IME 메시지가 안 나 winit 에서 영문이 소실된다
-    // (한글은 composition 경로라 렌더됨). passthrough(eaten=false) 하면 winit 이 WM_CHAR
-    // 로 직접 렌더한다. 설정 UI 라 순방향 자동교정 상실은 수용(한글 조합 입력은 불변).
+    // 예외: 호스트가 UNIM 자체 설정 GUI(unim-settings.exe)고 영문 자판이 QWERTY 면 소비하지 않고
+    // 앱이 직접 받게 둔다. 설정 UI 라 순방향 자동교정 상실은 수용한다(한글 조합 입력은 불변).
     //
     // 상용구도 영문으로 친 약어를 엔진이 봐야 하므로 같은 이유로 소비한다(`snippet_enabled` 는
     // 호스트가 설정·제외 앱·색인 유무로 정한다 — 등록된 상용구가 없으면 종전 동작 그대로).
@@ -273,7 +269,8 @@ pub fn test_key_down(
             // 비밀번호/PIN 필드에서는 소비하지 않는다 — 소비하면 OnKeyDown 경로로 영문 키가
             // ATF 버퍼에 관찰돼 비번 키스트로크가 잔류한다. 미소비 시 앱이 문자를 직접 받아
             // (영문 강제 상태) 정상 입력되며 IME 무접촉.
-            engine.content_purpose().should_block_hangul() || is_own_gui_host(),
+            engine.content_purpose().should_block_hangul(),
+            is_own_gui_host(),
         )
     {
         return true;
@@ -558,6 +555,10 @@ impl KeyDown<'_> {
             return outcome;
         }
 
+        if let Some(outcome) = self.type_in_own_gui(k) {
+            return outcome;
+        }
+
         // ── Backspace 관찰 (blacklist 재트리거 감지용) ──
         // 비번 필드(atf_active=false)에서는 관찰 금지 — recent_corrections 에 잔류 방지.
         if k.atf_active && k.keycode == KeyCode::Backspace {
@@ -699,6 +700,47 @@ impl KeyDown<'_> {
             atf_fallback,
             ..Default::default()
         }
+    }
+
+    /// 수정자 없이(또는 Shift 만으로) 정한 UNIM 단축키인가. 글자로 넣지 않고 엔진에 맡긴다.
+    fn is_plain_hotkey(&self, k: Key) -> bool {
+        let (key, m) = (k.keycode, k.modifiers);
+        self.engine.is_toggle_key(key)
+            || self.engine.is_hanja_press(key, m)
+            || self.engine.is_atf_hotkey(key, m)
+            || self.engine.is_voice_hotkey(key, m)
+            || self.engine.is_snippet_register_key(key, m)
+            || self.engine.is_snippet_undo_armed(key, m)
+    }
+
+    /// UNIM 설정 창의 영문 글자: 고른 자판의 글자만 넣는다. 해당하지 않으면 `None`.
+    ///
+    /// QWERTY 에서는 이 글쇠를 앱이 직접 받아 자동 교정과 상용구가 걸리지 않는다. 다른 자판도 같게 한다.
+    fn type_in_own_gui(&mut self, k: Key) -> Option<KeyDownOutcome> {
+        let m = k.modifiers;
+        if !is_own_gui_host()
+            || self.engine.input_category() != InputCategory::English
+            || !k.keycode.is_character_key()
+            || m.control
+            || m.alt
+            || m.super_key
+            || self.engine.is_composing()
+            || self.comp_mgr.english_hold_active()
+            || self.popup.is_active()
+            || self.is_plain_hotkey(k)
+        {
+            return None;
+        }
+        let ch = self.engine.english_key_char(k.keycode, m)?;
+        // 엔진이 보지 못한 키다 — 앱이 직접 받은 글자와 똑같이 알린다.
+        self.engine.forget_text_before_caret();
+        self.engine.note_text_committed();
+        self.atf_state.forget_after_passthrough();
+        if let Some((keyval, state)) = crate::voice_gate::interrupt_hint(k.keycode, m) {
+            self.engine.surrounding_hint(unim::input_engine::SURROUNDING_HINT_KEY, keyval, state);
+        }
+        self.comp_mgr.insert_text(self.context, self.tid, &ch.to_string());
+        Some(KeyDownOutcome { eaten: true, ..Default::default() })
     }
 
     /// 키 처리 밖에서 재변환 팝업이 닫혔으면 앱 선택의 기억을 지운다.
