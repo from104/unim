@@ -894,7 +894,7 @@ Modern input method protocols (Windows TSF, the Linux GTK/Qt input-method module
 2. For a word you already typed, delete it, retype it and press the key right after.
 3. On Linux, check whether the app can be connected through a UNIM input-method module instead of XIM (GTK/Qt modules — [user manual §3](../user-guide/README.md#3-per-environment-setup)). With a module all three forms usually work (exceptions are in the §4.2 table).
 
-What works in which app is tabulated in [user manual §4.2 "Differences by app"](../user-guide/README.md#differences-by-app). If you can help push past these limits (measuring other request methods, upstream patches, etc.), see [README — Known limitations and help wanted](https://github.com/from104/unim#known-limitations-and-help-wanted).
+What works in which app is tabulated in [user manual §4.2 "Differences by app"](../user-guide/README.md#differences-by-app). If you can help push past these limits (measuring other request methods, upstream patches, etc.), see [README — Known limitations and help wanted](https://github.com/from104/unim/blob/main/README-en.md#known-limitations-and-help-wanted).
 
 ---
 

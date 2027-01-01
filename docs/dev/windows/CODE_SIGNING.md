@@ -53,8 +53,8 @@ CI 스켈레톤은 그대로 두고 서명 스텝 내용물만 교체할 수 있
       섹션 제목 "**Code signing policy**" 로: "Free code signing provided
       by SignPath.io, certificate by SignPath Foundation" 문구, 팀 역할별
       멤버(또는 GitHub 팀 링크), 개인정보 처리방침(또는 "사용자 요청 없이
-      네트워크로 정보를 전송하지 않는다" 문구) 을 명시. → README.md 또는
-      웹사이트(atit.org)에 추가 (이 diff 범위 밖 — 별도 작업으로 승인 필요).
+      네트워크로 정보를 전송하지 않는다" 문구) 을 명시. → README-en.md(영어 원문)·README.md(한국어)에 있다.
+      웹사이트에는 아직 없다.
 
 > [!warning] 신청 폼 필드는 확인 못함
 > `https://signpath.org/apply.html` 은 JS 로 렌더링되는 폼(임베드 위젯으로

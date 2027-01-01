@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 To pin a specific version:
 
 ```bash
-UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=v0.5.3 bash
 ```
 
 If you don't trust `curl | bash`, download the script first, read it, then run it:
@@ -620,7 +620,7 @@ The same `Hanja` key does different things depending on whether the app tells th
   - Of the Qt apps, only Telegram has been checked.
 - In a few old-input-method apps that do not draw the composing text themselves, even the word just typed may convert one character only.
 - In old-input-method apps, characters are committed per syllable even with [word-unit commit](#46-word-unit-commit-composition-commit-granularity) turned on. Hanja conversion of the word just typed still works.
-- 32-bit apps such as Hancom Office and KakaoTalk, Electron apps and consoles (Command Prompt, Windows Terminal) have not been checked yet. Please tell us how they behave ([README — Known limitations and help wanted](https://github.com/from104/unim#known-limitations-and-help-wanted)).
+- 32-bit apps such as Hancom Office and KakaoTalk, Electron apps and consoles (Command Prompt, Windows Terminal) have not been checked yet. Please tell us how they behave ([README — Known limitations and help wanted](https://github.com/from104/unim/blob/main/README-en.md#known-limitations-and-help-wanted)).
 - Where conversion does not work the emoji popup opens; no text is deleted or changed.
 - Hanja conversion is turned off in password fields.
 <!-- @endplatform -->

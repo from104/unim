@@ -330,7 +330,7 @@ li { margin: 0.35rem 0; }
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>특정 버전을 고정하려면:</p>
-<pre><code class="language-bash">UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+<pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=v0.5.3 bash
 </code></pre>
 <p><code>curl | bash</code> 를 신뢰하지 않는다면 스크립트를 먼저 받아 읽고 실행할 수 있다:</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh -o install.sh
