@@ -51,6 +51,12 @@ mod voice_hub;
 mod voice_panel;
 #[cfg(windows)]
 mod voice_proc;
+#[cfg(windows)]
+mod osk_hotkey;
+#[cfg(windows)]
+mod pad_proc;
+#[cfg(windows)]
+mod restart;
 
 #[cfg(windows)]
 use std::collections::VecDeque;
@@ -128,6 +134,12 @@ fn main() {
     // 어셈블리를 덮어쓰던 harmful 코드 제거). 기존 설치본 잔재 정리는 언인스톨 경로의
     // --deactivate-imm32 핸들러(remove_substitute_and_assembly)가 담당한다.
 
+    // 「다시 시작」 — 도는 허브를 끝내고 이 프로세스가 이어받는다.
+    let restarted = args.iter().any(|a| a == "--restart");
+    if restarted && !restart::stop_running_hub() {
+        std::process::exit(0);
+    }
+
     // 싱글턴 — 세션별 네임스페이스. 중복 기동이면 즉시 exit 0.
     let Some(_mutex) = acquire_singleton() else {
         logln!("singleton: already running — exit 0");
@@ -174,15 +186,22 @@ fn main() {
 
     // 음성 프로세스 감독(설치돼 있을 때만 띄운다) + 허브 타이머(ack 시간 초과·설정 변경 확인).
     voice_proc::start(Arc::clone(&queue), hwnd.0 as isize);
+    pad_proc::start();
+    osk_hotkey::start();
     unsafe {
         SetTimer(Some(hwnd), HUB_TIMER_ID, voice_hub::TICK_MS, None);
         SetTimer(Some(hwnd), HUB_TARGET_TIMER_ID, voice_hub::TARGET_TICK_MS, None);
+    }
+
+    if restarted {
+        restart::announce();
     }
 
     // 메시지 루프.
     logln!("entering message loop");
     run_message_loop(hwnd, &queue, hub);
     voice_proc::shutdown();
+    pad_proc::shutdown();
     logln!("=== unim-popup-win exit ===");
 }
 
@@ -353,6 +372,10 @@ fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerS
             logln!("shutdown cmd from pid={} seq={} — PostQuitMessage", msg.pid, msg.seq);
             unsafe { PostQuitMessage(0) }; // §8.2 허용 지점 2.
         }
+        "restart" => {
+            logln!("restart cmd from pid={} seq={}", msg.pid, msg.seq);
+            restart::spawn_successor();
+        }
         other => {
             logln!("unknown cmd '{other}' from pid={} seq={} — ignored", msg.pid, msg.seq);
         }
@@ -391,35 +414,55 @@ fn log_render_summary(
 /// 기존 서버에 control 메시지(shutdown 등)를 보낸다 (fire-and-forget).
 #[cfg(windows)]
 fn send_control(cmd: &str) {
-    let pid = unsafe { GetCurrentProcessId() };
-    let line = format!(
-        "{{\"v\":1,\"cmd\":\"{cmd}\",\"pid\":{pid},\"seq\":0}}\n"
-    );
-    let name = pipe_server::pipe_name();
-    unsafe {
-        let name_w = to_wide(&name);
-        let handle = CreateFileW(
-            PCWSTR(name_w.as_ptr()),
-            FILE_GENERIC_WRITE.0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES::default(),
-            None,
-        );
-        match handle {
-            Ok(h) => {
-                let bytes = line.as_bytes();
-                let mut written: u32 = 0;
-                let _ = WriteFile(h, Some(bytes), Some(&raw mut written), None);
-                logln!("send_control '{cmd}' wrote {written} bytes");
-                let _ = windows::Win32::Foundation::CloseHandle(h);
-            }
-            Err(e) => {
-                logln!("send_control '{cmd}' connect failed ({e}) err={:?}", GetLastError());
+    match connect_hub() {
+        Ok(pipe) => {
+            write_control(pipe, cmd);
+            // SAFETY: 바로 위에서 연 핸들이다.
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(pipe);
             }
         }
+        Err(e) => logln!("send_control '{cmd}' connect failed ({e})"),
     }
+}
+
+/// 도는 허브의 파이프를 연다. 허브는 연결을 하나 받은 뒤 다음 자리를 만들므로, 그 사이에 붙으면
+/// 「모두 사용 중」이다. 그때는 잠깐 기다렸다 다시 붙는다.
+#[cfg(windows)]
+fn connect_hub() -> windows::core::Result<HANDLE> {
+    use windows::Win32::Foundation::ERROR_PIPE_BUSY;
+    let name = to_wide(&pipe_server::pipe_name());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        // SAFETY: name 은 널로 끝나고 호출 동안 살아 있다.
+        let opened = unsafe {
+            CreateFileW(
+                PCWSTR(name.as_ptr()),
+                FILE_GENERIC_WRITE.0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                None,
+                OPEN_EXISTING,
+                windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES::default(),
+                None,
+            )
+        };
+        match opened {
+            Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() && std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            done => return done,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn write_control(pipe: HANDLE, cmd: &str) -> bool {
+    let line = format!("{{\"v\":1,\"cmd\":\"{cmd}\",\"pid\":{},\"seq\":0}}\n", std::process::id());
+    let mut written = 0;
+    // SAFETY: 부른 쪽이 연 파이프다.
+    let sent = unsafe { WriteFile(pipe, Some(line.as_bytes()), Some(&raw mut written), None) };
+    logln!("send_control '{cmd}' wrote {written} bytes ({sent:?})");
+    sent.is_ok()
 }
 
 /// --ping: 서버에 ping 을 쓰고 exit code 0(연결 성공)/2(연결 실패) 반환.

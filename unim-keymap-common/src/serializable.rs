@@ -89,8 +89,10 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
         name: profile.name.clone(),
         r#type: profile.layout_type.clone(),
         layout: profile.layout.clone(),
-        // v4 필드를 쓰면 버전을 4 이상으로 올려 저장한다(낮은 버전 + v4 필드는 로더가 거부).
-        schema_version: Some(if profile.supports_vowel_pull.is_some()
+        // v4·v5 필드를 쓰면 버전을 그만큼 올려 저장한다(낮은 버전에 새 필드가 있으면 로더가 거부).
+        schema_version: Some(if profile.uses_galma() {
+            profile.schema_version.max(5)
+        } else if profile.supports_vowel_pull.is_some()
             || profile.unpack_lone_double_on_space.is_some()
         {
             profile.schema_version.max(4)
@@ -274,19 +276,12 @@ fn is_metadata_empty(m: &LayoutMetadata) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use unim::keystroke::profile::{load_builtin_profile, parse_profile_str};
+    use unim::keystroke::profile::{builtin::BUILTIN_NAMES, load_builtin_profile, parse_profile_str};
 
-    /// 내장 한글 프로필 6종에 대해 read → serialize → re-parse 라운드트립.
+    /// 모든 내장 한글 프로필에 대해 read → serialize → re-parse 라운드트립.
     #[test]
     fn roundtrip_all_korean_builtins() {
-        for name in [
-            "ko_2bulstd",
-            "ko_2bul_noshift",
-            "ko_3bul390",
-            "ko_3bul391",
-            "ko_3bul_noshift",
-            "ko_3bul_anmatae",
-        ] {
+        for name in BUILTIN_NAMES.iter().filter(|n| n.starts_with("ko_")) {
             let original = load_builtin_profile(name)
                 .unwrap_or_else(|e| panic!("load {name}: {e:?}"));
             let json = to_pretty_json(&original)

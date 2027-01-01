@@ -21,14 +21,15 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 /// 심볼릭 링크를 따라가 실제 쓰기 대상 경로를 반환한다.
 ///
 /// 링크가 아니면 원본 경로 그대로. 링크가 깨져 있어 대상이 없으면 원본 경로로
 /// 폴백한다(rename이 링크를 일반 파일로 대체하게 된다 — 깨진 링크이므로
 /// 어차피 아무 데도 안 가리키고 있었던 상태와 크게 다르지 않다).
-fn resolve_write_target(path: &Path) -> PathBuf {
+#[must_use]
+pub fn resolve_write_target(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
@@ -94,6 +95,42 @@ pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     }
 
     Ok(())
+}
+
+/// 잠금을 다시 시도하는 간격.
+const LOCK_RETRY: Duration = Duration::from_millis(10);
+
+/// 읽고-고치고-쓰는 동안 잡는 프로세스 간 잠금(`<파일>.lock`). 돌려받은 파일을 놓으면 풀린다.
+///
+/// 저장이 rename 이라 본 파일 자체는 잠글 수 없다. `wait` 안에 잡지 못하면
+/// `ErrorKind::WouldBlock` 오류(겹쳐 쓰면 한쪽이 사라진다). 잠금 파일을 못 만들거나 잠금을
+/// 지원하지 않는 파일시스템이면 `None` — 잡은 뒤 다시 읽으면 겹칠 틈이 아주 짧아 그대로 진행한다.
+///
+/// 이 잠금은 서로 이 함수를 쓰는 프로세스끼리만 통한다.
+///
+/// # Errors
+///
+/// 폴더를 만들지 못하거나 다른 프로세스가 잠금을 놓지 않으면 `io::Error` 를 돌려준다.
+pub fn lock_for_update(path: &Path, wait: Duration) -> io::Result<Option<fs::File>> {
+    let target = resolve_write_target(path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut name = target.into_os_string();
+    name.push(".lock");
+    // append 만으로 열면 Windows 에서 잠글 수 없다(std `File::lock` 문서) — write 로 연다.
+    let Ok(file) = fs::OpenOptions::new().create(true).truncate(false).write(true).open(name) else {
+        return Ok(None);
+    };
+    let deadline = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(fs::TryLockError::Error(_)) => return Ok(None),
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => std::thread::sleep(LOCK_RETRY),
+            Err(fs::TryLockError::WouldBlock) => return Err(io::ErrorKind::WouldBlock.into()),
+        }
+    }
 }
 
 /// `content` 를 `path` 에 **없을 때만** 원자적으로 만든다. 이미 있으면 손대지 않고 `Ok(false)`.
@@ -334,6 +371,20 @@ mod tests {
         atomic_write(&path, "world").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "world");
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn lock_is_exclusive_until_dropped() {
+        let path = unique_temp_path("lock");
+        let first = lock_for_update(&path, Duration::ZERO).unwrap();
+        assert!(first.is_some());
+        let busy = lock_for_update(&path, Duration::from_millis(20)).unwrap_err();
+        assert_eq!(busy.kind(), io::ErrorKind::WouldBlock);
+        drop(first);
+        assert!(lock_for_update(&path, Duration::ZERO).unwrap().is_some());
+        let mut lock = path.into_os_string();
+        lock.push(".lock");
+        let _ = fs::remove_file(lock);
     }
 
     // 이하 3건은 Unix 전용 API(퍼미션 비트·symlink)를 쓴다. Windows 타깃에서는

@@ -8,6 +8,37 @@
 export global Tr {
     // 상태바 메시지
     out property <string> applied: @tr("변경 사항이 적용되었습니다.");
+    // 파일에서 자판 추가
+    out property <string> li-dialog-title: @tr("파일에서 자판 추가");
+    public pure function li-added(name: string) -> string { @tr("‘{}’ 자판을 추가했습니다. 「한글 자판」에서 고르면 쓸 수 있습니다.", name) }
+    public pure function li-english-added(name: string) -> string { @tr("‘{}’ 자판을 추가했습니다. 「영문 자판」에서 고르면 쓸 수 있습니다.", name) }
+    public pure function li-keypad-added(name: string) -> string { @tr("‘{}’ 자판을 추가했습니다. 「숫자패드 자판」에서 고르면 쓸 수 있습니다.", name) }
+    public pure function li-replaced(name: string) -> string { @tr("‘{}’ 자판을 새 파일로 바꿨습니다.", name) }
+    public pure function li-inactive-broken(why: string) -> string { @tr("꺼져 있는 자판 옵션 가운데 켜면 문제가 생기는 것이 있습니다: {}", why) }
+    public pure function li-read-failed(why: string) -> string { @tr("파일을 읽지 못했습니다: {}", why) }
+    public pure function li-save-failed(why: string) -> string { @tr("자판을 저장하지 못했습니다: {}", why) }
+    public pure function li-invalid(why: string) -> string { @tr("자판으로 쓸 수 없는 파일입니다: {}", why) }
+    out property <string> li-too-big: @tr("파일이 너무 커서 읽지 않았습니다. 자판 파일이 맞는지 확인하세요.");
+    out property <string> li-other-language: @tr("한글 자판도 영문 자판도 아닙니다. 파일의 language 값을 확인하세요.");
+    out property <string> li-builtin-name: @tr("UNIM 에 들어 있는 자판과 이름이 같아 추가할 수 없습니다. 파일의 name 값을 바꾸세요.");
+    out property <string> li-other-kind: @tr("이름이 같은 다른 종류의 자판이 있습니다. 파일의 name 값을 바꾸세요.");
+    out property <string> li-bad-name: @tr("자판 이름에는 영문·숫자·-·_ 만 쓸 수 있습니다. 파일의 name 값을 바꾸세요.");
+    // 자판 분류(한글 자판 목록의 묶음 제목)
+    out property <string> lc-dubeol: @tr("두벌식");
+    out property <string> lc-sebeol: @tr("세벌식");
+    out property <string> lc-galma: @tr("세벌식 갈마들이");
+    out property <string> lc-moachigi: @tr("세벌식 모아치기");
+    out property <string> lc-other: @tr("그 밖의 자판");
+    // 키맵 스튜디오로 편집
+    out property <string> ls-opened: @tr("키맵 스튜디오를 열었습니다. 저장하면 이 목록에 바로 반영됩니다.");
+    out property <string> ls-opened-copy: @tr("내장 자판은 고칠 수 없어 키맵 스튜디오에서 사본을 만듭니다. 저장한 사본은 자판 목록에서 고르면 쓸 수 있습니다.");
+    out property <string> ls-already-open: @tr("키맵 스튜디오가 이미 열려 있습니다. 그 창의 자판 목록에서 고르거나, 창을 닫고 다시 누르세요.");
+    out property <string> ls-missing: @tr("키맵 스튜디오가 설치되어 있지 않습니다. unim-keymap-studio 를 설치한 뒤 다시 누르세요.");
+    out property <string> ls-no-file: @tr("이 자판의 파일을 찾지 못했거나 읽을 수 없어 열지 않았습니다. 목록에서 다른 자판을 고르세요.");
+    public pure function ls-failed(why: string) -> string { @tr("키맵 스튜디오를 실행하지 못했습니다: {}", why) }
+    out property <string> osk-missing: @tr("화면 키보드가 설치되어 있지 않습니다. unim-osk 를 설치한 뒤 다시 누르세요.");
+    public pure function osk-failed(why: string) -> string { @tr("화면 키보드를 실행하지 못했습니다: {}", why) }
+    public pure function ls-crashed(why: string) -> string { @tr("키맵 스튜디오가 오류로 끝났습니다: {}", why) }
     out property <string> atf-restored: @tr("오타 교정 설정을 기본값으로 복원했습니다.");
     out property <string> moachigi-on: @tr("모아치기를 켰습니다.");
     out property <string> moachigi-off: @tr("모아치기를 껐습니다.");
@@ -44,6 +75,12 @@ export global Tr {
     out property <string> unpack-follow-layout: @tr("자판 설정을 따름");
     out property <string> unpack-on: @tr("켬");
     out property <string> unpack-off: @tr("끔");
+    out property <string> keypad-space: @tr("띄어쓰기");
+    out property <string> keypad-off: @tr("쓰지 않음");
+    out property <string> keypad-by-position: @tr("자리 맞춤 (7·8·9 가 첫 줄)");
+    out property <string> keypad-by-digit: @tr("숫자 맞춤 (1·2·3 이 첫 줄)");
+    out property <string> keypad-repeat-off: @tr("나누지 않음");
+    public pure function keypad-seconds(n: string) -> string { @tr("{}초", n) }
     out property <string> share-global: @tr("전역 공유");
     out property <string> share-perapp: @tr("앱별 분리");
     // 알림 언어·모서리 콤보 — main.rs 가 notify-language-options / notify-corner-options 모델로 주입.
@@ -75,6 +112,11 @@ export global Tr {
     out property <string> voice-opt-lang-en: @tr("영어");
     out property <string> voice-opt-lang-auto: @tr("자동 판별");
     out property <string> voice-opt-desc: @tr("고른 모델에만 적용됩니다. 모델이 지원하지 않는 항목은 보이지 않아요. 다음에 음성 입력을 켤 때부터 반영됩니다.");
+    out property <string> voice-kw-unsupported: @tr("지금 쓰는 모델({0})은 키워드를 받지 않아 적용되지 않습니다. Qwen3-ASR, Whisper, TinyASR 모델을 고르면 쓸 수 있어요.", "{0}");
+    out property <string> voice-kw-off: @tr("지금 쓰는 모델({0})은 「모델 옵션」에서 키워드 쓰기를 꺼 두었습니다.", "{0}");
+    out property <string> voice-kw-full: @tr("키워드는 {0}개까지 넣을 수 있어요.", "{0}");
+    out property <string> voice-kw-rejected: @tr("쓸 수 없는 키워드: {0} (40자까지, < > [ ] | 는 넣을 수 없어요)", "{0}");
+    out property <string> voice-kw-dup: @tr("이미 있는 키워드입니다.");
     out property <string> voice-state-missing: @tr("받지 않음");
     out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
     out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");
@@ -89,7 +131,7 @@ export global Tr {
     out property <string> voice-consent-title: @tr("음성 인식 모델 받기");
     out property <string> voice-consent-body: @tr("음성 입력에 쓸 인식 모델을 인터넷에서 받습니다. 받은 뒤에는 인터넷 없이 이 컴퓨터 안에서만 인식합니다.");
     out property <string> voice-consent-model: @tr("모델: {0} ({1})", "{0}", "{1}");
-    out property <string> voice-consent-source: @tr("출처: Hugging Face · {0}", "{0}");
+    out property <string> voice-consent-source: @tr("출처: {0}", "{0}");
     out property <string> voice-consent-license: @tr("라이선스: {0}", "{0}");
     out property <string> voice-consent-size: @tr("크기: {0}", "{0}");
     out property <string> voice-consent-dest: @tr("저장 위치: {0}", "{0}");

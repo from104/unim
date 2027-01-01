@@ -41,7 +41,7 @@ model: opus
 - 버전 bump: Cargo.toml workspace.package.version 단일 source of truth
 - 동기화 대상: `unim-gnome-extension/metadata.json`, `debian/changelog`, `PKGBUILD`
 - 태그: `git tag -a v0.x.y -m "Release 0.x.y"` (PM 승인 후)
-- CHANGELOG.md / CHANGELOG-ko.md 동기화
+- CHANGELOG-en.md / CHANGELOG.md 동기화
 
 ### 7. GitHub 운영
 - 이슈 트리아지 (gh issue list)

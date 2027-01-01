@@ -103,9 +103,12 @@ impl Popups {
                 let _ = std::process::Command::new("unim-settings").spawn();
             }
             // SetGlobalMode: DBus watcher 스레드가 처리 — UI 루프에서는 무시.
-            // OpenHelp: 도움말은 트레이(unim-indicator)와 GNOME 확장이 연다.
+            // OpenHelp·Restart: 도움말과 다시 시작은 트레이(unim-indicator)와 GNOME 확장이 맡는다.
             // popup-service 는 팝업 렌더 전용이라 이 이벤트를 받지 않는다.
-            GuiAction::SetGlobalMode(_) | GuiAction::OpenHelp => {}
+            GuiAction::SetGlobalMode(_)
+            | GuiAction::OpenHelp
+            | GuiAction::SetQuickChoice(..)
+            | GuiAction::Restart => {}
             GuiAction::HidePopup => {
                 self.hanja.borrow().hide();
                 self.special.borrow().hide();

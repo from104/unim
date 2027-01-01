@@ -1,135 +1,137 @@
-# UNIM Troubleshooting (English)
+# UNIM 트러블슈팅 (한국어)
 
-> UNIM 0.4.0 — organized as Symptom → first diagnosis → second-level command → fix.
-> Covers 14 commonly seen symptoms, from "Korean never types" to "broken in one specific app".
+> UNIM 0.5.3 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
+> "한 번도 한글이 안 나간다"부터 "특정 앱에서만 깨진다"까지 자주 마주치는 증상들을 다룬다.
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-Every diagnosis starts with two questions: **is the daemon alive?** and **what does the log say?**
+전체 진단의 출발점은 두 가지다. 하나는 **데몬이 살아 있는가**, 다른 하나는 **로그가 무엇이라고 말하는가**.
 
 ```bash
-# (1) Is the daemon alive?
+# (1) 데몬 살아있나?
 systemctl --user status unim-daemon
-# Or PID check
+# 또는 PID 확인
 unim-daemon --check && echo "RUNNING" || echo "STOPPED"
 
-# (2) Turn on debug logging and reproduce
+# (2) 디버그 로그 켜고 재현
 UNIM_DEVELOP=1 systemctl --user restart unim-daemon
-> ~/.unim-errors.log    # truncate
-# … reproduce the bug …
+> ~/.unim-errors.log    # 비우고
+# … 문제 재현 …
 tail -f ~/.unim-errors.log
 ```
 
-> `UNIM_DEVELOP=1` aggregates Engine/DBus/Frontend/Extension logs into a single file (`~/.unim-errors.log`). The default is OFF so the log file does not grow unbounded.
+> `UNIM_DEVELOP=1`은 Engine·DBus·Frontend·Extension 전 컴포넌트의 로그를 한 파일(`~/.unim-errors.log`)로 모은다. 일반 사용 시에는 OFF가 기본 — 로그 파일이 무한히 커지지 않게 하기 위함.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-> Windows support was newly added in v0.4.0. Everything below reflects confirmed behavior; symptoms not listed here have not been verified yet — please report them at [GitHub Issues](https://github.com/from104/unim/issues).
+> Windows 지원은 v0.4.0에서 추가됐다. 아래 절차는 확인된 동작만 담았고, 여기 없는 증상은 [GitHub Issues](https://github.com/from104/unim/issues)로 제보 부탁드린다.
 
-Windows has **no daemon and no DBus.** UNIM is a **TSF** (Text Services Framework — the standard Windows mechanism for attaching an input method to an application) text service, `unim_tsf.dll`, and the OS loads it **directly inside the process of the app you are typing into**. So there is no "is the daemon dead?" check. Instead, look at two things:
+Windows에는 **데몬도 DBus도 없다.** UNIM은 **TSF**(Text Services Framework — Windows가 입력기를 앱에 연결하는 표준 방식) 텍스트 서비스 `unim_tsf.dll`이며, 글자를 입력하는 **앱 프로세스 안에 OS가 직접 로드**한다. 그래서 "데몬이 죽었나"에 해당하는 확인이 없고, 대신 두 가지를 본다.
 
-1. **Is UNIM selected as the input method?** — Check the language bar (input indicator) at the right end of the taskbar for UNIM. Press `Win`+`Space` to cycle input methods and pick UNIM.
-2. **What does the diagnostic log say?** — Logging is **OFF by default**. Turn it on with an environment variable:
+1. **UNIM이 입력기로 선택돼 있는가** — 작업 표시줄 오른쪽 언어바(입력 표시기)에 UNIM이 보이는지. `Win`+`Space`로 입력기를 순환해 UNIM을 고른다.
+2. **진단 로그가 무엇이라고 말하는가** — 로그는 **기본 OFF**다. 켜려면 환경 변수를 설정한다.
 
 ```bat
-:: No administrator rights needed — this writes a per-user environment variable
+:: 관리자 권한 불필요 — 사용자 환경 변수로 기록된다
 setx UNIM_DEBUG_LOG 1
 ```
 
-- Environment variables are read **once, when a process starts**. Apps that are already running will not see the new value — fully close and reopen the app you are diagnosing. To be sure it applies to everything launched from the Start menu or Explorer, **sign out and back in**.
-- Log file: `%TEMP%\unim-tsf.log`. Several apps append to the same file; each line is tagged `[unim-tsf <PID>]` so you can tell them apart. Paste `%TEMP%` into the Explorer address bar to open the folder.
-- Clear the log before reproducing so it is easier to read: `del "%TEMP%\unim-tsf.log"`
-- Other components write their own files in `%TEMP%` — `unim-popup-win.log` for the popup renderer, `unim-settings.log` for the settings app.
-- The first line after each app relaunch is a one-time banner (`===== UNIM startup banner =====`) with the version, build timestamp, and the loaded DLL's path and modified time — check it first to confirm which build actually produced the log. Each log file caps at 5MB and rotates to `<file>.1` (e.g. `unim-tsf.log.1`) — if the banner is missing from `unim-tsf.log`, it scrolled into the `.1` file; grab both when collecting a report.
+- 환경 변수는 **프로세스가 시작될 때 한 번만** 읽힌다. 이미 떠 있는 앱은 이 값을 못 본다 — 진단할 앱을 완전히 종료했다가 다시 연다. 시작 메뉴·탐색기에서 여는 앱까지 확실히 적용하려면 **로그아웃 후 재로그인**한다.
+- 로그 파일: `%TEMP%\unim-tsf.log`. 여러 앱이 같은 파일에 이어 쓰며 `[unim-tsf <PID>]` 태그로 구분된다. 탐색기 주소창에 `%TEMP%`를 붙여넣으면 폴더가 열린다.
+- 재현 전에 로그를 비우면 읽기 쉽다: `del "%TEMP%\unim-tsf.log"`
+- 다른 구성 요소도 각자 `%TEMP%`에 남긴다 — 팝업 렌더러는 `unim-popup-win.log`, 설정 앱은 `unim-settings.log`.
+- 앱을 다시 열 때마다 맨 첫 줄에 배너(`===== UNIM startup banner =====`)가 한 번 찍힌다 — 버전·빌드 타임스탬프·로드된 DLL 경로와 수정 시각이 담겨 있으니, 로그를 보내기 전에 먼저 확인해 어느 빌드가 남긴 로그인지 확인한다. 로그 파일은 5MB가 되면 `<파일명>.1`(예: `unim-tsf.log.1`)로 회전한다 — `unim-tsf.log`에 배너가 안 보이면 `.1` 파일로 밀려난 것이니, 진단 요청 시 둘 다 첨부한다.
 
-> ⚠️ **Do not turn on `UNIM_DEBUG_CONTENT` unless you were asked to.** With that variable also set, the actual keys you press and the text being composed and committed are written to the log verbatim. Passwords can end up in plain text. When you are done, turn both off with `setx UNIM_DEBUG_LOG ""` / `setx UNIM_DEBUG_CONTENT ""` and delete `%TEMP%\unim-tsf.log`.
+> ⚠️ **`UNIM_DEBUG_CONTENT`는 켜지 마라 (진단 요청을 받은 경우 제외).** 이 변수를 함께 켜면 실제로 누른 키와 조합·확정된 문자열까지 로그에 그대로 남는다. 비밀번호가 평문으로 기록될 수 있다. 진단이 끝나면 `setx UNIM_DEBUG_LOG ""` / `setx UNIM_DEBUG_CONTENT ""`로 끄고 `%TEMP%\unim-tsf.log`를 지운다.
 
-> With logging off (the default), the logging code costs nothing — there is no reason to leave it on.
+> 진단 로그를 끈 상태(기본값)에서는 로그 관련 비용이 0이다 — 평소에 켜 둘 필요 없다.
 <!-- @endplatform -->
 
 ---
 
-## 1. "Korean never types" — fresh install
+## 1. "한글이 아예 안 나옴" — 새로 설치한 직후
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-### First diagnosis
+### 1차 진단
 
 ```bash
-echo $GTK_IM_MODULE      # should be: unim
-echo $QT_IM_MODULE       # should be: unim
-echo $XMODIFIERS         # should be: @im=unim
+echo $GTK_IM_MODULE      # unim 이어야 함
+echo $QT_IM_MODULE       # unim 이어야 함
+echo $XMODIFIERS         # @im=unim 이어야 함
 unim-daemon --check && echo OK || echo MISSING
 ```
 
-### Cause-by-cause fix
+### 원인별 처방
 
-| Symptom | Cause | Fix |
+| 증상 | 원인 | 해결 |
 |------|------|------|
-| Env vars empty | im-config not configured | `im-config -n unim`, then log out/in |
-| `unim-daemon --check` → MISSING | Systemd unit not enabled | `systemctl --user enable --now unim-daemon` |
-| Visible in shell, not in GUI apps | Display manager did not load env | export in `~/.xprofile` or `/etc/environment` |
-| GNOME+Wayland | Env-var path is dead | Use `gnome-extensions enable unim-gnome@from104.github.io` instead |
+| 환경변수 비어 있음 | im-config 설정 누락 | `im-config -n unim` 후 로그아웃/로그인 |
+| `unim-daemon --check` → MISSING | systemd unit 미등록 | `systemctl --user enable --now unim-daemon` |
+| 셸에는 보이는데 GUI 앱엔 적용 안 됨 | DM이 환경변수를 안 가져감 | `~/.xprofile` 또는 `/etc/environment`에 export |
+| GNOME+Wayland | 환경변수 경로가 막힘 | 대신 `gnome-extensions enable unim-gnome@from104.github.io` |
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Windows has no input-method environment variables like `GTK_IM_MODULE`. Check two things instead: whether UNIM is **registered** in the input-method list, and whether it is **selected**.
+Windows에는 `GTK_IM_MODULE` 같은 입력기 환경 변수가 없다. UNIM이 **입력기 목록에 등록됐는지**, 그리고 **선택돼 있는지** 두 단계로 본다.
 
-### First diagnosis
+### 1차 진단
 
-1. Open `Settings` → `Time & language` → `Language & region` and confirm **Korean** is installed. If it is not, add it — UNIM attaches to the Korean language profile and will not appear at all without it.
-2. On the Korean entry, `⋯` → `Language options` → check that **`UNIM Korean IME`** is listed under **Keyboards**.
-3. Open Notepad, press `Win`+`Space` to select UNIM, and type `dkssudgktpdy`. You should get `안녕하세요`.
+1. `설정` → `시간 및 언어` → `언어 및 지역`에 **한국어**가 있는지 확인한다. 없으면 추가한다 — UNIM은 한국어 프로필에 붙는 입력기라 한국어가 없으면 목록에 나타나지 않는다.
+2. 한국어 항목의 `⋯` → `언어 옵션` → **키보드** 목록에 `UNIM Korean IME`가 있는지 확인한다.
+3. 메모장을 열고 `Win`+`Space`로 UNIM을 고른 뒤 `dkssudgktpdy`를 쳐 본다. `안녕하세요`가 나오면 정상이다.
 
-### Cause-by-cause fix
+### 원인별 처방
 
-| Symptom | Cause | Fix |
+| 증상 | 원인 | 해결 |
 |------|------|------|
-| Korean is not in the language list | Korean profile not installed | `Settings` → `Time & language` → `Language & region` → **Add a language** → Korean |
-| `UNIM Korean IME` not under Keyboards | TSF registration missing or broken | Run `register-tsf.bat` from the install folder **as Administrator** (see the reinstall section below) |
-| Missing right after installing | Registration not picked up yet | Sign out and back in (or reboot) |
-| Missing only in 32-bit apps (KakaoTalk, Hancom, …) | 32-bit COM registration missing | See "UNIM missing only in 32-bit apps" below |
-| Listed, but nothing types | A different input method is selected | Press `Win`+`Space` and pick UNIM |
+| 언어 목록에 한국어가 없음 | 한국어 프로필 미설치 | `설정` → `시간 및 언어` → `언어 및 지역` → **언어 추가** → 한국어 |
+| 키보드 목록에 `UNIM Korean IME`가 없음 | TSF 등록이 안 됐거나 깨짐 | 설치 폴더의 `register-tsf.bat`을 **관리자 권한**으로 실행 (아래 재설치 절 참고) |
+| 설치 직후부터 안 보임 | 등록 반영 전 | 로그아웃 후 재로그인 (또는 재부팅) |
+| 32비트 앱(카카오톡·한컴 등)에서만 안 보임 | 32비트 COM 등록 누락 | 아래 「32비트 앱에서만 UNIM이 안 보임」 절 |
+| 목록엔 있는데 글자가 안 나감 | 다른 입력기가 선택돼 있음 | `Win`+`Space`로 UNIM 선택 |
 
-> The default install folder is `C:\Program Files\UNIM\`. If you installed elsewhere, the real path is recorded in the registry at `HKLM\SOFTWARE\atit.org\UNIM`, value `InstallDir`.
+> 설치 폴더 기본값은 `C:\Program Files\UNIM\`이다. 옮겨 설치했다면 레지스트리 `HKLM\SOFTWARE\atit.org\UNIM` 의 `InstallDir` 값에 실제 경로가 적혀 있다.
 <!-- @endplatform -->
 
 ---
 
 <!-- @platform:linux -->
-**🐧 Linux** — §2–§4 cover the Linux frontends (GTK / Qt / GNOME extension) only.
+**🐧 리눅스** — §2~§4는 리눅스 프런트엔드(GTK / Qt / GNOME 확장) 전용이다.
 
-## 2. "Broken only in GTK apps (GNOME Text Editor, etc.)"
+## 2. "GTK 앱(GNOME Text Editor 등)에서만 안 됨"
 
-### Diagnosis
+### 진단
 
 ```bash
+# IM 모듈이 설치돼 있나?
 ls /usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/immodules/im-unim.so 2>/dev/null
 ls /usr/lib/x86_64-linux-gnu/gtk-4.0/4.0.0/immodules/libim-unim.so 2>/dev/null
 
+# 모듈 캐시 갱신 필요?
 sudo gtk-query-immodules-3.0 --update-cache
 sudo gtk-query-immodules-4.0 --update-cache
 ```
 
-### Fix
+### 처방
 
-- File missing → reinstall `unim-im-gtk` or rerun `sudo make install PREFIX=/usr`.
-- File present but inert → refresh the module cache, restart GTK apps.
-- Note: GTK4's filename is `libim-unim.so`, GTK3's is `im-unim.so` (different `lib` prefix).
+- 파일이 없으면 `unim-im-gtk` 패키지 재설치 또는 `sudo make install PREFIX=/usr` 재실행.
+- 파일은 있지만 작동 안 하면 캐시 갱신 후 GTK 앱 재시작.
+- GTK4 모듈 파일명이 `libim-unim.so`인지 반드시 확인 (GTK3는 `im-unim.so`, **접두 `lib` 유무가 다름**).
 
-> Tip: `GTK_IM_MODULE_FILE=/usr/lib/.../immodules.cache GTK_IM_MODULE=unim gnome-text-editor` shows module-load errors on stderr.
+> 디버깅 팁: `GTK_IM_MODULE_FILE=/usr/lib/.../immodules.cache GTK_IM_MODULE=unim gnome-text-editor` 식으로 직접 띄워 보면 모듈 로드 단계 에러가 stderr에 보인다.
 
 ---
 
-## 3. "Broken only in Qt apps (Kate, Krita)"
+## 3. "Qt 앱(Kate, Krita)에서만 안 됨"
 
-### Diagnosis
+### 진단
 
 ```bash
 ls /usr/lib/x86_64-linux-gnu/qt5/plugins/platforminputcontexts/libunimplatforminputcontextplugin.so
@@ -137,17 +139,17 @@ ls /usr/lib/x86_64-linux-gnu/qt6/plugins/platforminputcontexts/libunimplatformin
 QT_DEBUG_PLUGINS=1 kate 2>&1 | grep -i unim
 ```
 
-### Fix
+### 처방
 
-- Plugin missing → reinstall `unim-im-qt`.
-- `QT_DEBUG_PLUGINS=1` shows `Cannot load library` → check dependencies with `ldd <plugin>.so`.
-- Plasma 6 prefers Qt6, so `QT_IM_MODULE=unim` is enough.
+- 플러그인 부재 → `unim-im-qt` 재설치.
+- `QT_DEBUG_PLUGINS=1` 출력에서 `Cannot load library` 등 메시지가 보이면 의존 라이브러리 누락 → `ldd <plugin>.so`로 확인.
+- KDE Plasma 6에서는 Qt6 경로가 우선이니 `QT_IM_MODULE=unim`만 잘 잡혀 있으면 된다.
 
 ---
 
-## 4. "GNOME extension not in the menu"
+## 4. "GNOME 확장이 메뉴에 안 보임"
 
-### Diagnosis
+### 진단
 
 ```bash
 gnome-extensions list | grep unim
@@ -155,20 +157,20 @@ gnome-extensions info unim-gnome@from104.github.io
 journalctl --user -u gnome-shell -b | grep -i unim
 ```
 
-### Fix
+### 처방
 
-- Make sure `~/.local/share/gnome-shell/extensions/unim-gnome@from104.github.io/` exists.
-- If not, `make dev-extension` (source) or install the `unim-gnome` package.
-- Enable: `gnome-extensions enable unim-gnome@from104.github.io` → Alt+F2 → `r` (X11) or log out/in (Wayland).
-- Verify Shell version compatibility in `metadata.json`'s `shell-version` array.
+- 디렉토리 확인: `~/.local/share/gnome-shell/extensions/unim-gnome@from104.github.io/` 존재해야 함.
+- 없으면 `make dev-extension`(소스 빌드) 또는 `unim-gnome` 패키지 설치.
+- 활성화: `gnome-extensions enable unim-gnome@from104.github.io` → Alt+F2 → `r` (X11) 또는 로그아웃/로그인 (Wayland).
+- GNOME Shell 버전 호환: `metadata.json`의 `shell-version` 배열에 현재 버전이 들어 있는지 확인.
 
 ---
 
-## 4-1. "No tray icon" — KDE, Xfce, sway and other non-GNOME desktops
+## 4-1. "트레이 아이콘이 안 보임" — KDE·Xfce·sway 등 GNOME 아닌 데스크톱
 
-Outside GNOME, `unim-indicator` shows a StatusNotifierItem (SNI) tray icon. If the panel starts after the indicator, the icon appears as soon as the panel is up.
+GNOME 이 아닌 데스크톱에서는 `unim-indicator` 가 StatusNotifierItem(SNI) 트레이 아이콘을 띄운다. 패널이 인디케이터보다 늦게 떠도 패널이 뜨는 대로 아이콘이 붙는다.
 
-### Diagnosis
+### 진단
 
 ```bash
 pgrep -a unim-indicator
@@ -176,378 +178,387 @@ busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher 
   org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
 ```
 
-### Fix
+### 처방
 
-- **The indicator is not running**: plain window managers such as sway and i3 do not run `/etc/xdg/autostart`. Start it from their config (sway: `exec unim-indicator`). Start it again too if you closed it with "Quit" in its menu.
-- **It runs, but the list is empty or the service is missing**: the panel does not host SNI items. Trays that only speak XEmbed (i3bar, stalonetray, older tint2) behave this way. Use a panel that hosts SNI, such as waybar's `tray` module, or run a bridge such as `snixembed` or `xembedsniproxy` next to it.
-- **It is listed but the icon looks wrong**: the tray uses `unim-korean-symbolic` and `unim-english-symbolic`. GTK panels and KDE paint them in the theme's text colour; panels that do neither, such as waybar, show them white as before, so on a light bar darken the bar or use a panel that recolours SNI icons. Without the packages, install the icons with `sudo make install-icons`.
-- On GNOME the UNIM GNOME extension (§4) shows the mode in the top bar instead of a tray icon.
+- **인디케이터가 안 떠 있음**: sway·i3 같은 창 관리자만 쓰는 환경은 `/etc/xdg/autostart` 를 실행하지 않는다. 설정 파일에 직접 넣는다(sway: `exec unim-indicator`). 메뉴의 「종료」로 끈 경우에도 다시 실행해야 한다.
+- **떠 있는데 목록이 비었거나 서비스가 없다고 나옴**: 패널이 SNI 를 받지 않는다. i3bar·stalonetray·옛 tint2 처럼 XEmbed 방식만 받는 트레이가 그렇다. waybar 의 `tray` 모듈처럼 SNI 를 받는 패널로 바꾸거나, `snixembed`·`xembedsniproxy` 같은 중계 프로그램을 함께 띄운다.
+- **목록에는 있는데 아이콘이 이상함**: 트레이 아이콘은 `unim-korean-symbolic`·`unim-english-symbolic` 이다. GTK 패널과 KDE 는 테마 글자색으로 칠하고, waybar 처럼 둘 다 못 하는 패널에서는 예전처럼 흰색으로 보이므로, 밝은 막대라면 막대 색을 어둡게 하거나 SNI 아이콘을 다시 칠하는 패널을 쓴다. 패키지로 깔지 않았다면 `sudo make install-icons` 로 아이콘을 넣는다.
+- GNOME 은 트레이 대신 UNIM GNOME 확장(§4)이 상단 막대에 표시한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 2-W. "UNIM missing only in 32-bit apps (KakaoTalk, Hancom, …)"
+## 1-W. "MSI 설치가 끝나지 않고 되돌려진다 (오류 1603)"
 
-### Cause
+**원인**: 0.5.2 까지의 MSI 는 Microsoft Visual C++ 런타임이 없는 PC(새로 설치한 Windows 11 등)에서 입력기 등록에 실패해 설치를 되돌렸다.
 
-On Windows, 64-bit and 32-bit applications look up input methods (COM/TSF) in **two separate registry views**. 64-bit apps resolve `unim_tsf.dll`; 32-bit apps resolve `unim_tsf32.dll`, each in its own view. If only the 32-bit side is missing, you get exactly this shape: **works fine in Notepad and Edge, but UNIM never shows up in KakaoTalk.**
+**해결**: 0.5.3 이상을 설치한다. 필요한 런타임이 MSI 에 들어 있어 따로 설치할 것이 없다. 그래도 1603 이 나오면 `msiexec /i unim-<버전>-x64.msi /l*v "%TEMP%\unim-install.log"` 로 남긴 로그를 [GitHub Issues](https://github.com/from104/unim/issues)에 올려 주면 원인을 찾을 수 있다.
 
-The MSI performs both registrations. If UNIM is still missing, the registration is broken.
+---
 
-### Fix
+## 2-W. "32비트 앱(카카오톡·한컴 등)에서만 UNIM이 안 보임"
 
-Run `register-tsf.bat` from the install folder (`C:\Program Files\UNIM\`) **as Administrator**. That script re-registers **both** the 64-bit and the 32-bit DLL.
+### 원인
 
-1. Search the Start menu for `cmd` → **Run as administrator**
-2. Paste:
+Windows는 64비트 앱과 32비트 앱이 **서로 다른 레지스트리 뷰**에서 입력기(COM/TSF)를 찾는다. 64비트 앱은 `unim_tsf.dll`을, 32비트 앱은 `unim_tsf32.dll`을 각각 자기 뷰에서 찾는다. 둘 중 32비트 쪽 등록만 빠지면 **메모장·Edge에서는 잘 되는데 카카오톡에서만 UNIM이 목록에 안 뜨는** 모양이 된다.
+
+MSI는 두 등록을 모두 수행한다. 그래도 안 보이면 등록이 깨진 것이다.
+
+### 처방
+
+설치 폴더(`C:\Program Files\UNIM\`)의 `register-tsf.bat`을 **관리자 권한**으로 실행한다. 이 스크립트는 64비트와 32비트 DLL을 **둘 다** 다시 등록한다.
+
+1. 시작 메뉴에서 `cmd` 검색 → **관리자 권한으로 실행**
+2. 아래를 붙여넣는다.
 
 ```bat
 "C:\Program Files\UNIM\register-tsf.bat"
 ```
 
-3. Sign out and back in.
+3. 로그아웃 후 재로그인한다.
 
-> `register-tsf.bat` only redoes the **COM/TSF registration**. It does not reinstall files or restore any other installer-owned state — for that, use the MSI repair described in the reinstall section below.
+> `register-tsf.bat`은 **COM/TSF 등록만** 다시 한다. 파일을 다시 깔거나 다른 설치 상태를 되돌리지는 않는다. 그쪽이 필요하면 아래 「재설치·복구·제거」 절의 MSI 복구를 쓴다.
 
-> To undo it, run `unregister-tsf.bat` from the same folder, also as Administrator.
+> 되돌리려면 같은 폴더의 `unregister-tsf.bat`을 역시 관리자 권한으로 실행한다.
 
-## 3-W. "Composition breaks up or the previous character disappears in a specific app"
+## 3-W. "특정 앱에서 조합 중인 글자가 끊기거나 앞 글자가 지워짐"
 
-### Symptom
+### 증상
 
-In some apps (terminal emulators, some chat clients) the syllable you are composing gets committed mid-way, or the character before it vanishes. Standard text apps such as Notepad and Edge behave correctly.
+일부 앱(터미널 에뮬레이터·일부 채팅 앱)에서 한글을 치면 조합 중인 글자가 중간에 확정돼 버리거나, 직전 글자가 사라진다. 메모장·Edge 같은 표준 텍스트 앱에서는 정상이다.
 
-### Cause
+### 원인
 
-Windows has a compatibility layer (CUAS) that draws the composition string on behalf of apps that do not draw it themselves. That layer maintains composition differently from a proper text store, and it can **mistake the syllable still being composed for already-committed text**. UNIM detects such windows and switches to a fallback mode, but behavior varies per app, so **composition is not preserved perfectly everywhere.**
+Windows에는 앱이 조합 문자열을 직접 그리지 않을 때 OS가 대신 그려 주는 호환 계층(CUAS)이 있다. 이 계층은 조합을 유지하는 방식이 표준 텍스트 앱과 달라, 조합 중인 글자를 **먼저 확정된 글자로 오해**할 수 있다. UNIM은 이런 창을 감지해 폴백 모드로 넘어가지만, 앱마다 동작이 달라 **모든 조합이 완전히 보전되지는 않는다.**
 
-### Fix
+### 처방
 
-- **There is no general fix yet — this is a known limitation.** Work on the underlying cause is in progress; it cannot be described as solved for all apps in this release.
-- As a workaround, use a different input method in that specific app, or type in another window (Notepad) and paste.
-- Reports genuinely help. File the **app name and version** together with the logs from "Diagnostic bundle" below at [GitHub Issues](https://github.com/from104/unim/issues) so the app can be added to the handled list.
+- **아직 일반 해법이 없는 알려진 제한이다.** 근본 대응은 진행 중이며, 이 릴리스에서 모든 앱에 대해 해결됐다고 말할 수 없다.
+- 급하면 해당 앱에서만 다른 입력기를 쓰거나, 다른 창(메모장 등)에서 입력해 붙여넣는다.
+- 제보해 주면 도움이 된다 — 아래 「진단 데이터 수집」의 로그와 함께 **앱 이름·버전**을 [GitHub Issues](https://github.com/from104/unim/issues)에 적어 주면 해당 앱을 대응 목록에 넣을 수 있다.
 
-> Observed so far in some terminal emulators and chat clients. This symptom has **not been confirmed** in KakaoTalk or Hancom Office — if you hit it there, that is worth reporting too.
+> 관찰된 사례: 일부 터미널 에뮬레이터와 채팅 앱. 카카오톡·한글(한컴)에서의 이 증상은 **아직 확인되지 않았다** — 겪는다면 그것도 제보 대상이다.
 
-## 4-W. "Windows Defender quarantines unim_tsf.dll as a trojan"
+## 4-W. "Windows Defender가 unim_tsf.dll을 트로이목마로 격리한다"
 
-### Symptom
+### 증상
 
-- UNIM suddenly stops working — Korean input stops going in, or UNIM disappears from the input-method list, with no config change on your part.
-- Windows Defender's operational event log records **Event ID 1116** (threat detected) followed by **1117** (action taken — quarantined), naming a file under `C:\Program Files\UNIM\` and the UNIM CLSID registry key. Open it via `eventvwr.msc` → **Applications and Services Logs → Microsoft → Windows → Windows Defender → Operational**.
-- The threat name is an **ML-heuristic classification**, e.g. `Trojan:Win32/Bearfoos.B!ml` (the `!ml` suffix marks Microsoft's cloud ML detector — this is not a signature match against known malware).
+- UNIM이 갑자기 죽는다 — 한글이 안 들어가거나, 언어 목록에서 UNIM 자체가 사라진다. 설정을 건드린 적이 없는데 그렇다.
+- Windows Defender 운영 이벤트 로그에 **이벤트 ID 1116**(탐지)에 이어 **1117**(조치 — 격리)이 찍힌다. `C:\Program Files\UNIM\` 아래 파일과 UNIM CLSID 레지스트리 키가 대상으로 나온다. `eventvwr.msc` → **응용 프로그램 및 서비스 로그 → Microsoft → Windows → Windows Defender → Operational** 에서 확인.
+- 위협 이름은 `Trojan:Win32/Bearfoos.B!ml` 같은 **ML 휴리스틱 분류**다(`!ml` 접미사는 마이크로소프트 클라우드 ML 탐지기라는 표시 — 알려진 악성코드와 시그니처가 일치한 게 아니다).
 
-### Why this is a false positive
+### 이것이 오탐인 근거
 
-- The binary itself has no hooking APIs (`SetWindowsHookEx`, `GetAsyncKeyState`), no process-injection APIs (`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`), and ordinary entropy (~6.6 bits/byte — not packed or obfuscated).
-- What actually trips the detector is **distribution hygiene, not behavior**: the DLL currently ships **without an Authenticode signature** (its `VERSIONINFO` metadata is filled in). Combined with low prevalence (few installs worldwide) and the "a DLL appears under Program Files and gets `regsvr32`'d" installation pattern, that combination alone is enough to cross an ML detector's threshold for a keyboard-adjacent DLL — no actual malicious behavior is required.
-- Signing `unim_tsf.dll` / `unim_tsf32.dll` with Authenticode is still to be done.
+- 바이너리 자체에 후킹 API(`SetWindowsHookEx`, `GetAsyncKeyState`)도, 인젝션 API(`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`)도 없고, 엔트로피도 정상(~6.6 bits/byte — 패킹 아님)이다.
+- 실제로 탐지기를 건드리는 건 **행위가 아니라 배포 위생**이다: 이 DLL은 현재 **Authenticode 서명이 없다**(`VERSIONINFO` 메타데이터는 채워져 있다). 여기에 low prevalence(전 세계 설치 대수가 적음)와 "Program Files 아래 DLL이 나타나고 `regsvr32`로 등록된다"는 설치 패턴이 겹치면, 실제 악성 행위 없이도 그 조합만으로 키보드와 맞닿은 DLL에 대한 ML 탐지기 임계치를 넘는다.
+- `unim_tsf.dll`/`unim_tsf32.dll`에 Authenticode 서명을 붙이는 일이 남아 있다.
 
-### Fix (Administrator required — **the order below matters**; reversing it causes immediate re-quarantine)
+### 처방 (관리자 권한 필수 — **아래 순서가 핵심이다**, 순서를 뒤집으면 곧바로 재격리된다)
 
-Open PowerShell **as Administrator** and run, in this exact order:
+PowerShell을 **관리자 권한**으로 열고 다음을 정확히 이 순서로 실행한다.
 
 ```powershell
-# ① Register the exclusion FIRST. Skipping this — or restoring before this step —
-#    means Defender's real-time scanner just quarantines the file again right away.
+# ① 제외 경로를 먼저 등록한다. 이 단계를 건너뛰거나 복원보다 뒤에 하면
+#    실시간 검사가 복원한 파일을 곧바로 다시 격리한다.
 Add-MpPreference -ExclusionPath "C:\Program Files\UNIM"
 
-# ② Restore everything Defender took (the DLL and the CLSID registry key) from quarantine.
+# ② 격리소에서 파일·CLSID 레지스트리 키를 전부 복원한다.
 & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Restore -All
-# If Event Viewer shows the exact threat name, restoring only that name is safer
-# on a shared machine:
+# 이벤트 뷰어에서 정확한 위협 이름을 확인했다면, 공용 PC에서는 이름을 지정해
+# 좁히는 편이 더 안전하다:
 # & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Restore -Name "Trojan:Win32/Bearfoos.B!ml" -All
 
-# ③ Re-register the TSF COM/CLSID entries (covers both 64-bit and 32-bit — see §2-W).
+# ③ TSF COM/CLSID 등록을 다시 한다(64비트·32비트 모두 처리 — §2-W 참조).
 "C:\Program Files\UNIM\register-tsf.bat"
 
-# ④ Restart the text-services host so already-running apps pick up the restored registration.
+# ④ 텍스트 서비스 호스트를 재시작해 이미 실행 중인 앱도 복원된 등록을 인식하게 한다.
 taskkill /f /im ctfmon.exe
 ```
 
-`ctfmon.exe` restarts itself automatically once killed. If UNIM is still missing from the input-method list afterward, sign out and back in.
+`ctfmon.exe`는 강제 종료되면 자동으로 다시 뜬다. 그래도 UNIM이 입력기 목록에 안 보이면 로그아웃 후 재로그인한다.
 
-> If you see another 1116/1117 pair immediately after step ①, the exclusion has not finished propagating yet — that alone is not proof the fix failed. Wait about 30 seconds and continue with step ②; check whether the file still exists afterward rather than trusting the event log alone.
+> ① 직후에 1116/1117이 한 번 더 찍혀도 그 자체가 실패 신호는 아니다 — 제외 규칙 전파에 시간이 걸릴 수 있다. 약 30초 기다렸다가 ②로 진행하고, 이벤트 로그만 믿지 말고 파일이 실제로 살아있는지로 판정한다.
 
-### Report the false positive to Microsoft
+### 마이크로소프트에 오탐 신고
 
-Reporting helps every UNIM user hitting this, not just you — a verified submission is usually reflected in updated definitions within 1–3 business days.
+신고하면 나만이 아니라 이 문제를 겪는 **모든** UNIM 사용자에게 도움이 된다 — 검증된 제출은 보통 1~3영업일 내에 정의 갱신에 반영된다.
 
-- Submit at <https://www.microsoft.com/en-us/wdsi/filesubmission> — role "Software developer", reason "I believe this file is incorrectly detected as malware". Submit `unim_tsf.dll` (and `unim_tsf32.dll` if it was also flagged).
+- <https://www.microsoft.com/en-us/wdsi/filesubmission> 에서 제출 — 역할은 "Software developer", 사유는 "I believe this file is incorrectly detected as malware". `unim_tsf.dll`(같이 잡혔다면 `unim_tsf32.dll`도)을 첨부한다.
 <!-- @endplatform -->
 
 ---
 
-## 5. "Hanja popup never appears"
+## 5. "한자 팝업이 안 뜸"
 
-> **If the emoji popup appears instead of hanja, or only one character changes instead of the word,** it is usually a behavior rule, not a fault. See [FAQ Q33](../faq/README.md#q33-i-pressed-hanja-and-got-the-emoji-popup-instead-of-hanja) and [Q32](../faq/README.md#q32-only-one-character-changes-instead-of-the-whole-word) first. If only words you already typed fail to convert in some app, see [Q37](../faq/README.md#q37-some-apps-cannot-convert-words-i-already-typed). Continue below only if the popup **never** appears.
+> **한자 대신 이모지 팝업이 뜨거나, 단어가 아니라 한 글자만 바뀌는 경우**는 고장이 아니라 동작 규칙 때문인 경우가 대부분이다. 먼저 [FAQ Q33](../faq/README.md#q33-한자-를-눌렀는데-한자-대신-이모지가-뜹니다)와 [Q32](../faq/README.md#q32-단어가-아니라-한-글자만-바뀝니다)를 본다. 이미 쓴 단어만 안 바뀌는 앱이라면 [Q37](../faq/README.md#q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다)이다. 팝업이 **아예** 뜨지 않을 때만 아래를 진행한다.
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-### Diagnosis
+### 진단
 
 ```bash
-# Is the popup renderer alive? (X11/KDE/Xfce — if not, see §16)
+# 팝업 렌더러가 떠 있나? (X11/KDE/Xfce, 없으면 §16 참고)
 pgrep -a unim-popup
-# On GNOME Wayland, is the extension enabled?
+# GNOME Wayland라면 확장이 활성 상태인가?
 gnome-extensions list --enabled | grep unim
 
-# Are DBus signals being emitted? (in a separate terminal)
+# DBus 시그널이 발행되고 있나? (별도 터미널에서 monitor)
 busctl --user monitor org.atit.unim.InputMethod
-# Then type Korean and press Hanja → ShowHanjaPopup signal should appear
+# 그 상태에서 한글 입력 + 한자 키 → ShowHanjaPopup 시그널이 보여야 함
 ```
 
-### Fix
+### 처방
 
-| Environment | Popup renderer (0.3.0+) | Note |
-| ----------- | ----------------------- | ---- |
-| GNOME+Wayland | GNOME extension `popup_view.js` (St widget) | Extension receives `PopupRender` and paints directly |
-| GNOME X11 / KDE / Xfce / X11 WM | `unim-popup-service` (GTK4) | Auto-launched via D-Bus activation |
-| Wayland (KDE Plasma 6 / Sway, etc.) | `unim-popup-service` (GTK4, wayland-backend) | Needs `libgtk4-layer-shell`, experimental — see [popup spec §12](../../dev/specs/POPUP_SPEC.md) |
+| 환경 | 팝업 렌더 주체 (0.3.0+) | 비고 |
+| ---- | ----------------------- | ---- |
+| GNOME+Wayland | GNOME extension `popup_view.js` (St 위젯) | 확장이 `PopupRender` 시그널 받아 직접 그림 |
+| GNOME X11 / KDE / Xfce / WM (X11) | `unim-popup-service` (GTK4) | D-Bus auto-activation으로 자동 기동 |
+| Wayland (KDE Plasma 6 / Sway 등) | 아직 쓸 수 없음 | 배포 꾸러미에 `gtk4-layer-shell` 기능이 없다 — [§G](#g-환경-매트릭스) |
 
-> Since 0.3.0, IM modules no longer draw their own popups. Rendering of the hanja /
-> special-char / emoji popups is centralized in `unim-popup-service` (or the GNOME
-> extension). Diagnosis therefore checks whether the renderer process is alive, not `popup_mode`.
+> 0.3.0부터 IM 모듈은 더 이상 자체 팝업을 그리지 않는다. 한자·특수문자·이모지 팝업 렌더링은
+> 전부 `unim-popup-service`(또는 GNOME extension)로 중앙화됐다. 진단은 (이제는 존재하지 않는
+> `popup_mode` 설정이 아니라) 위처럼 렌더러 프로세스가 살아 있는지를 본다.
 
-> **DBus dead?**: `busctl --user list | grep atit` — if empty, the daemon failed to register. Check `journalctl --user -u unim-daemon -n 100`.
+> **DBus가 죽었을 때**: `busctl --user list | grep atit` → 비어 있으면 데몬이 서비스 등록을 못 한 것. `journalctl --user -u unim-daemon -n 100` 로그 확인.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-### Diagnosis
+### 진단
 
-On Windows too, the input method does not draw popups itself. A **separate process, `unim-popup-win.exe`**, draws them, and `unim_tsf.dll` tells it what to draw over a named pipe. If that executable cannot be found, no popup appears.
+Windows에서도 팝업은 입력기가 직접 그리지 않는다. **별도 프로세스 `unim-popup-win.exe`**가 그리고, `unim_tsf.dll`이 명명 파이프로 그리라고 시킨다. 즉 이 실행 파일을 못 찾으면 팝업이 안 뜬다.
 
-1. **First check that the Hanja key gets through** — in Notepad, type `한자` and press the `Hanja` key (or right `Ctrl`). See whether the popup appears.
-2. **Check the renderer process** — while the popup should be up, press `Ctrl`+`Shift`+`Esc` for Task Manager and look for `unim-popup-win.exe` on the **Details** tab.
-3. **Check the executable is in place** — `unim-popup-win.exe` should exist in the install folder (`C:\Program Files\UNIM\`).
+1. **먼저 한자 키가 도달하는지 확인** — 메모장에서 `한자`를 친 뒤 `한자` 키(또는 오른쪽 `Ctrl`)를 누른다. 팝업이 뜨는지 본다.
+2. **렌더러 프로세스 확인** — 팝업이 떠야 할 때 `Ctrl`+`Shift`+`Esc`로 작업 관리자를 열고 **세부 정보** 탭에서 `unim-popup-win.exe`를 찾는다.
+3. **실행 파일이 제자리에 있는지 확인** — 설치 폴더(`C:\Program Files\UNIM\`)에 `unim-popup-win.exe`가 있어야 한다.
 
-### Fix
+### 처방
 
-| Symptom | Cause | Fix |
+| 증상 | 원인 | 해결 |
 |------|------|------|
-| `unim-popup-win.exe` missing from the install folder | Partially broken installation | MSI repair — see the reinstall section below |
-| File is there but the process never starts | Renderer lookup failed | Check that `InstallDir` / `UnimPopupRenderer` under `HKLM\SOFTWARE\atit.org\UNIM` point at the real path |
-| No popup at all (Hanja key does nothing) | Hanja key intercepted elsewhere | Try right `Ctrl`. If that also fails, check the Hanja key assignment in the settings app |
+| 설치 폴더에 `unim-popup-win.exe`가 없음 | 설치가 부분적으로 깨짐 | 아래 「재설치·복구·제거」의 MSI 복구 |
+| 파일은 있는데 프로세스가 안 뜸 | 실행 파일 탐색 실패 | 레지스트리 `HKLM\SOFTWARE\atit.org\UNIM` 의 `InstallDir`·`UnimPopupRenderer` 값이 실제 경로를 가리키는지 확인 |
+| 팝업 자체가 안 뜸 (한자 키 무반응) | 한자 키가 다른 곳에서 가로채짐 | 오른쪽 `Ctrl`로 시도. 그래도 안 되면 설정 앱에서 한자 키 지정 확인 |
 
-The renderer keeps its own log. Turn on `UNIM_DEBUG_LOG` as described at the top of this document, then read `%TEMP%\unim-popup-win.log`.
+렌더러는 자기 로그를 따로 남긴다. 문서 맨 위 절차대로 `UNIM_DEBUG_LOG`를 켠 뒤 `%TEMP%\unim-popup-win.log`를 본다.
 
-> You can inspect registry values with `Win`+`R` → `regedit`. **Read them, do not edit them** — if a path is wrong, an MSI repair is the correct fix.
+> 레지스트리 값은 `Win`+`R` → `regedit`으로 확인할 수 있다. **값을 고치지 말고 읽기만 한다** — 경로가 틀렸다면 MSI 복구가 올바른 해결이다.
 <!-- @endplatform -->
 
 ---
 
-## 6. "Special-character popup never appears"
+## 6. "특수문자 팝업이 안 뜸"
 
-Same code path as Hanja popup, so the cause is similar.
+원인 거의 동일 (한자 팝업과 같은 코드 경로).
 
 <!-- @platform:linux -->
-**🐧 Linux** — There is no CLI key to query the current input mode (Korean/English) — check via the tray icon or the GNOME extension indicator instead.
+**🐧 리눅스** — 현재 입력 모드(한글/영문)는 CLI 로 조회하는 키가 따로 없다 — 트레이 아이콘 또는 GNOME 확장 인디케이터 표시로 확인한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — The current input mode (Korean/English) is shown by the **UNIM button in the language bar (input indicator)** at the right end of the taskbar. Clicking the button toggles Korean/English. If the indicator disagrees with what you are actually typing, press the `Hangul` key once to resynchronize.
+**🪟 Windows** — 현재 입력 모드(한글/영문)는 작업 표시줄 오른쪽 **언어바(입력 표시기)의 UNIM 버튼**이 보여 준다. 버튼을 클릭하면 한/영이 전환된다. 상태가 실제 입력과 어긋나 보이면 `한/영` 키를 한 번 눌러 다시 맞춘다.
 <!-- @endplatform -->
 
-Type one consonant (ㄱ–ㅎ) while in Korean mode, then press Hanja.
+한글 모드에서 자음(초성) 1글자만 입력한 상태로 한자 키를 눌러야 특수문자 팝업이 뜬다.
 
-Works cleanly on Dubeolsik; on Sebeolsik the consonant entry is different.
+ㄱ~ㅎ 입력 후 한자 키. 한국어 자판이 두벌식이면 잘 동작, 세벌식이면 자음 입력 자체가 다를 수 있음.
 
 ---
 
-## 7. "Hanja popup shows only 9 cells, period toggle does nothing"
+## 7. "한자 팝업이 9칸까지만 보이고 81칸 토글이 안 됨"
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-### Diagnosis
+### 진단
 
 ```bash
+# 마침표 키가 한자 팝업에 도달하는지 확인
 UNIM_DEVELOP=1 systemctl --user restart unim-daemon
-# Open the Hanja popup, hit `.`, then:
+# 한자 팝업 띄우고 . 누른 후
 grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 ```
 
-### Fix
+### 처방
 
-- Old IM modules from 0.1.x may still be installed → `make build && sudo make install`.
-- Check that your keymap actually emits `.` for the period key.
+- 0.1.x 시절에 빌드된 IM 모듈이 잔류해 있을 가능성 — `make build && sudo make install` 재실행.
+- 키보드 레이아웃에서 `.`이 다른 키로 매핑돼 있는지 확인.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-### Diagnosis
+### 진단
 
-The period (`.`) key has to reach the popup while it is open for the 9 ↔ 81 toggle to fire.
+한자 팝업이 떠 있는 상태에서 마침표(`.`) 키가 팝업까지 도달해야 9칸 ↔ 81칸이 전환된다.
 
-1. Open the Hanja popup.
-2. Press `.`. The grid should expand from 9 cells to 81.
-3. If it does not, turn on `UNIM_DEBUG_LOG` as described at the top of this document, reproduce, and look for period-handling lines in `%TEMP%\unim-tsf.log`.
+1. 한자 팝업을 띄운다.
+2. `.`을 누른다. 격자가 9칸에서 81칸으로 바뀌어야 한다.
+3. 바뀌지 않으면 문서 맨 위 절차대로 `UNIM_DEBUG_LOG`를 켜고 재현한 뒤 `%TEMP%\unim-tsf.log`에서 마침표 처리 관련 줄을 찾는다.
 
-### Fix
+### 처방
 
-- Check whether your keyboard layout maps `.` to something else (`Settings` → `Time & language` → `Language & region` → Korean → Keyboards).
-- Try the `.` on the On-Screen Keyboard (`Win`+`Ctrl`+`O`). If it works there but not on the physical keyboard, the problem is the keyboard or the layout.
-- Popup paging is `Page Down` / `Page Up`, bookmark (★) toggle is `Space`, cancel is `Esc`. If those work and only `.` does not, the period key alone is being intercepted.
+- 키보드 레이아웃에서 `.`이 다른 키로 매핑돼 있는지 확인한다 (`설정` → `시간 및 언어` → `언어 및 지역` → 한국어 → 키보드).
+- 화면 키보드(`Win`+`Ctrl`+`O`)의 `.`로도 눌러 본다. 화면 키보드에서는 되는데 물리 키보드에서 안 되면 키보드/레이아웃 문제다.
+- 팝업 페이지 이동은 `Page Down` / `Page Up`, 즐겨찾기(★) 토글은 `Space`, 취소는 `Esc`다. 이 키들은 되는데 `.`만 안 되면 마침표 키만 가로채진 것이다.
 <!-- @endplatform -->
 
 ---
 
 <!-- @platform:linux -->
-**🐧 Linux** — §7-1 and §7-2 are Linux-only symptoms (Wayland compositors / XIM).
+**🐧 리눅스** — §7-1·§7-2는 리눅스 전용(Wayland 컴포지터 / XIM) 증상이다.
 
-## 7-1. "Wayland popup shows ◀/▶ buttons but mouse clicks do nothing"
+## 7-1. "Wayland에서 ◀/▶ 페이지 버튼이 보이는데 마우스 클릭이 안 먹음"
 
-### Symptom
+### 증상
 
-On `unim-frontends/wayland` popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.
+`unim-frontends/wayland`로 동작하는 popup(컴포지터: GNOME mutter, KWin, Sway 등)에서 ◀/▶ 버튼이 시각적으로 분명히 그려지는데 마우스 좌클릭에 반응이 없다.
 
-### Cause
+### 원인
 
-Wayland popups are drawn on `zwp_input_popup_surface_v2`. For pointer events to reach this surface, the compositor must route them into the IM popup. Some compositors (notably some GNOME mutter versions) treat the IM popup as pass-through, so the click falls through to the application below.
+Wayland popup은 `zwp_input_popup_surface_v2` 위에 그려진다. 이 surface로 pointer 이벤트가 들어오려면 컴포지터가 IM popup으로 pointer 라우팅을 허용해야 하는데, 일부 컴포지터(특히 GNOME mutter 일부 버전)는 IM popup을 "pass-through" 처리해 클릭이 아래 앱으로 빠진다.
 
-### Fix
+### 처방
 
-- **Immediate workaround**: keyboard `←` / `→` (or `Page Up` / `Page Down`). 100 % equivalent to the mouse buttons.
-- **GNOME users**: the GNOME Shell extension popup takes over and renders outside mutter, so ◀/▶ clicks work there. If they still fail on GNOME, the extension is probably disabled or missing — check with `gnome-extensions list --enabled | grep unim`.
-- **Long-term**: depends on compositor support for IM popup pointer routing. File reports at [GitHub Issues](https://github.com/from104/unim/issues), include compositor name and version.
+- **즉시 우회**: 키보드 `←` / `→` (또는 `Page Up` / `Page Down`)로 페이지 이동. 마우스 ◀/▶와 100% 동일 동작.
+- **GNOME 사용자**: GNOME Shell 확장 popup으로 자동 전환되므로 ◀/▶ 클릭이 정상 동작 (`unim-gnome-extension`이 mutter 외부에서 자체 그린다). 만일 GNOME에서도 안 되면 확장이 비활성 또는 미설치 상태인지 `gnome-extensions list --enabled | grep unim`으로 확인.
+- **장기 대응**: 컴포지터 측 IM popup pointer 라우팅 지원 여부에 의존. 보고는 [GitHub Issues](https://github.com/from104/unim/issues)에 컴포지터 이름·버전 명시.
 
-> Keyboard ←/→ is guaranteed across every compositor. Mouse ◀/▶ is best-effort, gated by compositor policy.
+> 키보드 ←/→ 동작은 모든 컴포지터에서 보장된다. 마우스 ◀/▶는 컴포지터 정책상 best-effort.
 
 ---
 
-## 7-2. "XIM emoji popup shows ◀/▶ alongside category tabs"
+## 7-2. "XIM 이모지 popup의 ◀/▶가 카테고리 탭과 겹치게 동작"
 
-### Symptom
+### 증상
 
-In XIM (`unim-frontends/xim`) the emoji popup shows category tabs (smileys, animals, food, …) along the top *and* ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.
+XIM(`unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(스마일·동물·음식 …)과 ◀/▶ 페이지 버튼이 같은 영역 근처에 동시에 표시된다. "어느 게 누른 거지?" 헷갈린다.
 
-### Cause / status
+### 원인 / 정상 여부
 
-**Working as intended.** The XIM emoji popup has two distinct controls: (1) category tabs along the top (left-click switches category), (2) ◀/▶ in the footer (left-click moves one page within the active category). Both use left-click but they live in different regions.
+**정상 동작이다.** XIM 이모지 popup은 (1) 상단에 카테고리 탭(좌클릭으로 카테고리 전환), (2) 하단에 ◀/▶(좌클릭으로 한 페이지 이동) 두 컨트롤을 모두 가진다. 둘 다 좌클릭이지만 영역이 다르다 — 카테고리 탭은 popup 상단, ◀/▶는 footer.
 
-### Fix
+### 처방
 
-- Memorize the layout: category tabs on top, page nav on the bottom.
-- Or use the keyboard:
-  - **Switch category**: `Tab` (next) / `Shift+Tab` (previous).
-  - **Page nav**: `←` / `→` (or `Page Up`/`Page Down`).
+- 좌클릭 영역을 명확히 인지: 카테고리는 위, 페이지 이동은 아래.
+- 헷갈리면 키보드로 처리:
+  - **카테고리 전환**: `Tab` (다음) / `Shift+Tab` (이전).
+  - **페이지 이동**: `←` / `→` (또는 `Page Up`/`Page Down`).
 
-> The behavior is intended but visually under-separated. Tracked for a footer color tweak in a future release.
+> 정상 동작이지만 시각적 분리가 부족하다는 피드백은 받고 있다 — 향후 footer 색 분리 예정.
 <!-- @endplatform -->
 
 ---
 
-## 8. "AutoTypeFix not firing"
+## 8. "AutoTypeFix가 작동 안 함"
 
-### Diagnosis
+### 진단
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
 ```bash
-unim-cli config show | grep -i typefix         # master/forward/reverse enabled state
-cat ~/.config/unim/typefix-blacklist.json | head -50
+unim-cli config show | grep -i typefix         # 전체/순방향/역방향 사용 여부 확인
+cat ~/.config/unim/typefix-blacklist.json | head -50  # 등록된 억제 단어
 ```
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Check it in the settings app (or with `unim-cli config show` since 0.5.1).
+설정 앱으로 확인한다(0.5.1 부터는 `unim-cli config show` 로도 볼 수 있다).
 
-1. Start menu → **UNIM** → **UNIM Settings** (or the UNIM language-bar button → menu → `Settings`)
-2. On the **Typo Correction** page, check the master toggle and the forward/reverse enabled state.
-3. On the **Suppressed Words** page, review the registered words.
+1. 시작 메뉴 → **UNIM** → **UNIM Settings** (또는 언어바 UNIM 버튼 → 메뉴 → `설정`)
+2. **오타 교정** 페이지에서 마스터 토글과 순방향/역방향 사용 여부를 본다.
+3. **억제 단어** 페이지에서 등록된 단어 목록을 본다.
 
-To look at the configuration files directly, paste this into the Explorer address bar:
+설정 파일을 직접 보고 싶으면 탐색기 주소창에 아래를 붙여넣는다.
 
 ```
 %APPDATA%\unim
 ```
 
-`config.json` (all settings) and `typefix-blacklist.json` (suppression words) live there.
+`config.json`(전체 설정)과 `typefix-blacklist.json`(억제 단어)이 여기에 있다.
 <!-- @endplatform -->
 
-### Fix
+### 처방
 
-- Master toggle off → flip ON in the GUI.
-- Particular word always blacklisted → "Suppressed Words" page, mark as Inactive or remove.
-- Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. `thro`) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.
-- "Skip in English mode" is ON by intent (default).
+- 마스터 토글 OFF → 설정 GUI에서 ON.
+- 특정 단어가 자꾸 억제 사전에 들어가면 GUI 「억제 단어」 페이지 → 「비활성」 또는 「삭제」.
+- 순방향(영→한)은 키가 분명히 한글로 읽힐 때 바로 바뀐다. 영어 단어의 앞부분처럼도 보이는 입력(예: `thro`)은 기다렸다가 스페이스를 누를 때 교정한다 — 스페이스를 쳐 보면 그때 바뀐다. Enter·Tab 은 교정을 일으키지 않는다.
+- 영문 모드에서 작동 안 함 → 「영문 모드 시 무시」가 ON이라 그렇다 (의도된 기본값).
 
 ---
 
-## 8-1. "AutoTypeFix fires in a password field"
+## 8-1. "비밀번호 칸인데 자동 오타 교정이 발동한다"
 
-### Cause
+### 원인
 
-Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports "this field is a password" (`content_purpose`). The environments below cannot deliver that signal to UNIM, so the password field is treated as a normal field.
+비밀번호 보호([FAQ](../faq/README.md) Q9)는 앱이 "이 칸은 비밀번호"라고 알려 줄 때(`content_purpose`)만 동작한다. 아래 환경은 이 신호를 UNIM 에 전달하지 못해, 비밀번호 칸이 일반 칸으로 취급된다.
 
-| Environment | Status | Reason |
+| 환경 | 상태 | 이유 |
 |------|------|------|
-| GTK3/4, Qt5/6, GNOME extension, Windows TSF (both 64-bit and 32-bit `unim_tsf32.dll`) | Detected | content_purpose / InputScope delivered correctly |
-| Legacy XIM apps | Not detected | XIM protocol has no such signal |
-| Some Wayland compositors / web forms | Not detected | content-purpose not sent (app/compositor's discretion) |
-| GTK apps that change purpose after focus | Not detected | The GTK IM reads input-purpose only at focus time and does not subscribe to `notify::input-purpose` (existing limitation) — if the same field later becomes a password, it is not reflected until re-focus |
+| GTK3/4, Qt5/6, GNOME 확장, Windows TSF(64비트·32비트 `unim_tsf32.dll` 모두) | 감지됨 | content_purpose / InputScope 정상 전달 |
+| XIM 레거시 앱 | 미감지 | XIM 프로토콜에 해당 신호가 없음 |
+| 일부 Wayland 컴포지터·웹폼 | 미감지 | content-purpose 를 보내지 않음(앱/컴포지터 재량) |
+| 포커스 후 목적이 바뀌는 GTK 앱 | 미감지 | GTK IM 은 포커스 시점에만 input-purpose 를 읽고 `notify::input-purpose` 변경은 구독하지 않는다(기존 한계) — 같은 칸이 나중에 비밀번호로 바뀌면 재포커스 전까지 반영 안 됨 |
 
-> **This table is still sparse — reports are wanted.** Which applications report password fields correctly and which do not can only be filled in from real-world use. On Linux and Windows alike there are not enough cases yet, so per-application handling is incomplete. If you find an app where correction fires inside a password field, please report the **app name and version** on [GitHub Issues](https://github.com/from104/unim/issues). That is the only way this table gets filled in.
+> **이 표는 아직 성긴 편이다 — 제보 바란다.** 어떤 앱이 비밀번호 칸을 제대로 알려 주고 어떤 앱이 안 알려 주는지는 실사용 사례가 쌓여야 채워진다. 리눅스·Windows 양쪽 다 사례가 충분치 않아 앱별 대응이 다 들어가 있지 못하다. 비밀번호 칸에서 교정이 발동하는 앱을 만나면 **앱 이름·버전**을 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 주기 바란다. 그게 이 표를 채우는 유일한 경로다.
 
-### Fix
+### 처방
 
-- In undetectable environments, verify **English mode** with the Hangul key before typing your password. In English mode, forward (English→Korean) correction is suppressed by default, so it is effectively safe.
-- If a specific app hits this often, temporarily turn AutoTypeFix off with a toggle hotkey ([User Guide](../user-guide/README.md) 4.4).
+- 미감지 환경에서는 비밀번호를 치기 전에 한/영 키로 **영문 모드**를 직접 확인한다. 영문 모드에서는 순방향(영→한) 교정이 기본으로 억제되므로 사실상 안전하다.
+- 특정 앱에서 자주 겪는다면 자동 오타 교정 자체를 토글 단축키([사용자 매뉴얼](../user-guide/README.md) 4.4)로 잠깐 꺼 두는 것도 방법이다.
 <!-- @platform:linux -->
-- When assigning toggle hotkeys, **do not reuse the Hangul/English or Hanja keys** — the roles conflict and language switching or Hanja conversion may be shadowed by the toggle (the CLI `unim-cli config set` warns on such duplicates).
+- 토글 단축키를 지정할 때는 **한/영 키·한자 키와 같은 키를 쓰지 않는다** — 역할이 충돌해 한/영 전환이나 한자 변환이 토글에 가려질 수 있다(CLI `unim-cli config set` 은 중복 지정 시 경고를 낸다).
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- When assigning toggle hotkeys, **do not reuse the Hangul/English or Hanja keys** — the roles conflict and language switching or Hanja conversion may be shadowed by the toggle.
+- 토글 단축키를 지정할 때는 **한/영 키·한자 키와 같은 키를 쓰지 않는다** — 역할이 충돌해 한/영 전환이나 한자 변환이 토글에 가려질 수 있다.
 <!-- @endplatform -->
 
-> **preedit-exposure — tracked separately**: In a password field, Korean composition itself is blocked, so a character briefly showing as preedit (underline) during composition is essentially absent in the correctly-detected environments. In the undetectable Wayland environments above, exposure could occur in theory; this is **tracked as a separate issue**, and the current recommended workaround is "verify English mode manually" above.
+> **preedit 노출 관련 별도 이슈**: 비밀번호 칸에서는 한글 조합 자체가 차단되므로, 조합 중 글자가 preedit(밑줄)로 화면에 잠깐 비치는 문제는 정상 감지 환경에선 거의 없다. 다만 위 미감지 Wayland 환경에서는 이론상 노출이 성립할 수 있어 **별도 이슈로 추적 중**이며, 현재 권장 우회는 위 「영문 모드 직접 확인」이다.
 
 ---
 
-## 9. "AutoTypeFix corrects too aggressively / wrongly"
+## 9. "AutoTypeFix가 너무 자주 잘못 교정"
 
-### Fix
+### 처방
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-| Case | Fix |
+| 케이스 | 해법 |
 |--------|-----|
-| One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
-| Frequent regrets | Settings → "Typo Correction" → bump tentative-expiry hours |
-| Reverse fires in English mode | Turn ON `auto_typefix.reverse.skip_incomplete_syllable` |
-| Hand-edit | Open `~/.config/unim/typefix-blacklist.json` — daemon hot-reloads on mtime change |
+| 특정 단어 한 개만 문제 | BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨 |
+| 자주 후회한다 | 설정 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보 |
+| 영문 모드에서도 reverse가 동작 | `auto_typefix.reverse.skip_incomplete_syllable` ON |
+| 직접 단어 추가 | `~/.config/unim/typefix-blacklist.json`을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드 |
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-| Case | Fix |
+| 케이스 | 해법 |
 |--------|-----|
-| One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
-| Frequent regrets | Settings app → "Typo Correction" → bump tentative-expiry hours |
-| Reverse fires in English mode | Check the reverse-correction options on the settings app's "Typo Correction" page |
-| Hand-edit | Open `%APPDATA%\unim\typefix-blacklist.json` in Notepad |
+| 특정 단어 한 개만 문제 | BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨 |
+| 자주 후회한다 | 설정 앱 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보 |
+| 영문 모드에서도 reverse가 동작 | 설정 앱 「오타 교정」 페이지에서 역방향 관련 항목을 확인 |
+| 직접 단어 추가 | `%APPDATA%\unim\typefix-blacklist.json`을 메모장으로 편집 |
 
-> After hand-editing a configuration file, **click away from the app you are typing in and back again**. Windows has no daemon pushing settings out, so UNIM checks whether the file changed **when input focus returns** to the app, and reloads then. Changes are therefore not always instant.
+> 설정 파일을 손으로 고쳤다면 **입력할 앱을 한 번 벗어났다 돌아온다**(다른 창 클릭 후 복귀). Windows에는 설정을 밀어 주는 데몬이 없어서, UNIM은 파일이 바뀌었는지를 **포커스가 돌아올 때** 확인해 다시 읽는다. 그래서 반영이 즉시가 아닐 수 있다.
 <!-- @endplatform -->
 
 ---
 
-## 10. "Settings won't save / changes don't take effect"
+## 10. "설정이 저장 안 됨 / 변경이 안 먹힘"
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-### Diagnosis
+### 진단
 
 ```bash
 ls -la ~/.config/unim/
@@ -556,114 +567,115 @@ unim-cli config show 2>&1 | head -5
 journalctl --user -u unim-daemon -n 50
 ```
 
-### Fix
+### 처방
 
-- Permission issue → `chmod 644 ~/.config/unim/*.json`, `chmod 755 ~/.config/unim`.
-- Root-owned files → `sudo chown -R $USER:$USER ~/.config/unim`.
-- Changed in GUI but daemon doesn't pick it up → `systemctl --user restart unim-daemon`.
+- 권한 문제 → `chmod 644 ~/.config/unim/*.json`, `chmod 755 ~/.config/unim`.
+- `~/.config/unim`을 root가 만든 흔적이 있으면 `sudo chown -R $USER:$USER ~/.config/unim`.
+- GUI에서 변경했는데 데몬에 반영 안 됨 → 데몬 재시작: `systemctl --user restart unim-daemon`.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-### Diagnosis
+### 진단
 
-All settings live in one file, `%APPDATA%\unim\config.json`. Paste `%APPDATA%\unim` into the Explorer address bar to open the folder.
+설정은 `%APPDATA%\unim\config.json` 한 파일에 저장된다. 탐색기 주소창에 `%APPDATA%\unim`을 붙여넣어 연다.
 
-1. Check that `config.json` exists and that its **Date modified** matches when you last saved.
-2. If the timestamp did not change, the save itself failed — close the settings app, reopen it, and save again.
-3. If the timestamp did change but typing does not reflect it, go to the fixes below.
+1. `config.json`이 있는지, **수정한 날짜**가 방금 저장한 시각인지 본다.
+2. 날짜가 안 바뀌었으면 저장 자체가 실패한 것 — 설정 앱을 닫고 다시 열어 저장해 본다.
+3. 날짜는 바뀌었는데 입력에 반영이 안 되면 아래 처방으로 간다.
 
-### Fix
+### 처방
 
-- **Most common cause — when the change takes effect.** Windows has no daemon pushing settings out. UNIM checks whether `config.json` changed **when input focus returns to the app**, and reloads then. After changing a setting, **click away from the app you are typing in and back again** and it will apply.
-- If that does not work, fully close and reopen the app.
-- If it stays wrong across several apps, sign out and back in.
-- A **read-only** `%APPDATA%\unim` folder or `config.json` blocks saving. Right-click the file → `Properties` → clear **Read-only**.
-- On a managed PC, `%APPDATA%` may be locked down by policy, which prevents saving — that one is a question for your administrator.
+- **가장 흔한 원인 — 반영 시점.** Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 `config.json`이 바뀌었는지를 **입력 포커스가 그 앱으로 돌아올 때** 확인해 다시 읽는다. 설정을 바꾼 뒤 **입력할 앱을 한 번 벗어났다 돌아오면** 적용된다(다른 창 클릭 → 원래 창 클릭).
+- 그래도 안 되면 해당 앱을 완전히 종료했다가 다시 연다.
+- 여러 앱에 걸쳐 계속 안 맞으면 로그아웃 후 재로그인한다.
+- `%APPDATA%\unim` 폴더나 `config.json`이 **읽기 전용**이면 저장이 막힌다. 파일 우클릭 → `속성` → **읽기 전용** 체크 해제.
+- 회사 PC 등에서 `%APPDATA%`가 정책으로 잠겨 있으면 저장이 안 될 수 있다 — 이 경우는 관리자 문의가 맞다.
 <!-- @endplatform -->
 
 ---
 
 <!-- @platform:linux -->
-**🐧 Linux** — §11–§14 are Linux-only. Windows has no GTK IM module, no Flatpak, no Snap, and no resident daemon.
+**🐧 리눅스** — §11~§14는 리눅스 전용이다. Windows에는 GTK IM 모듈·Flatpak·Snap·상주 데몬이 모두 없다.
 
-## 11. "Keys are locked (ghostty/terminal)"
+## 11. "키 입력 자체가 잠겼다 (ghostty/터미널)"
 
-Symptom: after one keystroke, the terminal freezes IME-wise.
+증상: 한 키만 친 뒤 화면이 멈춘 듯 키가 안 먹힘.
 
-### Cause
+### 원인
 
-Missing `preedit-end` signal in GTK3/4 IM (a 0.1.x leftover; resolved in 0.2.0 via the `unim_emit_preedit` helper).
+GTK3/4 IM의 `preedit-end` 시그널 누락으로 ghostty가 IM 잠금 상태에 빠짐(0.1.x 잔존 이슈, 0.2.0에서 `unim_emit_preedit` 헬퍼로 해결).
 
-### Fix
+### 처방
 
 ```bash
-unim-cli --version       # 0.2.0+ contains the fix
+# 0.2.0 빌드인지 확인
+dpkg -l | grep unim       # 또는 unim-cli --version
+unim-cli --version        # 0.2.0 이상이면 해결됨
 ```
 
-If 0.1.x, rebuild and reinstall: `make build && sudo make install`.
+`0.1.x`이면 `make build && sudo make install` 후 IM 모듈 갱신.
 
 ---
 
-## 12. "Korean broken in Flatpak apps (Telegram, VS Code)"
+## 12. "Flatpak 앱(Telegram, VS Code)에서 한글 안 됨"
 
-### Diagnosis
+### 진단
 
 ```bash
 flatpak list --columns=application,environment | grep -E 'GTK_IM|QT_IM'
 ```
 
-### Fix
+### 처방
 
-In a Wayland session (GNOME, KDE, Sway, …) the host's IM env vars leak into the Flatpak sandbox and block input. Auto-handling should clear them.
+Wayland 세션(GNOME·KDE·Sway 등)에서는 호스트 환경변수가 Flatpak 샌드박스에 새어들면 입력이 막힌다. 자동 처리가 작동했으면 비어 있어야 한다.
 
 ```bash
-# Verify auto-handling worked
+# 자동 처리 확인 — daemon 시작 로그
 journalctl --user -u unim-daemon | grep -i flatpak
-# These two lines mean OK:
+# 다음 두 줄이 보이면 정상:
 #   [Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)
 #   [Flatpak] IM 환경변수 override 완료 (...)
-#   (the daemon logs in Korean: "Wayland detected — applying Flatpak IM override (once)" / "override done")
 
-# Manual fallback
+# 수동 적용
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 flatpak kill org.telegram.desktop
 ```
 
-Auto-handling does not run in an X11 session (since 0.5.1 it runs in every Wayland session). In an X11 session, Flatpak **Qt** apps need a per-app `QT_IM_MODULE=ibus` to type Korean — see [user guide §3.1](../user-guide/README.md#31-flatpaksnap-apps-that-fail-to-type-korean).
+X11 세션에서는 자동 처리가 발동하지 않는다(0.5.1 부터 모든 Wayland 세션에서 발동). X11 세션의 Flatpak **Qt** 앱은 앱별로 `QT_IM_MODULE=ibus` 를 줘야 한글이 입력된다 — [사용자 안내서 §3.1](../user-guide/README.md#31-flatpaksnap-앱에서-한글이-안-나올-때).
 
-> ⚠️ **Persists after uninstalling UNIM**: this override is written permanently to your per-user `~/.local/share/flatpak/overrides/global` file and is not reverted automatically when the `unim` package is removed. If you switch to another input method and Flatpak apps start misbehaving, unset it yourself:
+> ⚠️ **UNIM 제거 후에도 남는다**: 이 override는 사용자 전역 `~/.local/share/flatpak/overrides/global`에 영구히 기록되며, `unim` 패키지를 삭제해도 자동으로 원복되지 않는다. 다른 입력기로 옮긴 뒤 Flatpak 앱 입력이 이상하면 아래 명령으로 직접 해제해야 한다.
 > ```bash
 > flatpak override --user --unset-env=QT_IM_MODULE --unset-env=GTK_IM_MODULE
 > ```
 
 ---
 
-## 12-1. "Switching windows during composition drops the composing text"
+## 12-1. "조합 중에 창을 바꾸면 쓰던 글자가 사라짐"
 
-### Cause
+### 원인
 
-An upstream limit the input method cannot fix.
+입력기가 고칠 수 없는 상류 제약이다.
 
-- **GNOME 48 and later**: opening the overview with the Super key, or another window coming to the front by itself, drops the composing text — a mutter bug ([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1).
-- **`input-method-v2` compositors such as sway and labwc**: moving to another window drops the composing text — the protocol offers no way to commit the composition of a window that lost focus.
+- **GNOME 48 이상**: 조합 중에 Super 키로 개요를 열거나 다른 창이 저절로 앞으로 나오면 조합 중 글자가 사라진다 — mutter 결함([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Alt+Tab·Alt+Esc·Super+Tab 으로 바꾸면 남는다(GNOME 48.7·50.1 에서 확인).
+- **sway·labwc 등 `input-method-v2` 컴포지터**: 창을 옮기면 조합 중 글자가 사라진다 — 프로토콜이 포커스를 잃은 창의 조합을 확정할 길을 주지 않는다.
 
-(The UNIM-side bug that dropped composing text on focus changes across Wayland was fixed in 0.5.1.)
+(Wayland 전반에서 창을 옮기면 조합 글자가 사라지던 UNIM 쪽 결함은 0.5.1 에서 고쳤다.)
 
-### Fix
+### 처방
 
-Commit with `Space` or `Enter` before switching windows, or on GNOME switch with Alt+Tab or a mouse click.
+창을 바꾸기 전에 `Space`·`Enter` 로 조합을 확정하거나, GNOME 에서는 Alt+Tab 이나 마우스 클릭으로 창을 바꾼다.
 
 ---
 
-## 13. "Korean broken in Snap apps"
+## 13. "Snap 앱에서 한글 안 됨"
 
-Snap inherits host env vars but offers no global-override mechanism.
+Snap은 호스트 환경변수를 그대로 상속하지만 전역 override 메커니즘이 없다.
 
-### Fix
+### 처방
 
-Conditional export in `~/.profile`:
+`~/.profile`에 조건부 export:
 
 ```bash
 if [ "$XDG_SESSION_TYPE" = "wayland" ] && echo "$XDG_CURRENT_DESKTOP" | grep -q "GNOME"; then
@@ -676,7 +688,7 @@ fi
 export XMODIFIERS="@im=unim"
 ```
 
-Or per-launch:
+또는 한 번만 띄울 때:
 
 ```bash
 QT_IM_MODULE= GTK_IM_MODULE= snap run telegram-desktop
@@ -684,282 +696,279 @@ QT_IM_MODULE= GTK_IM_MODULE= snap run telegram-desktop
 
 ---
 
-## 14. "Daemon eats too much memory (RSS 500 MB+)"
+## 14. "데몬이 메모리 너무 많이 먹음 (RSS 500MB↑)"
 
-### Diagnosis
+### 진단
 
 ```bash
 grep -E 'VmRSS|VmData|Threads' /proc/$(pidof unim-daemon)/status
 cat /proc/$(pidof unim-daemon)/smaps_rollup | grep -E 'Rss|Anonymous'
 ```
 
-### Fix
+### 처방
 
-UNIM 0.2.0 ships with `tikv_jemallocator` + `MALLOC_ARENA_MAX=2` + a 60-second `malloc_trim(0)` task, which keeps RSS in the low MB. If you still cross 500 MB:
+UNIM 0.2.0은 `tikv_jemallocator` + `MALLOC_ARENA_MAX=2` + 60초 주기 `malloc_trim(0)`로 1MB 단위 안정 운영을 보장한다. 그럼에도 RSS가 500MB를 초과하면:
 
 ```bash
-# Quick recovery
+# 임시 회복
 systemctl --user restart unim-daemon
 
-# Diagnostics for an issue report
+# 진단 데이터 수집 (이슈 보고용)
 ps -o pid,rss,vsz,cmd $(pidof unim-daemon)
 journalctl --user -u unim-daemon -n 500 > unim-mem.log
 ```
 
-[`AGENTS.md` §Memory rules](../../dev/architecture/AGENTS.md) lists the regression-banned items and diagnostic commands.
+[`AGENTS.md` §메모리 관리 규칙](../../dev/architecture/AGENTS.md)이 회귀 금지 항목과 진단 명령을 모두 정리해 둔다. 이슈로 보고하면 도움이 된다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 14-W. Reinstall · Repair · Uninstall
+## 14-W. 재설치 · 복구 · 제거
 
-UNIM for Windows ships as **a single MSI installer**. When files are damaged or registration has drifted, do not delete things by hand — use the steps below.
+Windows용 UNIM은 **MSI 설치 관리자 하나**로 배포된다. 파일이 깨졌거나 등록이 어긋났을 때 손으로 지우지 말고 아래 순서를 쓴다.
 
-### Repair (restore files and registration)
+### 복구 (파일·등록을 원래대로)
 
-Run the MSI file you downloaded again; the installer offers a **Repair** option. If you no longer have the file, download the same version from [GitHub Releases](https://github.com/from104/unim/releases).
+받아 둔 MSI 파일을 다시 실행하면 설치 관리자가 **복구(Repair)** 옵션을 제공한다. MSI 파일이 없으면 [GitHub Releases](https://github.com/from104/unim/releases)에서 같은 버전을 다시 받는다.
 
-### Reinstall (including upgrades)
+### 재설치 (버전 올리기 포함)
 
-Just run the new MSI. It replaces the previous version — there is no need to uninstall first.
+새 MSI를 그냥 실행하면 이전 버전을 덮어쓴다. 먼저 지울 필요 없다.
 
-### Uninstall
+### 제거
 
-`Settings` → `Apps` → `Installed apps` → **UNIM Korean IME** → `Uninstall`. The **Uninstall UNIM** shortcut in the **UNIM** Start-menu folder does the same thing.
+`설정` → `앱` → `설치된 앱` → **UNIM Korean IME** → `제거`. 시작 메뉴 **UNIM** 폴더의 **Uninstall UNIM** 바로 가기도 같은 일을 한다.
 
-### Re-register only
+### 등록만 다시 하기
 
-Use this when the files are fine but UNIM has disappeared from the input-method list. Run `register-tsf.bat` from the install folder **as Administrator** (see §2-W). To undo, run `unregister-tsf.bat`.
+파일은 멀쩡한데 입력기 목록에서만 사라진 경우다. 설치 폴더의 `register-tsf.bat`을 **관리자 권한**으로 실행한다(§2-W 참고). 되돌리려면 `unregister-tsf.bat`.
 
-### What is in the install folder
+### 설치 폴더에 들어 있는 것
 
-The default path is `C:\Program Files\UNIM\`.
+기본 경로는 `C:\Program Files\UNIM\`이다.
 
-| File | Role |
+| 파일 | 역할 |
 |------|------|
-| `unim_tsf.dll` | The input method itself, for 64-bit apps |
-| `unim_tsf32.dll` | The input method itself, for 32-bit apps (KakaoTalk, Hancom, …) |
-| `unim-settings.exe` | Settings app |
-| `unim-popup-win.exe` | Renderer for the Hanja / special-character / emoji popups |
-| `register-tsf.bat` / `unregister-tsf.bat` | Register / unregister the input method (Administrator) |
-| `help\unim-help-ko.html`, `help\unim-help-en.html` | The offline manual you are reading now |
-| `LICENSE.txt`, `NOTICE.txt`, `LICENSES\` | License notices |
+| `unim_tsf.dll` | 64비트 앱용 입력기 본체 |
+| `unim_tsf32.dll` | 32비트 앱(카카오톡·한컴 등)용 입력기 본체 |
+| `unim-settings.exe` | 설정 앱 |
+| `unim-popup-win.exe` | 한자·특수문자·이모지 팝업 렌더러 |
+| `register-tsf.bat` / `unregister-tsf.bat` | 입력기 등록 / 등록 해제 (관리자 권한) |
+| `help\unim-help-ko.html`, `help\unim-help-en.html` | 지금 보고 있는 오프라인 도움말 |
+| `LICENSE.txt`, `NOTICE.txt`, `LICENSES\` | 라이선스 고지 |
 
-> **Your settings are not in this folder.** They are stored per user in `%APPDATA%\unim\` and are **not** removed when you uninstall UNIM. To wipe them too, delete that folder yourself after uninstalling.
+> **설정 파일은 여기 없다.** 설정은 `%APPDATA%\unim\`에 사용자별로 저장되며, UNIM을 제거해도 지워지지 않는다. 완전히 지우고 싶으면 제거 후 이 폴더를 직접 삭제한다.
 <!-- @endplatform -->
 
 ---
 
-## 15. "Moachigi (chord) not recognized correctly"
+## 15. "모아치기(chord)가 제대로 인식 안 됨"
 
-Chord input failures have several possible causes. Work through the items below in order.
+모아치기 관련 문제는 원인이 다양하다. 아래 항목을 순서대로 확인한다.
 
-### 15-1. The active layout does not support moachigi
+### 15-1. 현재 자판이 모아치기를 지원하지 않음
 
-Chord input is only available for layouts that carry `supports_moachigi: true`. Among the built-ins, only the **Ahnmatae layout (ko_3bul_anmatae)** qualifies. **Qwerty Sebeolsik v2** is preserved as a research reference (`docs/references/keymaps/ko_3bul_qwerty_v2.json`); copy it into your user layout folder to enable it as a moachigi-capable user profile.
+모아치기는 `supports_moachigi: true`인 자판에서만 동작한다. 빌트인 중에는 **안마태 자판 (ko_3bul_anmatae)** 만 해당된다. **쿼티형 세벌식 v2** 는 빌트인이 아닌 연구 자료(`docs/references/keymaps/ko_3bul_qwerty_v2.json`)로 보존되며, 사용자 자판 폴더로 복사한 사용자 프로필에서 모아치기 지원을 켤 수 있다.
 
 <!-- @platform:linux -->
-The user layout folder is `~/.config/unim/layouts/` — copy the file to `~/.config/unim/layouts/ko_3bul_qwerty.json`.
+사용자 자판 폴더는 `~/.config/unim/layouts/` 다 — 위 파일을 `~/.config/unim/layouts/ko_3bul_qwerty.json`으로 복사한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-The user layout folder is `%APPDATA%\unim\layouts\` — copy the file to `%APPDATA%\unim\layouts\ko_3bul_qwerty.json`. Create the folder if it does not exist.
+사용자 자판 폴더는 `%APPDATA%\unim\layouts\` 다 — 위 파일을 `%APPDATA%\unim\layouts\ko_3bul_qwerty.json`으로 복사한다. 폴더가 없으면 직접 만든다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
 ```bash
-# Check the active layout
+# 현재 자판 확인
 unim-cli config show | grep -E 'layout|keymap'
 ```
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-Check the active layout in the layout list on the **Layout** page of the settings app (`unim-settings.exe`).
+현재 자판은 설정 앱(`unim-settings.exe`) 「자판」 페이지의 자판 목록에서 확인한다.
 <!-- @endplatform -->
 
-<!-- @platform:linux -->
-If the active layout is not moachigi-capable, switch to one in the GTK settings dialog. The **Moachigi** option group appears automatically once a compatible layout is selected.
-<!-- @endplatform -->
-<!-- @platform:windows -->
-If the active layout is not moachigi-capable, switch to one in the settings app (`unim-settings.exe`). The **Moachigi** option group appears automatically once a compatible layout is selected.
-<!-- @endplatform -->
+출력이 모아치기 지원 자판이 아니라면 설정 앱(`unim-settings`)에서 자판을 변경해야 한다. 모아치기 지원 자판으로 바꾸면 **모아치기** 그룹이 자동으로 나타난다.
 
-### 15-2. chord_window_ms is too short
+### 15-2. chord_window_ms가 너무 짧음
 
-The recommended default for `chord_window_ms` is **60 ms**. If you are new to moachigi or type at a moderate pace, start at **80–100 ms** and lower the value as you become comfortable.
+`chord_window_ms` 기본 권장값은 **60ms**다. 처음 모아치기를 시작하거나 입력 속도가 빠르지 않다면 **80~100ms** 부터 시작해 익숙해지면 줄여 나가는 것이 좋다.
 
 <!-- @platform:linux -->
 ```bash
-# Check current setting
+# 현재 설정값 확인
 unim-cli config show | grep chord-window
 
-# Set to 80 ms
+# 80ms로 변경
 unim-cli config set korean-chord-window-ms 80
 ```
 
-Alternatively, use the settings app (`unim-settings`) → Layout page → Moachigi (chord input) card (shown only for chord-capable layouts) → slider.
+또는 설정 앱(`unim-settings`) 「자판」 페이지의 「모아치기 (모아 입력)」 카드(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-Use the settings app (`unim-settings.exe`) → Layout page → Moachigi (chord input) card (shown only for chord-capable layouts) → slider.
+설정 앱(`unim-settings.exe`) 「자판」 페이지의 「모아치기 (모아 입력)」 카드(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.
 <!-- @endplatform -->
 
-### 15-3. bidirectional_combine is off
+### 15-3. bidirectional_combine이 비활성 상태
 
-If reverse-order jamo combinations do not work (e.g., ᆯ+ᆨ → ᆰ, or ㅎ+ㄱ → ㅋ), the **Bidirectional Jamo Combine** option is disabled.
+자모 역순 결합(예: ᆯ+ᆨ → ᆰ, ㅎ+ㄱ → ㅋ)이 안 된다면 **양방향 자모 결합** 옵션이 꺼져 있는 것이다.
 
 <!-- @platform:linux -->
 ```bash
-# Check current state
+# 현재 상태 확인
 unim-cli config show | grep bidirectional-combine
 
-# Enable
+# 활성화
 unim-cli config set korean-bidirectional-combine true
 ```
 
-Or in the settings app (`unim-settings`) → Layout page → Moachigi (chord input) card → **Bidirectional Jamo Combine** toggle → ON.
+또는 설정 앱(`unim-settings`) 「자판」 페이지 > 모아치기 (모아 입력) > **양방향 자모 결합** 토글을 ON.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-In the settings app (`unim-settings.exe`) → Layout page → Moachigi (chord input) card → **Bidirectional Jamo Combine** toggle → ON.
+설정 앱(`unim-settings.exe`) 「자판」 페이지 > 모아치기 (모아 입력) > **양방향 자모 결합** 토글을 ON.
 <!-- @endplatform -->
 
-### 15-4. Keyboard does not support NKRO (ghosting)
+### 15-4. 키보드가 NKRO를 지원하지 않음 (ghosting)
 
-Standard membrane keyboards are limited to 2–3 KRO (Key Rollover). When more keys are pressed simultaneously than the keyboard can report, the extras are silently dropped — this is called **ghosting**. Symptoms include chords that are consistently incomplete or produce the wrong jamo.
+일반 멤브레인 키보드는 2~3 KRO(Key Rollover) 한계로 인해 여러 키를 동시에 눌렀을 때 일부 키가 운영체제에 전달되지 않는다(ghosting). chord가 누락되거나 엉뚱한 자모로 조합된다면 키보드 자체가 동시 입력을 지원하지 못하는 것일 수 있다.
 
-Self-diagnosis:
+자가 진단:
 
 <!-- @platform:linux -->
 ```sh
-# Check simultaneous key events on X11
+# X11 환경에서 동시 키 이벤트 확인
 xev -event keyboard
 ```
 
-On Wayland, use `wev` instead of `xev` (`apt install wev` or equivalent).
+Wayland 환경에서는 `xev` 대신 `wev` 사용 (`apt install wev` 또는 동등).
 
-Focus the window that appears, then press all keys in your chord at once. The terminal must print one `KeyPress event` per key. You can also use an online key tester such as [keyboardchecker.com](https://keyboardchecker.com).
+나타나는 창에 포커스를 두고 chord에서 사용하는 키를 모두 동시에 누른다. 터미널에 `KeyPress event`가 키 수만큼 모두 찍혀야 한다. 또는 브라우저에서 [keyboardchecker.com](https://keyboardchecker.com) 등 온라인 키 테스터를 사용한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-Open an online key tester such as [keyboardchecker.com](https://keyboardchecker.com) in your browser, then press all keys in your chord at once. **Every** key you pressed must register. If any are dropped, that is the keyboard's own simultaneous-key limit (ghosting) — no UNIM setting can work around it.
+브라우저에서 [keyboardchecker.com](https://keyboardchecker.com) 등 온라인 키 테스터를 연 뒤, chord에서 사용하는 키를 모두 동시에 누른다. 누른 키가 **전부** 눌린 것으로 표시돼야 한다. 하나라도 빠지면 키보드 자체의 동시 입력 한계(ghosting)다 — UNIM 설정으로는 해결되지 않는다.
 <!-- @endplatform -->
 
-Fix: use a gaming keyboard or a mechanical keyboard in NKRO mode. See [Ahnmatae keyboard guide — Keyboard Compatibility](../keymaps/anmatae.en.md#keyboard-compatibility-nkro-recommended) for details.
+해결: 게이밍 키보드 또는 메커니컬 키보드의 NKRO 모드 사용 권장. 자세한 내용은 [안마태 자판 가이드 — 키보드 호환성](../keymaps/anmatae.md#키보드-호환성-nkro-권장) 참고.
 
-### 15-5. Low USB polling rate (125 Hz = 8 ms resolution)
+### 15-5. USB 폴링 레이트 낮음 (125Hz = 8ms 분해능)
 
-The default USB polling rate is 125 Hz (one report every 8 ms). If `chord_window_ms` is set to 10–30 ms, the polling interval itself occupies most of the window, causing some chord keys to be missed.
+USB 키보드의 기본 폴링 레이트는 125Hz(= 8ms 간격)다. `chord_window_ms`를 10~30ms처럼 짧게 설정하면 폴링 주기 자체가 윈도우의 상당 부분을 차지해 일부 키를 놓칠 수 있다.
 
-Fix:
+해결:
 
-- Raise `chord_window_ms` to **60 ms or higher** to accommodate polling latency.
-- Switch to a 1000 Hz gaming keyboard, or try a different USB port.
+- `chord_window_ms`를 **60ms 이상**으로 올려 폴링 지연 여유분 확보.
+- 1000Hz 폴링 지원 게이밍 키보드 사용, 또는 USB 포트 변경.
 
 ---
 
-## 15-1. "No voice model yet" appears, or the model download fails
+## 15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다
 
 <!-- @platform:linux -->
-**🐧 Linux** (voice input is only available where the `unim-voice` package is installed separately)
+**🐧 리눅스** (음성 입력은 `unim-voice` 패키지를 따로 설치한 환경에서만 쓴다)
 
-**Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings". Or a model download ends with an error.
+**증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**Diagnosis**: the speech model file is not in the package; you download it once. First check whether a model is already there.
+**진단**: 음성 인식 모델 파일은 패키지에 들어 있지 않고 처음 한 번 받아야 한다. 받은 모델이 있는지부터 본다.
 
 ```bash
-unim-cli voice model list     # not downloaded / interrupted / installed
+unim-cli voice model list     # 받지 않음 / 받다 멈춤 / 설치됨
 ls -lh ~/.local/share/unim/models/
 ```
 
-**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on cohere-transcribe-2.0 if you have a graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
+**해결**: 막대를 누르면 설정 앱이 열린다(또는 설정 앱의 「음성 입력 → 인식 모델 파일」). 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 를 「받기…」 하고, 동의창을 읽은 뒤 「받기」를 누른다. 터미널이면 `unim-cli voice model download <id>` 다. 자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README.md#인식-모델-받기)에 있다. 다 받으면 음성 서비스가 알아서 다시 시작되니 음성 입력을 다시 켜면 된다.
 
-If the download fails, match the error message:
+받기가 실패할 때는 오류 문구로 가른다.
 
-| Message | Cause | Fix |
+| 문구 | 원인 | 해결 |
 |---|---|---|
-| Could not connect to the internet | Network is down, or a proxy is not configured | Check the connection. Behind a proxy, set `HTTPS_PROXY` in the terminal and run `unim-cli voice model download <id>` there (open the settings app from a session that has the variable). Downloading again resumes |
-| The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space in your home folder (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
-| The downloaded file is damaged | The file got corrupted and its checksum does not match | Run `unim-cli voice model remove <id> --yes`, then download again |
-| Downloading in another window | The settings app or a terminal is already downloading that model | Wait for it. If it looks stuck, close that window and try again |
-| Could not write the file | No write permission on `~/.local/share/unim/models/` | Check the folder's owner and permissions |
-| The voice package (unim-voice) is missing / too old | `unim-voice` is not installed or is an old version | Install it, or update it to the same 0.5.x version |
+| 인터넷에 연결하지 못했어요 | 네트워크가 끊겼거나 프록시 설정이 없다 | 연결을 확인한다. 프록시를 쓰면 `HTTPS_PROXY` 를 설정한 터미널에서 `unim-cli voice model download <id>` 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다 |
+| 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
+| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 40MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 받은 파일이 손상됐어요 | 받는 중 파일이 깨져 체크섬이 맞지 않는다 | `unim-cli voice model remove <id> --yes` 로 지우고 다시 받는다 |
+| 다른 창에서 받는 중이에요 | 설정 앱이나 터미널에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다 |
+| 파일을 쓰지 못했어요 | `~/.local/share/unim/models/` 에 쓸 권한이 없다 | 폴더 소유자·권한을 확인한다 |
+| 음성 입력 패키지(unim-voice)가 없어요 / 오래돼 받을 수 없어요 | `unim-voice` 가 없거나 옛 버전이다 | 설치하거나 같은 0.5.x 버전으로 올린다 |
 
-Note: downloaded files live in `~/.local/share/unim/models/`, and a file with the same name that you put there yourself is recognized too. If the bar still complains although `unim-cli voice model list` says "installed", turn voice input off and on again, and if that does not help, log out and back in.
+참고: 받은 파일은 `~/.local/share/unim/models/` 에 있고, 직접 넣어 둔 같은 이름의 파일도 인식한다. 이미 받았는데도 막대가 같은 말을 한다면 `unim-cli voice model list` 에서 「설치됨」인지 확인하고, 맞다면 음성 입력을 껐다 다시 켜 보고, 그래도 같으면 로그아웃했다가 다시 로그인한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-**Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
+**증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
+**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
 
-If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
+받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.
 
-| Message | Cause | Fix |
+| 문구 | 원인 | 해결 |
 |---|---|---|
-| Could not connect to the internet | Network is down | Check the connection and press "Download…" again; it resumes |
-| The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
-| The downloaded file is damaged | The checksum does not match | Delete that model in the same card, then download again |
-| Downloading in another window | The settings app is already downloading that model | Wait for it, or close that window and try again |
+| 인터넷에 연결하지 못했어요 | 네트워크가 끊겼다 | 연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다 |
+| 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
+| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 40MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 받은 파일이 손상됐어요 | 체크섬이 맞지 않는다 | 같은 카드에서 그 모델을 지우고 다시 받는다 |
+| 다른 창에서 받는 중이에요 | 설정 앱에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다리거나 그 창을 닫고 다시 시도한다 |
 
-Note: downloaded files live in `%LOCALAPPDATA%\unim\models\`, and a file with the same name that you put there yourself is recognized too. If the voice bar still complains although the card says the model is installed, turn voice input off and on again, then sign out and back in.
+참고: 받은 파일은 `%LOCALAPPDATA%\unim\models\` 에 있고, 직접 넣어 둔 같은 이름의 파일도 인식한다. 카드에 「설치됨」으로 보이는데도 막대가 같은 말을 한다면 음성 입력을 껐다 다시 켜 보고, 그래도 같으면 로그아웃했다가 다시 로그인한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 ---
 
-## 15-2. Windows — voice input does not work
+## 15-2. Windows — 음성 입력이 안 된다
 
 **🪟 Windows**
 
-Since 0.5.2, voice input is installed together with UNIM. Check the symptoms in order.
+음성 입력은 0.5.2 부터 UNIM 에 함께 설치된다. 증상별로 위에서부터 확인한다.
 
-1. **The voice bar does not appear or the hotkey does nothing** — the voice bar and hotkey do not appear until a recognition model is downloaded. Download one on the Voice Input page of the settings app; they appear a few seconds later. If a model is present and the bar is still missing, check that "Show the voice bar on screen" is on. If the page says "Voice input files are missing", reinstall UNIM.
-2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you installed or updated UNIM keep the old input-method DLL until restarted. **Restart those apps, or sign out and back in, or reboot.** If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
-3. **A "Can't use the microphone" notice appears** (shown as 「마이크를 쓸 수 없어요」 on a Korean system) — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.
-4. **The hotkey (`Ctrl+Shift+Insert`) does nothing** — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.
-5. **It does not work in a password field** — intended. Dictated text is never entered into password fields, including Chromium password fields.
-6. **"음성 모델이 없어요" (No voice model yet) / model download fails** — download the model in the settings app (see the Windows part of [15-1](#15-1-no-voice-model-yet-appears-or-the-model-download-fails)). Model files live in `%LOCALAPPDATA%\unim\models\`.
+1. **음성 막대가 안 뜨거나 단축키가 반응하지 않는다** — 인식 모델을 받기 전에는 음성 막대와 단축키가 나타나지 않는다. 설정 앱 「음성 입력」 페이지에서 모델을 받으면 몇 초 안에 나타난다. 모델이 있는데도 안 뜨면 「화면에 음성 막대 띄우기」 가 켜져 있는지 본다. 「음성 입력 구성요소가 없어요」 안내가 보이면 UNIM 을 다시 설치한다.
+2. **음성은 인식되는 것 같은데 앱에 글자가 안 들어간다** — UNIM 을 설치하거나 업데이트할 때 **이미 켜 둔 앱**은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다. **그 앱을 다시 켜거나, 로그아웃 후 다시 로그인하거나, 재부팅**한다. 그래도 안 되면 그 앱 안에서 입력 중인 칸을 클릭해 포커스를 준 뒤 다시 켠다. 비밀번호 칸·입력 칸이 아닌 곳·앞 창이 바뀐 경우에는 일부러 넣지 않는다.
+3. **「마이크를 쓸 수 없어요」 안내가 뜬다** — Windows 개인 정보 설정에서 마이크가 막힌 것이다. 안내를 누르면 마이크 개인 정보 설정이 열린다. 「마이크 액세스」 와 「앱이 마이크에 액세스하도록 허용」(데스크톱 앱 포함)을 켠다. 「마이크를 다른 앱이 쓰고 있어요」 면 그 앱을 닫고, 「마이크가 없어요」 면 마이크를 연결한다.
+4. **단축키(`Ctrl+Shift+Insert`)가 안 먹는다** — 다른 프로그램이 같은 키를 쓰고 있을 수 있다. 등록에 실패하면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾼다.
+5. **비밀번호 칸에서 안 된다** — 의도된 동작이다. 크로미엄 계열 앱의 비밀번호 칸을 포함해 비밀번호 칸에는 음성 글자를 넣지 않는다.
+6. **「음성 모델이 없어요」 / 모델 받기 실패** — 설정 앱에서 모델을 받는다([15-1](#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)과 같다). 모델 파일은 `%LOCALAPPDATA%\unim\models\` 에 있다.
 
-When reporting an issue, attach `%TEMP%\unim-popup-win.log` and `%TEMP%\unim-voice.log` (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with `install.ps1`, also attach `%TEMP%\unim-install.log`.
+이슈로 보고할 때는 `%TEMP%\unim-popup-win.log` 와 `%TEMP%\unim-voice.log`(인식·모델·단축키·마이크 오류가 여기에 남는다)를 첨부한다. `install.ps1` 로 설치하다 문제가 났다면 `%TEMP%\unim-install.log` 도 첨부한다.
 <!-- @endplatform -->
 
-## Build failure
+## 빌드 실패
 
 <!-- @platform:windows -->
-**🪟 Windows** — UNIM for Windows is distributed **only as an MSI installer**; there is no reason for an end user to build from source. If the installation itself failed, see "Reinstall · Repair · Uninstall" above. Developers building from source should refer to the `docs/dev/windows/` documents in the repository.
+**🪟 Windows** — Windows용 UNIM은 **MSI 설치 관리자로만** 배포된다. 일반 사용자가 소스를 빌드할 일은 없다. 설치 자체가 실패했다면 위 「재설치 · 복구 · 제거」 절을 본다. 소스에서 빌드하려는 개발자는 저장소의 `docs/dev/windows/` 문서를 참고한다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
+
+### 일반 빌드 실패
 
 ```bash
 make clean
 make build 2>&1 | tee /tmp/unim-build.log
 ```
 
-| Error | Cause | Fix |
+| 에러 메시지 | 원인 | 처방 |
 |------|------|------|
-| `lock file version 4 requires '-Znext-lockfile-bump'` | cargo 1.75 (old) | `rustup update stable` to get cargo 1.95+ |
-| `gtk4/libadwaita not found` | Dev headers missing | `sudo apt install libgtk-4-dev libadwaita-1-dev` |
-| `Qt6Core not found` | Qt6 dev missing | `sudo apt install qt6-base-dev` |
-| `cxx-qt build error` | Qt header path mismatch | Inspect `pkg-config --cflags Qt6Core` |
-| Any warnings | UNIM enforces zero-warning | File the warning verbatim as an issue |
+| `lock file version 4 requires '-Znext-lockfile-bump'` | cargo 1.75 등 구 버전 | `rustup update stable`로 cargo 1.95+ 사용 |
+| `gtk4/libadwaita not found` | 개발 헤더 누락 | `sudo apt install libgtk-4-dev libadwaita-1-dev` |
+| `Qt6Core not found` | Qt6 dev 누락 | `sudo apt install qt6-base-dev` |
+| `cxx-qt build error` | Qt 헤더 경로 어긋남 | `pkg-config --cflags Qt6Core` 확인 |
+| 경고 발생 | UNIM은 zero-warning 정책 | 경고 메시지 그대로 이슈로 보고 |
 
-> The canonical build command is `make build`. `cargo build --workspace` alone misses the C/C++ frontends.
+> 빌드 명령은 `make build`가 정본. `cargo build --workspace`만으로는 C/C++ 프론트엔드가 빠진다.
 <!-- @endplatform -->
 
 ---
 
-## Diagnostic bundle (for issue reports)
+## 진단 데이터 수집 (이슈 보고 시 필수)
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
 ```bash
 {
@@ -978,21 +987,21 @@ make build 2>&1 | tee /tmp/unim-build.log
 } > unim-report.txt
 ```
 
-Attach `unim-report.txt` to your issue. Skim it once first — passwords/tokens are unlikely to be in the log, but a quick check is wise.
+이 `unim-report.txt`를 이슈에 첨부하면 진단이 빨라진다. 비밀번호·토큰이 로그에 들어갔을 가능성은 낮지만, 첨부 전에 한 번 훑어보길 권장.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Including these five things with your issue makes diagnosis far faster.
+이슈를 올릴 때 아래 다섯 가지를 함께 적어 주면 진단이 훨씬 빨라진다.
 
-1. **Windows version** — `Win`+`R` → `winver`. Report the version and build number from the dialog.
-2. **UNIM version** — from the settings app (`unim-settings.exe`), or the `About` item in the UNIM language-bar button menu.
-3. **Name and version of the app where it happens** — this matters most, since behavior varies per app. Whether the app is 32-bit or 64-bit also helps (Task Manager → Details → right-click the process → `Properties`).
-4. **Configuration file** — `%APPDATA%\unim\config.json`.
-5. **Diagnostic log** — turn on `UNIM_DEBUG_LOG` as described at the top of this document, reproduce the symptom, then collect `%TEMP%\unim-tsf.log`. For popup problems, include `%TEMP%\unim-popup-win.log` as well.
+1. **Windows 버전** — `Win`+`R` → `winver` 입력. 나오는 창의 버전·빌드 번호.
+2. **UNIM 버전** — 설정 앱(`unim-settings.exe`) 또는 언어바 UNIM 버튼 메뉴의 `정보`.
+3. **증상이 나는 앱의 이름과 버전** — 앱마다 동작이 다르므로 이게 가장 중요하다. 32비트 앱인지 64비트 앱인지도 알면 좋다(작업 관리자 → 세부 정보 → 프로세스 우클릭 → `속성`).
+4. **설정 파일** — `%APPDATA%\unim\config.json`.
+5. **진단 로그** — 문서 맨 위 절차대로 `UNIM_DEBUG_LOG`를 켜고 증상을 재현한 뒤 `%TEMP%\unim-tsf.log`. 팝업 문제면 `%TEMP%\unim-popup-win.log`도 함께.
 
-Pasting this into a Command Prompt gathers the logs onto your Desktop:
+아래를 명령 프롬프트에 붙여넣으면 바탕 화면에 로그가 모인다.
 
 ```bat
 copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
@@ -1000,183 +1009,172 @@ copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
 copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 ```
 
-> ⚠️ **Open and skim the files before attaching them.** If you also had `UNIM_DEBUG_CONTENT` on, the text you actually typed is in the log. Remove anything with passwords or personal information before uploading.
+> ⚠️ **첨부 전에 반드시 열어서 훑어본다.** `UNIM_DEBUG_CONTENT`를 함께 켰다면 실제로 입력한 문자열이 로그에 남아 있다. 비밀번호·개인 정보가 보이면 지우고 올린다.
 <!-- @endplatform -->
 
 ---
 
-## Read more
+## 더 읽을 거리
 
-- [FAQ](../faq/README.md) — comparison with other IMEs, coexistence, backup
-- [User manual](../user-guide/README.md) — settings GUI page-by-page
-- [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — behavior spec (developer-oriented)
-- [`AGENTS.md`](../../dev/architecture/AGENTS.md) — architecture and memory rules
+- [FAQ](../faq/README.md) — 다른 IME와의 차이, 동시 설치, 백업 복원
+- [사용자 매뉴얼](../user-guide/README.md) — 설정 GUI 페이지별 상세
+- [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — 동작 명세 (개발자용)
+- [`AGENTS.md`](../../dev/architecture/AGENTS.md) — 아키텍처와 메모리 관리 규칙
 
 ---
 
 <!-- @platform:linux -->
-**🐧 Linux** — §16 and the 0.2.0 release notes below are Linux-only.
+**🐧 리눅스** — 이하 §16과 0.2.0 릴리스 특이 진단은 리눅스 전용이다.
 
-## 16. popup-service debugging (0.3.0+)
+## 16. popup-service 디버깅 (0.3.0+)
 
-### "Hanja / special-character / emoji popup never appears" (GNOME X11 or KDE/Xfce)
+### 증상: 한자·특수문자·이모지 팝업이 전혀 안 뜸 (GNOME X11 또는 KDE/Xfce)
 
-Since 0.3.0, all popups are rendered exclusively by `unim-popup-service`. Even if the daemon is running, popups will not appear if popup-service is not available.
+0.3.0부터 팝업은 `unim-popup-service`가 단독으로 렌더한다. 데몬은 살아 있어도 popup-service가 없으면 팝업이 나타나지 않는다.
 
-#### Diagnostic commands
+#### 진단 명령
 
 ```bash
-# Check whether popup-service process is running
+# popup-service 프로세스 확인
 pgrep -a unim-popup
 
-# Verify the DBus interface is exposed
+# DBus 인터페이스 노출 확인
 busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 
-# Check that the D-Bus service activation file is installed
+# D-Bus 서비스 파일 설치 확인
 ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
    /usr/share/dbus-1/services/org.atit.unim.PopupService.service 2>/dev/null
 ```
 
-#### Fixes
+#### 해결 방법
 
-- If the service file is absent, the **`unim-desktop`** package (which bundles `unim-popup-service` together with the indicator and the legacy settings dialog) is not installed — `unim-popup-service` is not a standalone package.
+- 서비스 파일이 없으면 `unim-popup-service` 실행 파일을 담고 있는 **`unim-desktop`** 패키지(인디케이터와 한 묶음)가 설치되지 않은 것이다. `unim-popup-service` 는 독립 패키지가 아니다.
 
   ```bash
-  # deb (match the version to whatever you actually downloaded)
-  sudo apt install ./unim-desktop_<version>_amd64.deb
-  # or, from source
+  # deb 설치 (버전은 실제 다운로드한 파일명에 맞게)
+  sudo apt install ./unim-desktop_<버전>_amd64.deb
+  # 또는 소스 빌드 후
   sudo make install PREFIX=/usr
   ```
 
-- If the service file exists but popups still do not appear, start the service manually to see log output:
+- 서비스 파일이 있는데도 팝업이 안 뜨면 수동으로 기동해 로그를 확인한다.
 
   ```bash
   UNIM_DEVELOP=1 unim-popup-service &
-  # trigger hanja popup, then check terminal output
+  # 이후 한자 팝업 트리거 → 터미널 로그 확인
   ```
 
-- If `busctl` introspect fails entirely, the service is not responding. Check:
+- `busctl` introspect가 실패하면 `org.atit.unim.PopupService` 자체가 응답하지 않는 것이다. `systemctl --user status unim-popup-service` 또는 `journalctl --user -t unim-popup-service -b --no-pager`로 오류 원인을 확인한다.
 
-  ```bash
-  systemctl --user status unim-popup-service
-  journalctl --user -t unim-popup-service -b --no-pager
-  ```
+### 증상: 팝업이 클릭하자마자 바로 닫힘
 
-### "Popup closes immediately when I click it"
+팝업 **외부** 좌클릭 시 팝업이 닫히는 것은 **의도된 동작**이다. 클릭 이벤트는 아래 창에 그대로 전달된다. 팝업 내부 셀·버튼 영역을 클릭하면 닫히지 않는다. 팝업 내부를 클릭했는데도 닫힌다면 팝업 크기·위치가 잘못 계산된 것이다 — DBus caret 좌표(`caret_rect`) 값을 확인한다.
 
-Clicking **outside** the popup is intentional dismiss behavior — the popup closes and the click event is passed through to the window underneath. Clicking inside a cell or button should not close the popup. If clicking inside the popup dismisses it, the popup position or size is being calculated incorrectly; check the DBus caret coordinates (`caret_rect`).
+### 증상: GNOME Wayland에서 팝업이 두 번 뜸
 
-### "Two popups appear at once on GNOME Wayland"
+`Meta.is_wayland_compositor()` 감지가 실패해 extension PopupView와 popup-service GTK4 팝업이 동시에 열리는 경우다. GNOME Shell 버전을 확인하고, 확장(`unim-gnome@from104.github.io`)을 비활성화 후 재활성화해 본다.
 
-`Meta.is_wayland_compositor()` detection has failed, causing both the extension `PopupView` and the popup-service GTK4 window to render simultaneously. Check your GNOME Shell version, then disable and re-enable the `unim-gnome@from104.github.io` extension.
+### 증상: XIM commit 직후 다음 글자가 안 보인다 (0.5.1 에서 해결)
 
-### "The character after a commit does not show up (XIM)"
+조합 중이던 음절이 확정된 직후 새로 누른 자모가 화면에 안 나타나던 증상이다. 0.4.2 와 0.5.1 에서 고쳤다.
 
-Right after a syllable is committed, the next jamo you type does not appear on screen. Open since 0.3.0, and **the status now differs by path.**
+- **XIM 으로 붙는 앱**: 0.5.1 부터 조합 글자가 다음 키를 기다리지 않고 바로 보인다.
+- **Flatpak·Snap 앱**: XIM 이 아니라 Wayland 의 text-input 이나 IBus 호환 경로로 입력한다. 조합 글자가 보이지 않던 문제는 0.4.2 에서, IBus 포털에 연결하지 못하던 문제는 0.5.1 에서 고쳤다.
 
-**Fixed (2026-08-07)** — for self-hosted XIM clients and OVER-THE-SPOT clients (XTerm, WezTerm). The cause was **not** what this page previously claimed (the xim crate's `commit()` not updating `preedit_started`) — removing that workaround entirely left the symptom unchanged. The real cause is that **ON-THE-SPOT clients stop processing messages once they hit `Commit` while handling a key**, so a new preedit sent after the commit was discarded. XIM now sends the preedit **before** the commit; see the exception in `docs/dev/architecture/IME_BEHAVIOR.md` §8.1.
-
-**Still open (confirmed 2026-08-10)** — when GTK attaches through its XIM module (`im-xim`), the symptom remains and the cause is different. There the input method stalls right after the commit, so **the next character is swallowed for several seconds** (libX11 recovers on its own after a timeout). Sending `PreeditDraw` is what wedges that input context: it stops receiving further keys. Reproduces 3/3.
-
-- **Who hits this**: mostly **Flatpak and Snap apps**. The host's `im-unim.so` is not visible inside the sandbox, so GTK falls back to XIM. Obsidian (Electron) is the common case.
-- **Unaffected**: normally installed GTK/Qt apps (they use the native IM modules), and OVER-THE-SPOT clients such as XTerm and WezTerm.
-- **Workaround today**: none within the sandbox. Installing the same app from a **non-sandboxed package** (deb, AppImage) makes it use the native IM module and the symptom disappears. The IBus compatibility path was substantially repaired in 0.4.0 but does not yet display preedit text, so it is not a usable alternative.
-
-Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input path".
+지금도 이 증상이 보이면 `unim-cli --version` 으로 판을 확인하고 0.5.1 이상으로 올린다. X11 세션의 Flatpak Qt 앱은 따로 설정이 필요하다([사용자 안내서 §3.1](../user-guide/README.md#31-flatpaksnap-앱에서-한글이-안-나올-때)).
 
 ---
 
-## 0.2.0 release-specific notes
+## 0.2.0 릴리스 특이 진단
 
-> Auxiliary diagnostics drafted by manual-test-planner just before the 0.2.0 release. The user-facing sections above (§1–§14) take precedence; this section keeps only supplementary diagnostic tools and regression-watch items.
+> 0.2.0 릴리스 직전 manual-test-planner가 작성한 추가 진단 시나리오. 위 §1–§14와 중복되는 항목은 사용자 README가 우선이며, 아래는 보조 진단 도구·세부 회귀 케이스 위주로만 남긴다.
 
-### A. Diagnostic helpers
+### A. 진단 공통 도구 (보조)
 
-| Command | Purpose |
-| --- | --- |
-| `journalctl --user -u unim -b --no-pager` | Daemon systemd logs (this boot) |
-| `: > ~/.unim-errors.log; UNIM_DEVELOP=1 /usr/libexec/unim-daemon -n --replace &` | Reset log + restart in dev mode |
-| `pgrep -a unim-` | All unim-* processes |
-| `busctl --user introspect org.atit.unim.InputMethod /org/atit/unim/InputMethod` | DBus API surface |
+| 명령 | 용도 |
+|------|------|
+| `journalctl --user -u unim -b --no-pager` | 데몬 systemd 로그 (이번 부팅) |
+| `: > ~/.unim-errors.log; UNIM_DEVELOP=1 /usr/libexec/unim-daemon -n --replace &` | 로그 초기화 + 개발자 모드 재시작 |
+| `pgrep -a unim-` | 모든 unim-* 프로세스 목록 |
+| `busctl --user introspect org.atit.unim.InputMethod /org/atit/unim/InputMethod` | DBus API 노출 확인 |
 
-### B. 0.2.0 regression-watch cases
+### B. 0.2.0에서 회귀 금지 케이스
 
-- gedit double-commit (`늘늘`): focus-out CommitText broadcast — fixed in 0.2.0.
-- English-mode space drop (gedit): fixed via `consumed=true commit=" "` path.
-- AutoTypeFix residual BS (XIM): fixed via N+1 BS model. Chrome preedit edge case is a known SKIP.
-- `tentative_expiry_hours` unit changed days → hours (1..=12) since 0.2.0; existing config auto-migrates.
-- **XIM preedit drop after commit (PARTIALLY FIXED)**: Self-hosted XIM clients and OVER-THE-SPOT were fixed on 2026-08-07 — ON-THE-SPOT clients stop processing messages once they hit `Commit` while handling a key (the long-standing claim that xim's `commit()` fails to update `preedit_started` was a misdiagnosis), so XIM — and only XIM — now sends the preedit before the commit (`IME_BEHAVIOR.md` §8.1). **However, the path where GTK attaches via `im-xim` is still broken as of 2026-08-10, with a different cause**: sending `PreeditDraw` wedges that input context so it receives no further keys (reproduces 3/3). Flatpak and Snap apps are the main victims. Regression watch: `tests/unim-test-xim` and `tests/unim-test-gtk3` (ON-THE-SPOT), `xterm` (OVER-THE-SPOT), plus `tests/unim-test-gtk3` launched with `GTK_IM_MODULE=xim`.
+- **gedit 이중 commit (`늘늘`)**: focus-out 시 CommitText 시그널 broadcasting 회귀가 0.2.0에서 fix됨. 재현 시 `~/.unim-errors.log | grep -i 'commit_text\|focus_out'`.
+- **영문 모드 Space 누락 (gedit)**: 0.2.0에서 `consumed=true commit=" "` 경로로 수정. 회귀 시 `engine_worker.rs` Space 처리 분기 점검.
+- **AutoTypeFix 잔존 BS (XIM)**: 0.2.0 N+1 BS 모델로 수정됨. Chrome preedit edge case는 알려진 SKIP.
+- **`tentative_expiry_hours` 단위**: 0.2.0부터 days→hours로 변경 (1..=12). 기존 config는 자동 마이그레이션.
+- **XIM commit 직후 다음 글자 누락**: 0.5.1 에서 해결했다(`IME_BEHAVIOR.md` §8.1). 회귀 감시: `tests/unim-test-xim`·`tests/unim-test-gtk3`(ON-THE-SPOT), `xterm`(OVER-THE-SPOT), `GTK_IM_MODULE=xim` 으로 띄운 `tests/unim-test-gtk3`.
 
-### C. Multiple daemon instances
+### C. 데몬 다중 인스턴스
 
 - `pkill -9 -x unim-daemon; sleep 1; systemctl --user start unim`
-- Caused by DBus auto-activation overlapping with manual launch. When launching manually, use `--replace`.
+- DBus 자동 활성화 + 수동 실행이 겹치는 경우 발생. 수동 실행 시 `--replace` 플래그 사용.
 
-### D. Hanja popup coordinates
+### D. 한자 popup 좌표
 
-- caret_rect missing → `cursor_y = 0` fallback (see POPUP_SPEC §6.3).
-- 9-cell ↔ 81-cell toggle blocked → period (`.`) key intercepted elsewhere; check keymap.
-- Bookmark (★) sync: `HanjaBookmarkChanged` signal not reaching listeners → `busctl --user monitor org.atit.unim.InputMethod`.
+- caret_rect 미수신: `cursor_y = 0` fallback. POPUP_SPEC §6.3 좌표 소스 확인.
+- 9칸 ↔ 81칸 토글 안 됨: Period(.) 키가 다른 곳에서 가로채짐. 키맵 확인.
+- 책갈피(★) 동기화: `HanjaBookmarkChanged` 시그널 미수신. `busctl --user monitor org.atit.unim.InputMethod`로 시그널 흐름 확인.
 
-### E. CLI Korean text renders garbled
+### E. CLI 한국어 깨짐
 
-- Locale not installed: `sudo locale-gen ko_KR.UTF-8`
-- gettext `.mo` file missing: `ls /usr/share/locale/ko/LC_MESSAGES/unim*.mo`
+- locale 미설치: `sudo locale-gen ko_KR.UTF-8`
+- gettext mo: `ls /usr/share/locale/ko/LC_MESSAGES/unim*.mo`
 
-### F. `unim-cli config set` doesn't show up in the GUI
+### F. `unim-cli config set` 후 GUI 미반영
 
-- The daemon failed to hot-reload on mtime change → `pkill -SIGHUP unim-daemon`
-- Possible 5-point sync breakage → verify the CLI/engine/GUI/locale/DBus all got updated together
+- 데몬이 mtime 핫리로드 못함 → `pkill -SIGHUP unim-daemon`
+- 5지점 sync 깨짐 가능성 → CLI/엔진/GUI/locale/dbus 5점 모두 갱신됐는지 점검.
 
-### G. Environment matrix (reconfirmed for 0.4.0 — originally written for 0.3.0)
+### G. 환경 매트릭스
 
-| Environment | Support | Notes |
-| --- | --- | --- |
-| GNOME Wayland | ✅ Validated | GNOME extension `popup_view.js` (St widgets) renders popups directly |
-| GNOME X11 | ✅ Validated | popup-service GTK4 + GNOME extension assist |
-| X11 + KDE Plasma 5.x | ✅ Validated | popup-service GTK4 |
-| X11 + XFCE / MATE / Cinnamon / LXDE | ✅ Validated | popup-service GTK4 |
-| Wayland + KDE Plasma 5.x | ❌ Unsupported | `gtk4-layer-shell` missing in Ubuntu 24.04 (noble) standard repos → use X11 session or GNOME |
-| Wayland + KDE Plasma 6 | ⚠️ Experimental | Requires `wayland-backend` feature + `libgtk4-layer-shell`. Not exercised in 0.4.0 QA either (unchanged since 0.3.0) |
-| Sway / Hyprland / river (standalone Wayland) | ⚠️ Experimental | Same as above. Possible regressions in popup placement and IME focus handover |
-| Weston etc. reference Wayland | ⚠️ Experimental | Same as above |
+| 환경 | 한글 입력 | 한자·특수문자·이모지 팝업 | 비고 |
+|------|----------|----------|------|
+| GNOME Wayland | ✅ | ✅ | 팝업은 GNOME 확장이 그린다 |
+| GNOME X11 | ✅ | ✅ | 팝업은 `unim-popup-service` |
+| X11 의 KDE Plasma 5.x·XFCE·MATE·Cinnamon·LXDE | ✅ | ✅ | 팝업은 `unim-popup-service` |
+| KDE Plasma 6 Wayland | ✅ (0.5.1 부터) | ❌ 쓸 수 없음 | 시스템 설정의 가상 키보드에서 UNIM 을 고른다 |
+| Sway·labwc (Wayland) | ✅ | ❌ 쓸 수 없음 | `input-method-v2` 로 입력한다 |
+| Hyprland·river 등 (Wayland) | ⚠️ 확인하지 않음 | ❌ 쓸 수 없음 | `input-method-v2` 를 지원하는 컴포지터라야 한다 |
+| KDE Plasma 5.x Wayland | ❌ 지원하지 않음 | ❌ | X11 세션을 쓴다 |
 
-> **0.4.0 reconfirmation**: the table above still holds as of the v0.4.0 release — **pure (non-GNOME) Wayland still does not support the hanja/special-character popup** in this release (a deliberate design constraint, unchanged), and Wayland compositors that don't go through GNOME remain "experimental". Windows (TSF, both 64-bit and 32-bit via `unim_tsf32.dll`) is a newly added **experimental** platform in v0.4.0 and is not included in this table — see [FAQ Q11](../faq/README.md#q11-does-unim-run-on-macos--windows) instead.
+KDE Plasma 6(KWin 6.6.7), GNOME 50.1, Sway 1.11, labwc 0.9.3 의 한글 입력은 화면 없는 세션에서 실제 글쇠로 확인했다(2026-12-15). GNOME 이 아닌 Wayland 에서 팝업을 쓸 수 없는 것은 배포 꾸러미에 `gtk4-layer-shell` 기능이 없기 때문이다. 소스에서 `wayland-backend` 기능을 켜고 빌드할 수 있으나 시험하지 않았다. 음성 막대도 같은 이유로 그려지지 않는다. Windows 는 이 표에 넣지 않았다([FAQ Q11](../faq/README.md#q11-unim은-macoswindows에서도-되나)).
 
-⚠️ For issues on experimental environments, please file a bug at [GitHub Issues](https://github.com/from104/unim/issues).
+표와 다른 점을 발견하면 [GitHub Issues](https://github.com/from104/unim/issues) 로 제보 부탁드립니다.
 
-### H. Log-analysis slash command
+### H. 로그 분석 슬래시 명령
 
 ```bash
-# If you're using Claude Code
+# Claude Code 사용 시
 /unim-log
 ```
-→ automatically classifies, summarizes, and diagnoses `~/.unim-errors.log`.
+→ `~/.unim-errors.log` 자동 분류·요약·진단.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Known Windows limitations (v0.5.2)
+## 16-W. Windows 알려진 제한 (v0.5.3)
 
-Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.2. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
+Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.3 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
 
-| Item | Status | Notes |
-|------|--------|-------|
-| Composition breaks / previous character lost in some apps | ⚠️ Known limitation | Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W |
-| Windows Defender flags `unim_tsf.dll` as a trojan (`*.B!ml` ML heuristic) | ⚠️ Known false positive | No hooking/injection APIs in the binary — the trigger is an unsigned DLL, not actual behavior. See §4-W |
-| Console / terminal-style apps | ⚠️ Varies by app | Depends on which input mechanism the app uses. Standard text apps (Notepad, Edge) are the reference behavior |
-| 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
-| Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
-| Word-level composition in legacy-input (IMM32) apps | ⚠️ Known limitation | Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character |
-| Fields where snippets do not expand | ⚠️ Known limitation | Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of `..` are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has line breaks or tabs, or more than 500 characters. This is deliberate, so the wrong text is never deleted |
-| Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
-| `unim-cli` command-line tool | ⚠️ Partial | Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit |
-| Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |
-| Settings applying instantly | ⚠️ Focus-driven | With no daemon to push settings out, you must leave and re-enter the app you are typing in. See §10 |
-| Diagnostic commands from the Linux docs | ❌ Not applicable | `systemctl`, `journalctl`, `busctl`, `gsettings`, `im-config` and the `GTK_IM_MODULE` / `QT_IM_MODULE` / `XMODIFIERS` environment variables do not exist on Windows |
+| 항목 | 상태 | 설명 |
+|------|------|------|
+| 일부 앱에서 조합 끊김·직전 글자 삭제 | ⚠️ 알려진 제한 | 앱이 조합 문자열을 직접 그리지 않을 때 쓰이는 Windows 호환 계층(CUAS)의 동작 차이. UNIM이 폴백으로 대응하지만 모든 앱에서 완전하지는 않다. §3-W 참고 |
+| Windows Defender가 `unim_tsf.dll`을 트로이목마로 오판 (`*.B!ml` ML 휴리스틱) | ⚠️ 알려진 오탐 | 바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고 |
+| 콘솔·터미널 계열 앱 | ⚠️ 앱마다 다름 | 앱이 어떤 입력 방식을 쓰느냐에 따라 동작이 갈린다. 표준 텍스트 앱(메모장·Edge)이 기준 동작이다 |
+| 카카오톡·한글(한컴) 등 32비트 앱 | ✅ 지원 (제한적 검증) | 32비트 입력기(`unim_tsf32.dll`)를 함께 설치해 대응한다. 안 보이면 §2-W |
+| 32비트 앱에서의 개별 증상 | ❓ 미확인 | 한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다 |
+| 옛 입력 방식(IMM32) 앱의 단어 단위 조합 | ⚠️ 알려진 제한 | 카카오톡·한글(한컴)·텔레그램처럼 IMM32 로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합한다. 그 경로는 조합 중 글자를 한 자만 다룬다 |
+| 상용구가 바뀌지 않는 칸 | ⚠️ 알려진 제한 | WinForms 등 표준 옛 입력란에서는 확장하지 않는다. IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 `..` 의 두 점을 0.25초 안에 이어 쳤을 때만 바뀌고, 도중에 마우스를 움직이거나 누르면, 또는 내용에 줄바꿈이나 탭이 있거나 500자를 넘으면 바뀌지 않는다. 엉뚱한 글을 지우지 않으려는 의도된 동작이다 |
+| 트레이 아이콘 / 상주 인디케이터 | ❌ 없음 | Windows에서는 **언어바(입력 표시기)의 UNIM 버튼**이 그 역할을 한다 |
+| `unim-cli` 명령줄 도구 | ⚠️ 일부 | 0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, `voice model` 명령은 되고, 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 끝난다 |
+| Microsoft Store(UWP) 같은 샌드박스 앱 | ⚠️ 알려진 제한 | 「모든 창이 한/영 상태 공유」(`mode_sharing: Global`, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다 |
+| 설정 변경의 즉시 반영 | ⚠️ 포커스 기준 | 데몬이 없어 설정을 밀어 주지 못한다. 입력할 앱을 한 번 벗어났다 돌아와야 반영된다. §10 참고 |
+| 리눅스 문서의 진단 명령 | ❌ 해당 없음 | `systemctl` · `journalctl` · `busctl` · `gsettings` · `im-config` 같은 명령과 `GTK_IM_MODULE` · `QT_IM_MODULE` · `XMODIFIERS` 환경 변수는 Windows에 존재하지 않는다 |
 
-### Reporting
+### 제보할 때
 
-File the **app name and version** together with the logs from "Diagnostic bundle" above at [GitHub Issues](https://github.com/from104/unim/issues). Compatibility on Windows varies from app to app, so real-world reports are the single most useful contribution.
+[GitHub Issues](https://github.com/from104/unim/issues)에 **앱 이름·버전**과 위 「진단 데이터 수집」의 로그를 함께 올려 주면 대응 목록에 넣을 수 있다. Windows 쪽은 앱마다 궁합이 갈려서, 실제 사용 보고가 가장 큰 도움이 된다.
 <!-- @endplatform -->

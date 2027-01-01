@@ -287,7 +287,7 @@ impl UnimTextService {
         }
         {
             let engine = self.engine.lock().unwrap();
-            if !engine.is_hanja_key(keycode)
+            if !engine.is_hanja_press(keycode, crate::key_handler::get_modifier_state())
                 || engine.is_composing()
                 || engine.is_hanja_mode()
                 || engine.is_special_char_mode()
@@ -763,6 +763,11 @@ impl UnimTextService {
         // 모음 끌어오기도 터미널에서는 대조 없이 앞 글자를 지우므로 같은 때 키열을 버린다.
         if cuas && crate::caret_guard::take_moved() {
             engine.forget_vowel_pull_run();
+            // 최근 확정 음절(한자 단어)도 대조 없이 지우는 근거다. 조합 중 클릭은 앱이 조합을 끝내며
+            // 알려 주므로(`OnCompositionTerminated`), 포인터만 움직인 낱말의 변환은 살려 둔다.
+            if !engine.is_composing() {
+                engine.recent_clear();
+            }
             if desired {
                 engine.snippet_reset();
             }

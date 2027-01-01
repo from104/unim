@@ -38,6 +38,8 @@ pub enum GuiAction {
     UpdateCategory(InputCategory),
     /// 트레이 → `DBus` watcher: 엔진 모드 변경 요청 (true=한국어, false=영어)
     SetGlobalMode(bool),
+    /// 트레이 → `DBus` watcher: 빠른 선택에서 고른 자판·음성 모델을 설정에 쓴다.
+    SetQuickChoice(unim::quick_menu::QuickKind, String),
     /// 설정 다이얼로그 열기
     OpenSettings,
     /// 오프라인 사용자 매뉴얼(HTML) 열기.
@@ -45,6 +47,8 @@ pub enum GuiAction {
     /// 트레이는 툴킷 무관이라 직접 열지 않고 이 액션만 보낸다 — 실제 열기는
     /// 호스트 이벤트 루프(`unim-indicator/src/gtk_ui.rs`)가 `help::open_help` 로 수행.
     OpenHelp,
+    /// 데몬·팝업·음성·인디케이터를 모두 다시 시작. 묻고 실행하는 일은 호스트가 한다.
+    Restart,
     /// 한자 팝업 표시
     ShowHanjaPopup {
         context_path: String,

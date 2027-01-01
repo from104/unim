@@ -1,16 +1,9 @@
 //! 키코드 변환 핫패스
 //!
 //! 매 keystroke 호출되는 [`KeyCode::to_char_for_layout`] 등 hot path 함수와
-//! 플랫폼별 변환 (X11/evdev/Win32), 이름 매핑, 그리고 비-QWERTY 레이아웃의
-//! 물리키 → (lower, upper) 매핑 테이블을 한 곳에 모아 인라인·분기예측을 보존한다.
+//! 플랫폼별 변환 (X11/evdev/Win32), 이름 매핑을 한 곳에 모아 인라인·분기예측을 보존한다.
 //!
 //! 모든 메서드는 [`KeyCode`] 의 동일한 `impl` 블록에 속하며 외부 시그니처 변경 없음.
-
-use std::collections::HashMap;
-
-use std::sync::LazyLock;
-
-use crate::keystroke::get_keymap_json;
 
 use super::KeyCode;
 
@@ -43,6 +36,7 @@ impl KeyCode {
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn from_evdev_keycode(code: u16) -> Self {
         match code {
             // 알파벳
@@ -133,6 +127,25 @@ impl KeyCode {
             105 => KeyCode::Left,
             108 => KeyCode::Down,
             103 => KeyCode::Up,
+
+            // 숫자패드
+            69 => KeyCode::NumLock,
+            98 => KeyCode::KpDivide,
+            55 => KeyCode::KpMultiply,
+            74 => KeyCode::KpSubtract,
+            78 => KeyCode::KpAdd,
+            96 => KeyCode::KpEnter,
+            71 => KeyCode::Kp7,
+            72 => KeyCode::Kp8,
+            73 => KeyCode::Kp9,
+            75 => KeyCode::Kp4,
+            76 => KeyCode::Kp5,
+            77 => KeyCode::Kp6,
+            79 => KeyCode::Kp1,
+            80 => KeyCode::Kp2,
+            81 => KeyCode::Kp3,
+            82 => KeyCode::Kp0,
+            83 => KeyCode::KpDecimal,
 
             // 한국어/한자
             122 => KeyCode::Korean,
@@ -272,71 +285,13 @@ impl KeyCode {
         }
     }
 
-    /// 물리키를 (행, 열) 인덱스로 변환. 레이아웃 테이블 lookup용.
-    fn physical_position(self) -> Option<(usize, usize)> {
-        match self {
-            // Row 0: 숫자행 (14키)
-            KeyCode::Backquote => Some((0, 0)),
-            KeyCode::Num1 => Some((0, 1)),
-            KeyCode::Num2 => Some((0, 2)),
-            KeyCode::Num3 => Some((0, 3)),
-            KeyCode::Num4 => Some((0, 4)),
-            KeyCode::Num5 => Some((0, 5)),
-            KeyCode::Num6 => Some((0, 6)),
-            KeyCode::Num7 => Some((0, 7)),
-            KeyCode::Num8 => Some((0, 8)),
-            KeyCode::Num9 => Some((0, 9)),
-            KeyCode::Num0 => Some((0, 10)),
-            KeyCode::Minus => Some((0, 11)),
-            KeyCode::Equal => Some((0, 12)),
-            KeyCode::Backslash => Some((0, 13)),
-            // Row 1: 상단 알파벳 (12키)
-            KeyCode::Q => Some((1, 0)),
-            KeyCode::W => Some((1, 1)),
-            KeyCode::E => Some((1, 2)),
-            KeyCode::R => Some((1, 3)),
-            KeyCode::T => Some((1, 4)),
-            KeyCode::Y => Some((1, 5)),
-            KeyCode::U => Some((1, 6)),
-            KeyCode::I => Some((1, 7)),
-            KeyCode::O => Some((1, 8)),
-            KeyCode::P => Some((1, 9)),
-            KeyCode::BracketLeft => Some((1, 10)),
-            KeyCode::BracketRight => Some((1, 11)),
-            // Row 2: 홈행 (11키)
-            KeyCode::A => Some((2, 0)),
-            KeyCode::S => Some((2, 1)),
-            KeyCode::D => Some((2, 2)),
-            KeyCode::F => Some((2, 3)),
-            KeyCode::G => Some((2, 4)),
-            KeyCode::H => Some((2, 5)),
-            KeyCode::J => Some((2, 6)),
-            KeyCode::K => Some((2, 7)),
-            KeyCode::L => Some((2, 8)),
-            KeyCode::Semicolon => Some((2, 9)),
-            KeyCode::Quote => Some((2, 10)),
-            // Row 3: 하단 알파벳 (10키)
-            KeyCode::Z => Some((3, 0)),
-            KeyCode::X => Some((3, 1)),
-            KeyCode::C => Some((3, 2)),
-            KeyCode::V => Some((3, 3)),
-            KeyCode::B => Some((3, 4)),
-            KeyCode::N => Some((3, 5)),
-            KeyCode::M => Some((3, 6)),
-            KeyCode::Comma => Some((3, 7)),
-            KeyCode::Period => Some((3, 8)),
-            KeyCode::Slash => Some((3, 9)),
-            _ => None,
-        }
-    }
-
     /// 지정된 영문 레이아웃에서 이 물리키가 생성하는 문자를 반환한다.
     ///
     /// Qwerty인 경우 기존 `to_char()`/`to_shifted_char()`를 직접 호출하여 성능 영향 제로.
     #[must_use]
     pub fn to_char_for_layout(&self, layout: &str, shifted: bool) -> Option<char> {
         let normalized = crate::config::normalize_english_layout_name(layout);
-        if normalized == crate::config::ENGLISH_LAYOUT_QWERTY {
+        if normalized == crate::config::ENGLISH_LAYOUT_QWERTY || normalized == "en_qwerty" {
             return if shifted {
                 self.to_shifted_char()
             } else {
@@ -348,15 +303,7 @@ impl KeyCode {
             return Some(' ');
         }
 
-        let (row, col) = self.physical_position()?;
-        let tables = &*LAYOUT_TABLES;
-        let rows = tables.get(normalized.as_str())?;
-        let row_data = &rows[row];
-        if col >= row_data.len() {
-            return None;
-        }
-        let (lower, upper) = row_data[col];
-        Some(if shifted { upper } else { lower })
+        crate::keystroke::cached_english_keymap(&normalized).get_char(*self, shifted)
     }
 
     /// Windows Win32 Virtual Key 코드에서 `KeyCode`로 변환합니다.
@@ -369,6 +316,7 @@ impl KeyCode {
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn from_win32_vk(vk: u16) -> Self {
         match vk {
             // 알파벳 (VK_A=0x41 ~ VK_Z=0x5A)
@@ -460,6 +408,24 @@ impl KeyCode {
             0x28 => KeyCode::Down,  // VK_DOWN
             0x26 => KeyCode::Up,    // VK_UP
 
+            // 숫자패드 (Enter 는 본 자판과 같은 VK_RETURN 이라 구별되지 않는다)
+            0x90 => KeyCode::NumLock,
+            0x60 => KeyCode::Kp0,
+            0x61 => KeyCode::Kp1,
+            0x62 => KeyCode::Kp2,
+            0x63 => KeyCode::Kp3,
+            0x64 => KeyCode::Kp4,
+            0x65 => KeyCode::Kp5,
+            0x66 => KeyCode::Kp6,
+            0x67 => KeyCode::Kp7,
+            0x68 => KeyCode::Kp8,
+            0x69 => KeyCode::Kp9,
+            0x6A => KeyCode::KpMultiply,
+            0x6B => KeyCode::KpAdd,
+            0x6D => KeyCode::KpSubtract,
+            0x6E => KeyCode::KpDecimal,
+            0x6F => KeyCode::KpDivide,
+
             // 한국어/한자
             0x15 => KeyCode::Korean, // VK_HANGUL
             0x19 => KeyCode::Hanja,  // VK_HANJA
@@ -486,6 +452,7 @@ impl KeyCode {
 
     /// `KeyCode`의 설정용 이름을 반환합니다.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn name(&self) -> &'static str {
         match self {
             KeyCode::A => "A",
@@ -563,6 +530,23 @@ impl KeyCode {
             KeyCode::Left => "Left",
             KeyCode::Down => "Down",
             KeyCode::Up => "Up",
+            KeyCode::NumLock => "NumLock",
+            KeyCode::KpDivide => "KpDivide",
+            KeyCode::KpMultiply => "KpMultiply",
+            KeyCode::KpSubtract => "KpSubtract",
+            KeyCode::KpAdd => "KpAdd",
+            KeyCode::KpEnter => "KpEnter",
+            KeyCode::Kp7 => "Kp7",
+            KeyCode::Kp8 => "Kp8",
+            KeyCode::Kp9 => "Kp9",
+            KeyCode::Kp4 => "Kp4",
+            KeyCode::Kp5 => "Kp5",
+            KeyCode::Kp6 => "Kp6",
+            KeyCode::Kp1 => "Kp1",
+            KeyCode::Kp2 => "Kp2",
+            KeyCode::Kp3 => "Kp3",
+            KeyCode::Kp0 => "Kp0",
+            KeyCode::KpDecimal => "KpDecimal",
             KeyCode::Korean => "Korean",
             KeyCode::Hanja => "Hanja",
             KeyCode::LeftControl => "LeftControl",
@@ -579,6 +563,7 @@ impl KeyCode {
 
     /// 설정용 이름에서 `KeyCode`로 변환합니다.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn from_name(name: &str) -> Self {
         match name {
             "A" => KeyCode::A,
@@ -656,6 +641,23 @@ impl KeyCode {
             "Left" => KeyCode::Left,
             "Down" => KeyCode::Down,
             "Up" => KeyCode::Up,
+            "NumLock" => KeyCode::NumLock,
+            "KpDivide" => KeyCode::KpDivide,
+            "KpMultiply" => KeyCode::KpMultiply,
+            "KpSubtract" => KeyCode::KpSubtract,
+            "KpAdd" => KeyCode::KpAdd,
+            "KpEnter" => KeyCode::KpEnter,
+            "Kp7" => KeyCode::Kp7,
+            "Kp8" => KeyCode::Kp8,
+            "Kp9" => KeyCode::Kp9,
+            "Kp4" => KeyCode::Kp4,
+            "Kp5" => KeyCode::Kp5,
+            "Kp6" => KeyCode::Kp6,
+            "Kp1" => KeyCode::Kp1,
+            "Kp2" => KeyCode::Kp2,
+            "Kp3" => KeyCode::Kp3,
+            "Kp0" => KeyCode::Kp0,
+            "KpDecimal" => KeyCode::KpDecimal,
             "Korean" => KeyCode::Korean,
             "Hanja" => KeyCode::Hanja,
             "LeftControl" => KeyCode::LeftControl,
@@ -670,49 +672,3 @@ impl KeyCode {
         }
     }
 }
-
-/// JSON 키맵의 행 이름 (1st, 2nd, 3rd, 4th)
-const ROW_NAMES: [&str; 4] = ["1st", "2nd", "3rd", "4th"];
-
-/// 레이아웃별 물리키→문자 매핑 테이블 (JSON 키맵에서 동적 생성).
-/// key: 영어 프로필 이름 (e.g. "dvorak") → value: rows[`row_index`][col_index] = (lower, upper)
-type LayoutTable = HashMap<String, Vec<Vec<(char, char)>>>;
-static LAYOUT_TABLES: LazyLock<LayoutTable> = LazyLock::new(|| {
-    // Phase 9: QWERTY 는 to_char/to_shifted_char 빠른 경로로 처리되므로 테이블 불필요.
-    let layouts: &[&str] = &[
-        crate::config::ENGLISH_LAYOUT_DVORAK,
-        crate::config::ENGLISH_LAYOUT_COLEMAK,
-        crate::config::ENGLISH_LAYOUT_COLEMAK_DH,
-        crate::config::ENGLISH_LAYOUT_WORKMAN,
-    ];
-    let mut tables: HashMap<String, Vec<Vec<(char, char)>>> = HashMap::new();
-    for layout in layouts {
-        let keymap_file = crate::config::english_layout_keymap_name(layout);
-        let json_str = get_keymap_json(&keymap_file);
-        let json: serde_json::Value = serde_json::from_str(json_str)
-            .unwrap_or_else(|e| panic!("Failed to parse {keymap_file} keymap: {e}"));
-        let lower = &json["layout"]["lower"];
-        let upper = &json["layout"]["upper"];
-        let mut rows = Vec::with_capacity(4);
-        for row_name in &ROW_NAMES {
-            let lower_row = lower[row_name]
-                .as_array()
-                .unwrap_or_else(|| panic!("Missing lower.{row_name} in {keymap_file}"));
-            let upper_row = upper[row_name]
-                .as_array()
-                .unwrap_or_else(|| panic!("Missing upper.{row_name} in {keymap_file}"));
-            let pairs: Vec<(char, char)> = lower_row
-                .iter()
-                .zip(upper_row.iter())
-                .map(|(l, u)| {
-                    let lc = l.as_str().unwrap().chars().next().unwrap();
-                    let uc = u.as_str().unwrap().chars().next().unwrap();
-                    (lc, uc)
-                })
-                .collect();
-            rows.push(pairs);
-        }
-        tables.insert((*layout).to_string(), rows);
-    }
-    tables
-});

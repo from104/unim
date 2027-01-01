@@ -10,7 +10,7 @@ use unim::notify::NotifyEvent;
 use unim::input_engine::{HanjaReplacement, SnippetReplacement};
 use unim::unim_log;
 use super::{Worker, WorkerState, drain_commit};
-use super::atf_undo::{atf_active_for_field, observe_rollback_event, try_autotypefix_undo};
+use super::atf_undo::{atf_active_for_field, observe_rollback_event};
 use super::clock::mono_ms;
 use super::focus::app_modes_insert;
 use super::key_repeat::{RepeatKeyKind, VOICE_REPEAT_INFER_WINDOW, infer_repeat_fallback, infer_repeat_within, should_suppress_repeat, voice_key_is_repeat};
@@ -130,6 +130,9 @@ impl Worker {
                     modifier: ModifierState::from_x11_mask(state),
                     password_block: engine.content_purpose().should_block_hangul(),
                 };
+                if !input.password_block {
+                    crate::key_echo::note(keycode, state);
+                }
                 match self.st.press_key(engine, input, &mut follow) {
                     ControlFlow::Continue(resp) => resp,
                     ControlFlow::Break(early) => {
@@ -226,7 +229,10 @@ impl WorkerState {
         // 음성 입력 단축키 자동반복 판정 — 홀드 한 번에 Toggle 이 두 번 불리지 않게 엔진에
         // 알린다(반복은 소비만 하고 신호 없음). ignore_key_repeat 설정과 무관하게 항상 동작.
         // aware 프런트(Qt/GNOME/Wayland)는 state 비트, unaware(GTK3/4·XIM)는 시간창 추정.
-        let voice_repeat = if engine.is_voice_hotkey(key, modifier) {
+        let hotkey = engine.is_voice_hotkey(key, modifier)
+            || engine.is_screen_keyboard_hotkey(key, modifier)
+            || engine.is_atf_hotkey(key, modifier);
+        let voice_repeat = if hotkey {
             let now = std::time::Instant::now();
             let inferred = infer_repeat_within(
                 self.last_voice_presses.get(&context_id),
@@ -249,10 +255,12 @@ impl WorkerState {
     /// (ATF 갈래는 `press_key` 의 `ATF_HOTKEY_DEBOUNCE` 가 기존 커버 → 제외해
     ///  off 시 변화 0 보장. off 면 첫 조건 탈락 + 트래커 미갱신으로 오버헤드 0.)
     fn suppress_key_repeat(&mut self, engine: &InputEngine, input: KeyInput) -> Option<EngineResponse> {
-        let KeyInput { context_id, keycode, state, key, .. } = input;
+        let KeyInput { context_id, keycode, state, key, modifier, .. } = input;
         if !self.config.engine.ignore_key_repeat {
             return None;
         }
+        // 키패드 자판의 글쇠는 글자 키로, `/` 는 전환키로 본다. `-`(지우기)는 Backspace 처럼 반복한다.
+        let pad = engine.wants_keypad(key, modifier) && key != KeyCode::KpSubtract;
         let now = std::time::Instant::now();
         let inferred =
             infer_repeat_fallback(self.last_key_presses.get(&context_id), keycode, now);
@@ -260,8 +268,12 @@ impl WorkerState {
             true,
             state,
             inferred,
-            RepeatKeyKind::of(engine.is_toggle_key(key), key.is_character_key()),
-            engine.input_category() == unim::config::InputCategory::Korean,
+            RepeatKeyKind::of(
+                engine.is_toggle_key(key) || (pad && key == KeyCode::KpDivide),
+                key.is_character_key() || pad,
+            ),
+            // 영문 숫자패드 글쇠도 반복되면 글자가 바뀐다.
+            pad || engine.input_category() == unim::config::InputCategory::Korean,
         );
         // 억제 여부 무관 갱신 — 연속 반복이 계속 창 안에 머물러 계속 억제되도록.
         self.last_key_presses.insert(context_id, (keycode, now));
@@ -330,28 +342,25 @@ impl WorkerState {
         }
         self.observe_before_key(input);
 
-        // Ctrl+Z: AutoTypeFix 되돌리기 (헬퍼에 위임). 순방향 word 되돌리기는
-        // 엔진 라이브 조합 폐기가 필요하므로 engine·config·context_windows 를 넘긴다.
+        // Ctrl+Z: AutoTypeFix 되돌리기.
         // 비번 필드에서는 undo 경로 자체를 우회(undo_states 는 진입 시 이미 클리어됨).
         if !input.password_block
-            && let Some(undo_resp) = try_autotypefix_undo(
-                &mut self.undo_states,
-                &mut self.keystroke_buffers,
-                engine,
-                &self.config,
-                &self.context_windows,
-                context_id,
-                key,
-                modifier,
-            ) {
-                return ControlFlow::Break(undo_resp);
-            }
+            && let Some(undo_resp) = self.try_autotypefix_undo(engine, context_id, key, modifier)
+        {
+            return ControlFlow::Break(undo_resp);
+        }
+        // 다른 키가 오면 되돌릴 수 없다. Ctrl 을 누르는 것 자체도 키로 오는 프런트(XIM·Wayland)가 있다.
+        if !key.is_modifier() {
+            self.undo_states.remove(&context_id);
+        }
 
         // 처리 전 상태 저장
         let prev_mode = engine.input_category();
 
         // 키 처리
         engine.set_now_ms(mono_ms());
+        // 키패드 자판의 글쇠는 본 자판 오타가 될 수 없다 — 자동 오타 교정에서 뺀다.
+        let pad_key = engine.wants_keypad(key, modifier);
         let result = engine.press_key(key, modifier, &self.config);
         // 한자키 판정 보류(push 전용, R7·R8): 키는 소비·팝업 없음으로 즉시 응답하고,
         // 응답의 `deferred_hanja`(기한)로 서비스가 타이머를 건다. 재판정은
@@ -401,7 +410,6 @@ impl WorkerState {
         let pull_retract = engine.take_pull_retract();
         if pull_retract > 0 {
             self.keystroke_buffers.remove(&context_id);
-            self.undo_states.remove(&context_id);
         }
 
         // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
@@ -411,9 +419,10 @@ impl WorkerState {
             && hanja_repl.is_none()
             && !follow.snippet_replaced
             && pull_retract == 0
+            && !pad_key
         {
             step.replacement = self.detect_typefix(engine, input, &mut step, follow);
-        } else if step.mode_changed.is_some() || popup_action.is_some() {
+        } else if step.mode_changed.is_some() || popup_action.is_some() || pad_key {
             // 모드 변경 또는 팝업 활성 → 버퍼 초기화.
             // 모드 변경 옵저버 처리는 이미 mode_changed 감지 블록에서 완료됨.
             self.keystroke_buffers.remove(&context_id);
@@ -442,6 +451,11 @@ impl WorkerState {
             snip.and_then(|r| self.emit_snippet_replacement(context_id, &r, &mut step));
         if pull_retract > 0 {
             emit_pull_replacement(engine, pull_retract, &mut step);
+        }
+        // 조합이 없을 때의 숫자패드 `-`: 앱에 Backspace 를 한 번 보낸다. 확정문·preedit 이 모두 빈
+        // `(1, "", "")` 는 프런트가 글자 삭제 대신 Backspace 글쇠로 옮긴다(선택 영역도 지워지게).
+        if engine.take_key_backspace() {
+            step.replacement = Some((1, String::new(), String::new()));
         }
         // ATF 교정 프레임은 문서를 바꿨다 — 대상③ 신선도를 낡음으로(한자 교체는 엔진이
         // 이미 표시했다).
@@ -490,9 +504,8 @@ impl WorkerState {
         follow.snippet_replaced = snip.is_some();
         if follow.snippet_replaced {
             // 이 키의 확정(트리거 글자)은 아래 교체 분기가 버린다. ATF 키스트로크
-            // 버퍼와 Ctrl+Z 되돌리기는 문서와 어긋나므로 폐기한다.
+            // 버퍼는 문서와 어긋나므로 폐기한다.
             self.keystroke_buffers.remove(&context_id);
-            self.undo_states.remove(&context_id);
         }
         (hanja_repl, snip)
     }
@@ -749,6 +762,11 @@ fn drain_key_signals(engine: &mut InputEngine, password_block: bool) {
             }
             crate::voice_client::call_detached("Toggle");
         }
+    }
+
+    // 화면 키보드는 비밀번호 칸에서도 켤 수 있다(글쇠를 보낼 뿐 글을 읽지 않는다).
+    if engine.take_screen_keyboard_toggle() {
+        super::snippet_host::spawn_program("unim-osk", &["--toggle"]);
     }
 
     // 음성 입력 중 Esc 드레인: 엔진이 이미 소비했다(조합·팝업·비밀번호 칸이면 신호 없음).

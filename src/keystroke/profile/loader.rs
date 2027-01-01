@@ -44,10 +44,14 @@ pub enum LoadError {
     InvalidVersion { profile_name: String, value: String },
     /// 상위 버전 필드를 낮은 `schema_version` 에서 씀.
     FieldNeedsVersion { profile_name: String, field: &'static str, min_version: u8 },
+    /// `type: "keypad"` 자판인데 `keypad` 블록이 명세에 어긋난다.
+    InvalidKeypad { profile_name: String, reason: String },
+    /// 키패드 자판을 본 자판으로 읽으려 했다. 키패드 자판은 `parse_keypad_str` 로 읽는다.
+    IsKeypad { profile_name: String },
 }
 
 /// 이 UNIM 이 읽을 수 있는 가장 높은 자판 명세 버전.
-pub const MAX_SCHEMA_VERSION: u8 = 4;
+pub const MAX_SCHEMA_VERSION: u8 = 6;
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -79,6 +83,13 @@ impl fmt::Display for LoadError {
                 "layout profile '{profile_name}' uses '{field}', which needs schema_version \
                  {min_version} or later"
             ),
+            LoadError::InvalidKeypad { profile_name, reason } => {
+                write!(f, "keypad layout '{profile_name}': {reason}")
+            }
+            LoadError::IsKeypad { profile_name } => write!(
+                f,
+                "'{profile_name}' is a keypad layout and cannot be used as the main Korean layout"
+            ),
         }
     }
 }
@@ -92,7 +103,9 @@ impl std::error::Error for LoadError {
             | LoadError::ArchaicJamoNotSupported { .. }
             | LoadError::UnsupportedVersion { .. }
             | LoadError::InvalidVersion { .. }
-            | LoadError::FieldNeedsVersion { .. } => None,
+            | LoadError::FieldNeedsVersion { .. }
+            | LoadError::InvalidKeypad { .. }
+            | LoadError::IsKeypad { .. } => None,
         }
     }
 }
@@ -199,6 +212,11 @@ fn reject_archaic_jamo(raw: &RawProfile) -> Result<(), LoadError> {
 /// 실패하면 `LoadError` 를 돌려준다.
 pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
     precheck_schema_version(json)?;
+    if super::keypad::is_keypad_json(json) {
+        let head: VersionHeader = serde_json::from_str(json)?;
+        let profile_name = head.name.as_ref().and_then(|v| v.as_str()).unwrap_or("?").to_string();
+        return Err(LoadError::IsKeypad { profile_name });
+    }
     let raw: RawProfile = serde_json::from_str(json)?;
     if !raw.has_v1_markers() {
         let profile_name = raw.name.clone();
@@ -226,6 +244,17 @@ pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
             min_version: 4,
         });
     }
+    let raw_metas = raw
+        .key_meta
+        .iter()
+        .chain(raw.rule_sets.iter().flat_map(|m| m.values()).filter_map(|rs| rs.key_meta.as_ref()));
+    if raw.schema_version.unwrap_or(1) < 5 && raw_metas.flatten().any(|(_, m)| m.galma.is_some()) {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "key_meta.galma",
+            min_version: 5,
+        });
+    }
     if raw.is_v3() {
         Ok(LayoutProfile::from_raw_v3(raw))
     } else {
@@ -249,7 +278,7 @@ struct VersionHeader {
 /// - 그보다 큰 양의 정수 → `UnsupportedVersion`(새 UNIM 이 필요).
 /// - 0·음수·실수·문자열 등 → `InvalidVersion`.
 /// - JSON 자체가 깨졌으면 `Parse`.
-fn precheck_schema_version(json: &str) -> Result<(), LoadError> {
+pub(super) fn precheck_schema_version(json: &str) -> Result<(), LoadError> {
     let head: VersionHeader = serde_json::from_str(json)?;
     let sv = match head.schema_version {
         None | Some(serde_json::Value::Null) => return Ok(()),

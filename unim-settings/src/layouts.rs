@@ -1,90 +1,144 @@
 //! 자판 목록과 규칙 세트·모아치기
 
 use std::cell::RefCell;
-use super::{RuleSetItem, SettingsWindow};
-use slint::SharedString;
+use std::collections::HashMap;
+use std::rc::Rc;
+use super::{LayoutRow, RuleSetItem, SettingsWindow, Tr};
+use slint::{ComponentHandle, SharedString};
 use unim::config::{
-    Config, UnpackLoneDouble, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
+    Config, ENGLISH_LAYOUT_BUILTINS, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, UnpackLoneDouble, english_layout_display_name,
 };
 use unim::keystroke::profile::{resolve_inherits, LayoutProfile, ProfileRegistry};
+use unim::keystroke::user_english_layouts;
+use unim_keymap_common::category::{LayoutCategory, sorted_korean_layouts};
 
-/// 내장 자판 목록 + 현재값 → (정규 이름 Vec, 표시용 Vec, 선택 인덱스).
-/// 현재값이 내장이 아니면(사용자 프로필) 목록 맨 앞에 보존한다.
-pub(super) fn build_layout_lists(
-    current: &str,
-    builtins: &[&str],
-    disp: fn(&str) -> &'static str,
-) -> (Vec<String>, Vec<SharedString>, i32) {
-    let mut canon: Vec<String> = builtins.iter().map(std::string::ToString::to_string).collect();
-    if !current.is_empty() && !canon.iter().any(|c| c == current) {
-        canon.insert(0, current.to_string());
-    }
-    let display: Vec<SharedString> = canon
-        .iter()
-        .map(|c| {
-            let d = disp(c);
-            if d.is_empty() {
-                SharedString::from(c.as_str())
-            } else {
-                SharedString::from(format!("{d} ({c})"))
-            }
-        })
-        .collect();
-    let index = i32::try_from(canon.iter().position(|c| c == current).unwrap_or(0)).unwrap_or(i32::MAX);
-    (canon, display, index)
-}
+/// 자판 목록의 정규 이름(콤보 인덱스 → 이름). 자판 폴더가 바뀌면 다시 만든다.
+pub(super) type LayoutNames = Rc<RefCell<Vec<String>>>;
 
-/// 한국어 자판 프로필 선택지 — `(정규 이름, 친화명)` 목록.
+/// 「영문 자판」 목록 `(정규 이름, 보이는 이름)`. 내장 자판 뒤에 사용자 자판이 이름순으로 온다.
 ///
-/// 코어 `ProfileRegistry` 를 열거해 `language == "korean"` 프로필만 수집한다
-/// (내장 + 사용자 프로필, 친화명 포함). GTK 설정앱의
-/// `unim-gui-common::settings_helpers::collect_korean_profile_choices` 와 동일
-/// 의미론이지만, 그 크레이트는 이 크레이트에 **Linux 전용** 의존(Cargo.toml)이라
-/// 직접 호출하면 Windows 빌드가 깨진다. 크로스플랫폼(Windows/Linux 동일 목록)을
-/// 위해 코어(`unim::keystroke::profile`)만 사용해 여기에 인라인 복제한다.
-pub(super) fn collect_korean_profile_choices() -> Vec<(String, String)> {
-    let reg = ProfileRegistry::new();
-    let mut out: Vec<(String, String)> = Vec::new();
-    for name in reg.list_names() {
-        if let Some(p) = reg.find_raw(&name) {
-            if p.language != "korean" {
-                continue;
-            }
-            let disp = p
-                .metadata
-                .display_name
-                .as_ref().map_or_else(|| name.clone(), |d| d.resolve("ko").to_string());
-            out.push((name, disp));
-        }
+/// 지금 쓰는 자판 `current` 가 없으면(파일을 지웠거나 깨짐) 맨 앞에 남겨 두어, 목록을 연 것만으로 설정이
+/// 바뀌지 않게 한다.
+pub(super) fn english_layouts(current: &str, reg: &ProfileRegistry) -> Vec<(String, SharedString)> {
+    let mut out: Vec<(String, SharedString)> = ENGLISH_LAYOUT_BUILTINS
+        .iter()
+        .map(|n| ((*n).to_string(), format!("{} ({n})", english_layout_display_name(n)).into()))
+        .chain(user_english_layouts(reg).into_iter().map(|p| (p.name.clone(), layout_label(&p, &p.name))))
+        .collect();
+    if !current.is_empty() && !out.iter().any(|(n, _)| n == current) {
+        out.insert(0, (current.into(), current.into()));
     }
     out
 }
 
-/// `(정규 이름, 친화명)` 쌍 목록 + 현재값 → (정규 이름 Vec, 표시용 Vec, 선택 인덱스).
+/// `친화명 (정규이름)`. 친화명이 없으면 이름만.
+fn layout_label(p: &LayoutProfile, name: &str) -> SharedString {
+    match p.metadata.display_name.as_ref().map(|d| d.resolve("ko").trim().to_string()) {
+        Some(d) if !d.is_empty() && d != name => format!("{d} ({name})").into(),
+        _ => name.into(),
+    }
+}
+
+/// 「한글 자판」 목록의 한 자판.
+#[derive(Debug, Clone)]
+pub(super) struct KoreanLayout {
+    /// 정규 이름(설정에 저장하는 값).
+    pub(super) name: String,
+    /// 보이는 이름: `친화명 (정규이름)`, 친화명이 없으면 이름만.
+    pub(super) label: SharedString,
+    /// 자판 파일을 읽지 못해 분류할 수 없으면 `None`.
+    pub(super) category: Option<LayoutCategory>,
+    /// 사용자 자판 폴더에서 온 자판.
+    pub(super) user: bool,
+}
+
+/// 한글 자판을 분류 순서로 모은다. 분류 안에서는 내장 자판(정해 둔 차례)이 먼저, 사용자 자판이
+/// 이름순으로 뒤에 온다.
 ///
-/// `build_layout_lists` 의 (name, display) 쌍 변형. 표시는 친화명이 비었거나 이름과
-/// 같으면 이름만, 아니면 `친화명 (정규이름)`. 현재값이 목록에 없으면(정규화 실패·
-/// 스테일 이름 등) 맨 앞에 보존한다(기존 동작 유지).
-pub(super) fn build_layout_lists_from_pairs(
-    current: &str,
-    pairs: &[(String, String)],
-) -> (Vec<String>, Vec<SharedString>, i32) {
-    let mut canon: Vec<String> = Vec::with_capacity(pairs.len() + 1);
-    let mut display: Vec<SharedString> = Vec::with_capacity(pairs.len() + 1);
-    if !current.is_empty() && !pairs.iter().any(|(n, _)| n == current) {
-        canon.push(current.to_string());
-        display.push(SharedString::from(current));
+/// 지금 쓰는 자판 `current` 가 레지스트리에 없으면(파일을 지웠거나 깨짐) 맨 앞에 남겨 두어,
+/// 목록을 연 것만으로 설정이 바뀌지 않게 한다.
+pub(super) fn collect_korean_layouts(current: &str, reg: &ProfileRegistry) -> Vec<KoreanLayout> {
+    let mut out: Vec<KoreanLayout> = sorted_korean_layouts(reg, |p, name| layout_label(p, name).into())
+        .into_iter()
+        .map(|l| KoreanLayout { name: l.name, label: l.label.into(), category: Some(l.category), user: l.user })
+        .collect();
+    if !current.is_empty() && !out.iter().any(|l| l.name == current) {
+        out.insert(0, KoreanLayout { name: current.into(), label: current.into(), category: None, user: false });
     }
-    for (name, disp) in pairs {
-        canon.push(name.clone());
-        display.push(if disp.is_empty() || disp == name {
-            SharedString::from(name.as_str())
-        } else {
-            SharedString::from(format!("{disp} ({name})"))
-        });
+    out
+}
+
+/// 자판이 이보다 많으면 지금 쓰는 자판의 분류만 펼친 채로 목록을 연다.
+const OPEN_ALL_MAX: usize = 12;
+
+/// 처음 열 때 분류를 펼쳐 둘지.
+fn starts_open(list: &[KoreanLayout], current: Option<usize>, cat: LayoutCategory) -> bool {
+    list.len() <= OPEN_ALL_MAX || current.and_then(|i| list.get(i)).and_then(|l| l.category) == Some(cat)
+}
+
+/// 목록에 그릴 줄. 분류 제목 줄 아래에 펼친 분류의 자판이 온다. `toggled` 는 사용자가 접거나 편 분류.
+pub(super) fn layout_rows(
+    list: &[KoreanLayout],
+    current: Option<usize>,
+    toggled: &HashMap<LayoutCategory, bool>,
+    title: impl Fn(LayoutCategory) -> SharedString,
+) -> Vec<LayoutRow> {
+    let to_i32 = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    let mut rows = Vec::new();
+    let mut shown = None;
+    let mut open = true;
+    for (i, l) in list.iter().enumerate() {
+        if let Some(cat) = l.category
+            && shown != Some(cat)
+        {
+            shown = Some(cat);
+            open = toggled.get(&cat).copied().unwrap_or_else(|| starts_open(list, current, cat));
+            rows.push(LayoutRow {
+                header: true,
+                open,
+                text: title(cat),
+                count: to_i32(list.iter().filter(|x| x.category == Some(cat)).count()),
+                index: to_i32(i),
+                user: false,
+            });
+        }
+        if open {
+            rows.push(LayoutRow {
+                header: false,
+                open: false,
+                text: l.label.clone(),
+                count: 0,
+                index: to_i32(i),
+                user: l.user,
+            });
+        }
     }
-    let index = i32::try_from(canon.iter().position(|c| c == current).unwrap_or(0)).unwrap_or(i32::MAX);
-    (canon, display, index)
+    rows
+}
+
+/// 분류 제목 줄 `index`(그 분류 첫 자판의 자리)를 눌렀을 때 접힘을 뒤집는다.
+pub(super) fn toggle_category(
+    list: &[KoreanLayout],
+    current: Option<usize>,
+    index: usize,
+    toggled: &mut HashMap<LayoutCategory, bool>,
+) {
+    if let Some(cat) = list.get(index).and_then(|l| l.category) {
+        let now = toggled.get(&cat).copied().unwrap_or_else(|| starts_open(list, current, cat));
+        toggled.insert(cat, !now);
+    }
+}
+
+/// 분류의 보이는 이름.
+pub(super) fn category_title(ui: &SettingsWindow, cat: LayoutCategory) -> SharedString {
+    let tr = ui.global::<Tr>();
+    match cat {
+        LayoutCategory::Dubeol => tr.get_lc_dubeol(),
+        LayoutCategory::Sebeol => tr.get_lc_sebeol(),
+        LayoutCategory::Galma => tr.get_lc_galma(),
+        LayoutCategory::Moachigi => tr.get_lc_moachigi(),
+        LayoutCategory::Other => tr.get_lc_other(),
+    }
 }
 
 /// 레지스트리에서 프로필을 찾아 inherits까지 해석한다. 실패 시 `None`.
@@ -186,4 +240,9 @@ pub(super) fn layout_supports_moachigi(cfg: &Config) -> bool {
         *c.borrow_mut() = Some((name, v));
         v
     })
+}
+
+/// 자판 파일이 바뀌어 위 캐시를 믿을 수 없을 때 비운다.
+pub(super) fn forget_moachigi_support() {
+    MOACHIGI_SUPPORT_CACHE.with(|c| c.borrow_mut().take());
 }

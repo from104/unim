@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use zbus::object_server::SignalEmitter;
 use zbus::interface;
@@ -140,6 +141,23 @@ impl VoiceLink for DbusLink {
     }
 }
 
+/// 연결이 끊긴 뒤 상태 기계가 스스로 끝나기를 기다리는 최대 시간.
+const QUIT_GRACE: Duration = Duration::from_secs(30);
+
+/// D-Bus 연결이 끊기면 서비스를 끝낸다. 음성 서비스는 부를 때 버스가 띄우므로 스스로 다시 시작하지 않는다 —
+/// 끝나서 버스 이름을 놓기만 하면 다음 음성 단축키가 새 프로세스를 띄운다.
+fn spawn_bus_watch(rt: &tokio::runtime::Runtime, conn: zbus::Connection, tx: mpsc::Sender<Msg>) {
+    rt.spawn(async move {
+        conn.closed().await;
+        eprintln!("unim-voice: D-Bus 연결이 끊겨 끝냅니다");
+        // 듣던 말은 버리지 않는다: 먼저 끄면 남은 구간을 확정한 뒤 끝난다(확정은 따로 연 연결로 간다).
+        let _ = tx.send(Msg::Cmd(Cmd::Stop));
+        let _ = tx.send(Msg::Cmd(Cmd::Quit));
+        tokio::time::sleep(QUIT_GRACE).await;
+        std::process::exit(1);
+    });
+}
+
 pub fn run(opts: ServeOptions) -> Result<(), String> {
     let rt = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
@@ -171,6 +189,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         Some(m) => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 {} 로드 중…", m.display()),
         None => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 파일이 없어 켤 때 다시 찾는다"),
     }
+    spawn_bus_watch(&rt, conn.clone(), tx.clone());
     let link = DbusLink { rt: rt.clone(), ctxt, state, client: Mutex::new(None) };
     let r = serve::run(Box::new(link), Box::new(SystemHost), &rx, tx, cancel, opts);
     drop(conn);

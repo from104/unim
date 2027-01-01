@@ -1,4 +1,4 @@
-.TH UNIM-KEYMAP-STUDIO 1 "December 2026" "UNIM 0.5.2" "User Commands"
+.TH UNIM-KEYMAP-STUDIO 1 "January 2027" "UNIM 0.5.3" "User Commands"
 .SH NAME
 unim\-keymap\-studio \- view and edit UNIM Hangul keymaps
 .SH SYNOPSIS
@@ -23,6 +23,10 @@ duplicating or importing a profile asks whether to save, discard or cancel.
 Names must use only letters, digits, \fB_\fR and \fB\-\fR, and may not
 collide with a built\-in name or alias.
 .SH OPTIONS
+.TP
+.BI \-\-edit " NAME"
+Open the layout \fINAME\fR. A built\-in layout cannot be changed, so the
+Duplicate dialog opens to make a copy.
 .TP
 .BR \-h ", " \-\-help
 Print usage and exit.

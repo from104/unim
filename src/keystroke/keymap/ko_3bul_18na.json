@@ -1,0 +1,87 @@
+{
+  "schema_version": 5,
+  "language": "korean",
+  "name": "ko_3bul_18na",
+  "type": "3bul",
+  "metadata": {
+    "display_name": {"ko": "3-18Na", "en": "3-18Na"},
+    "author": "나빌레라 (2018)",
+    "description": {
+      "ko": "나빌레라가 두벌식 배열을 그대로 두고 만든 세벌식. 모음 뒤에서 오른손 모음 글쇠가 받침이 되고, 거듭 치면 다른 받침이 된다(r k n = 갈, r k n n = 갘).",
+      "en": "Three-set layout by 나빌레라 that keeps the Dubeolsik key positions. After a vowel the right-hand vowel keys type finals, and a second tap gives another final (r k n = 갈, r k n n = 갘)."
+    },
+    "version": "1.0",
+    "source_url": "https://kldp.org/node/160815",
+    "tags": ["korean", "3bul", "galma"]
+  },
+  "layout": {
+    "upper": {
+      "1st": ["~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", "|"],
+      "2nd": ["ㅃ", "ㅉ", "ㄸ", "ㄲ", "ㅆ", "ㅛ", "ㅕ", "ㅑ", "ㅒ", "ㅖ", "{", "}"],
+      "3rd": ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", ";", ":", "\""],
+      "4th": ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ", "<", ">", "?"]
+    },
+    "lower": {
+      "1st": ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\\"],
+      "2nd": ["ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅛ", "ㅕ", "ㅑ", "ㅐ", "ㅔ", "[", "]"],
+      "3rd": ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", "ㅣ", "ᆽ", "'"],
+      "4th": ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ", ",", ".", "/"]
+    }
+  },
+  "combinations": {
+    "cho": [
+      { "first": "ㄱ", "second": "ㄱ", "result": "ㄲ" },
+      { "first": "ㄷ", "second": "ㄷ", "result": "ㄸ" },
+      { "first": "ㅂ", "second": "ㅂ", "result": "ㅃ" },
+      { "first": "ㅅ", "second": "ㅅ", "result": "ㅆ" },
+      { "first": "ㅈ", "second": "ㅈ", "result": "ㅉ" }
+    ],
+    "jung": [
+      { "first": "ㅗ", "second": "ㅏ", "result": "ㅘ" },
+      { "first": "ㅗ", "second": "ㅐ", "result": "ㅙ" },
+      { "first": "ㅗ", "second": "ㅣ", "result": "ㅚ" },
+      { "first": "ㅜ", "second": "ㅓ", "result": "ㅝ" },
+      { "first": "ㅜ", "second": "ㅔ", "result": "ㅞ" },
+      { "first": "ㅜ", "second": "ㅣ", "result": "ㅟ" },
+      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" },
+      { "first": "ㅐ", "second": "ㅐ", "result": "ㅒ" },
+      { "first": "ㅔ", "second": "ㅔ", "result": "ㅖ" }
+    ],
+    "jong": [
+      { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },
+      { "first": "ᆨ", "second": "ᆺ", "result": "ᆪ" },
+      { "first": "ᆫ", "second": "ᆽ", "result": "ᆬ" },
+      { "first": "ᆫ", "second": "ᇂ", "result": "ᆭ" },
+      { "first": "ᆯ", "second": "ᆨ", "result": "ᆰ" },
+      { "first": "ᆯ", "second": "ᆷ", "result": "ᆱ" },
+      { "first": "ᆯ", "second": "ᆸ", "result": "ᆲ" },
+      { "first": "ᆯ", "second": "ᆺ", "result": "ᆳ" },
+      { "first": "ᆯ", "second": "ᇀ", "result": "ᆴ" },
+      { "first": "ᆯ", "second": "ᇁ", "result": "ᆵ" },
+      { "first": "ᆯ", "second": "ᇂ", "result": "ᆶ" },
+      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
+      { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" },
+      { "first": "ᆫ", "second": "ᆼ", "result": "ᆭ" },
+      { "first": "ᆯ", "second": "ᆼ", "result": "ᆶ" },
+      { "first": "ᆯ", "second": "ᆫ", "result": "ᆴ" },
+      { "first": "ᆲ", "second": "ᆸ", "result": "ᆵ" },
+      { "first": "ᆽ", "second": "ᆽ", "result": "ᆾ" },
+      { "first": "ᆫ", "second": "ᆫ", "result": "ᇀ" },
+      { "first": "ᆼ", "second": "ᆼ", "result": "ᇂ" },
+      { "first": "ᆸ", "second": "ᆸ", "result": "ᇁ" },
+      { "first": "ᆯ", "second": "ᆯ", "result": "ᆿ" },
+      { "first": "ᆷ", "second": "ᆷ", "result": "ᆮ" }
+    ]
+  },
+  "key_meta": {
+    "y": {"galma": {"jong": "ᆨ"}},
+    "u": {"galma": {"jong": "ᆺ"}},
+    "i": {"galma": {"jong": "ᆼ"}},
+    "h": {"galma": {"jong": "ᆫ"}},
+    "b": {"galma": {"jong": "ᆸ"}},
+    "n": {"galma": {"jong": "ᆯ"}},
+    "m": {"galma": {"jong": "ᆷ"}},
+    "J": {"galma": {"jong": "ᆹ"}},
+    "K": {"galma": {"jong": "ᆰ"}}
+  }
+}

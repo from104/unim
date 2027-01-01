@@ -10,7 +10,7 @@ use slint::ComponentHandle;
 use unim::config::Config;
 
 use crate::platform;
-use crate::SettingsWindow;
+use crate::{SettingsWindow, Tr};
 
 /// 설치 마법사 실행 모드 — CLI 인자로 지정.
 #[derive(Clone, Copy, PartialEq)]
@@ -275,14 +275,19 @@ fn wire_finish(ui: &SettingsWindow, config: &Rc<RefCell<Config>>, showed_default
     let config = config.clone();
     ui.on_wizard_finish(move || {
         let ui = ui_weak.unwrap();
+        let save_error;
         {
             // 시작 시 로드한 공유 config 에 마법사 체크박스값만 반영(다른 설정 유실 없음).
             let mut cfg = config.borrow_mut();
+            let prev = cfg.engine.auto_typefix.clone();
             cfg.engine.auto_typefix.forward = ui.get_atf_forward();
             cfg.engine.auto_typefix.reverse = ui.get_atf_reverse();
             // persist_config 로 수렴 — Linux 에서 데몬에 즉시 DBus 통지(저장 사이트
             // 통지 누락 방지 불변식). save 직접 호출은 통지를 우회했다.
-            let _ = crate::persist_config(&cfg, "wizard_finish");
+            save_error = crate::persist_config(&cfg, "wizard_finish").err();
+            if save_error.is_some() {
+                cfg.engine.auto_typefix = prev;
+            }
         }
         if showed_default_ime && ui.get_wiz_default_ime_checked() {
             let outcome = platform::wizard_set_as_default();
@@ -319,12 +324,19 @@ fn wire_finish(ui: &SettingsWindow, config: &Rc<RefCell<Config>>, showed_default
             }
         }
         platform::set_wizard_seen_version(env!("CARGO_PKG_VERSION"));
-        if ui.get_wiz_open_settings_checked() {
+        // 저장에 실패했으면 조용히 닫지 않고 설정 화면을 열어 이유를 보인다.
+        if save_error.is_some() || ui.get_wiz_open_settings_checked() {
             // 마법사도 config 저장 사이트다 — 설정 모드로 넘어가는 순간 상태줄이
             // 생기므로, 죽어 있는 키가 있으면 그 첫 화면에서 알린다(B1 단일
             // 규칙의 마법사 판). 창을 닫는 분기(마침 후 종료)는 상태줄이 없으므로
             // 대상이 아니다.
-            if let Some(warn) =
+            // 저장에 실패했으면 그것부터 알리고 스위치도 저장된 값으로 보인다.
+            if let Some(err) = save_error {
+                ui.set_status_text(ui.global::<Tr>().invoke_save_failed(err.to_string().into()));
+                let cfg = config.borrow();
+                ui.set_atf_forward(cfg.engine.auto_typefix.forward);
+                ui.set_atf_reverse(cfg.engine.auto_typefix.reverse);
+            } else if let Some(warn) =
                 crate::invalid_keys_status(&ui, &crate::collect_invalid_keys(&config.borrow()))
             {
                 ui.set_status_text(warn);

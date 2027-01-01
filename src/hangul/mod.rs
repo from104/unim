@@ -15,6 +15,7 @@ pub mod composer_with_2bul;
 pub mod composer_with_3bul;
 pub mod input_context;
 pub mod jamo;
+pub mod keypad;
 
 // Re-export commonly used items for easier access
 pub use char::{HangulChar, HangulCharExt, HangulError};

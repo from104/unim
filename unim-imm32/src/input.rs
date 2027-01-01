@@ -234,18 +234,22 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
     // 비밀번호/PIN 필드(content_purpose 감지 시)에서는 소비하지 않는다 — IMM32 에는
     // ATF 버퍼가 없어 소비 이득이 0 인데, 비번 문자를 WM_CHAR 대신 IME 결과 문자열
     // 경로로 우회시키는 호환성 리스크만 남기 때문. 통과시키면 앱이 문자를 직접 받는다.
+    // 영문 자판이 QWERTY 가 아니면(Colemak 등) 글자를 바꿔 넣는 것이 엔진이라 교정이 꺼져도 소비한다.
     if engine.input_category() == InputCategory::English
         && keycode.is_character_key()
-        && cfg.engine.auto_typefix.enabled
-        && cfg.engine.auto_typefix.forward
+        && ((cfg.engine.auto_typefix.enabled && cfg.engine.auto_typefix.forward)
+            || !matches!(
+                cfg.engine.english.layout.trim().to_ascii_lowercase().as_str(),
+                "" | unim::config::ENGLISH_LAYOUT_QWERTY
+            ))
         && !engine.content_purpose().should_block_hangul()
     {
         return true;
     }
 
     // 조합 중: Backspace, Space, Enter, Tab, Esc, 화살표 소비
-    if engine.is_composing() {
-        matches!(
+    engine.is_composing()
+        && matches!(
             keycode,
             KeyCode::Backspace
                 | KeyCode::Space
@@ -257,9 +261,6 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
                 | KeyCode::Up
                 | KeyCode::Down
         )
-    } else {
-        false
-    }
 }
 
 /// 소비하지 않아 앱으로 곧장 가는 키를 엔진에 알린다 — `press_key` 를 거치지 않는 경로라서다.
@@ -330,13 +331,21 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
     // 없으므로 mtime 스냅샷 갱신과 차등 비프는 이식하지 않는다(자기 저장을 재감지하는
     // 폴링 자체가 없어 스퓨리어스 엔진 재생성 문제도 발생하지 않는다). 저장 실패는
     // IMM32 로깅 관례대로 로그만 남기고 삼킨다.
-    if let Some(kind) = ctx.engine.take_atf_toggle() {
+    let toggled = ctx.engine.take_atf_toggle();
+    if toggled == Some(AtfToggleKind::Keypad) {
+        // 이 창의 엔진은 설정을 다시 읽지 않는다(키패드 자판도 지원하지 않는다). 다른 앱에 알리기만 한다.
+        let mut disk = Config::load_from_default_path();
+        disk.engine.toggle_keypad();
+        if let Err(e) = disk.save_to_default_path() {
+            crate::register::dbg_log(&format!("숫자패드 입력 토글 저장 실패: {e:?}"));
+        }
+    } else if let Some(kind) = toggled {
         let now_on = {
             let atf = &mut cfg.engine.auto_typefix;
             let flag = match kind {
                 AtfToggleKind::Enabled => &mut atf.enabled,
                 AtfToggleKind::Forward => &mut atf.forward,
-                AtfToggleKind::Reverse => &mut atf.reverse,
+                AtfToggleKind::Reverse | AtfToggleKind::Keypad => &mut atf.reverse,
             };
             *flag = !*flag;
             *flag
@@ -348,7 +357,7 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
         match kind {
             AtfToggleKind::Enabled => atf.enabled = now_on,
             AtfToggleKind::Forward => atf.forward = now_on,
-            AtfToggleKind::Reverse => atf.reverse = now_on,
+            AtfToggleKind::Reverse | AtfToggleKind::Keypad => atf.reverse = now_on,
         }
         if let Err(e) = disk.save_to_default_path() {
             crate::register::dbg_log(&format!("ATF 토글 config 저장 실패: {e:?}"));

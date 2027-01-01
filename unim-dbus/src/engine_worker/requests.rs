@@ -13,6 +13,7 @@ use super::{Worker, client_tag_from_frontend, external_commit_blocked, new_daemo
 use super::clock::mono_ms;
 use super::focus::{apply_content_type, handle_focus_in, voice_interrupt_on_focus_in, voice_interrupt_on_focus_out};
 use super::hanja_pull::{apply_surrounding_text, defer_due, defer_poll, popup_open};
+use super::atf_undo::{SELF_RESET_WINDOW, UndoState};
 use super::snippet_host::{apply_snippet_host, set_ibus_surrounding_context};
 use super::word_gate::{WordGateVerdict, apply_word_gate, context_desired_word_mode, context_word_gate_verdict, extract_app_id, log_word_gate};
 
@@ -161,6 +162,21 @@ impl Worker {
                     engine.snippet_reset_after("");
                     commit
                 });
+                if self.st.undo_states.get(&context_id).is_some_and(UndoState::ends_on_reset) {
+                    self.st.undo_states.remove(&context_id);
+                }
+                // 커서가 옮겨졌을 수 있다. 치던 글쇠를 남겨 두면 다음 교정이 옮긴 자리의 글을 지운다. 키를 받은 직후의
+                // Reset 은 앱이 스스로 보낸 것이라 남기되(XIM), 조합하던 글이 확정됐으면 셈이 어긋나므로 버린다.
+                let committed = commit.as_ref().is_some_and(|c| !c.is_empty());
+                if let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id) {
+                    let just_typed = buf
+                        .entries_vec()
+                        .last()
+                        .is_some_and(|e| e.timestamp.elapsed() <= SELF_RESET_WINDOW);
+                    if committed || !just_typed {
+                        buf.clear();
+                    }
+                }
                 let _ = response.send(commit);
             }
             _ => unreachable!("on_reset: 다른 묶음의 요청"),
@@ -258,6 +274,21 @@ impl Worker {
                 keyval,
                 state,
             } => {
+                // 프런트가 앱에 바로 넘긴 키·앱 안 클릭 뒤에는 커서 앞이 교정한 글이라는 보장이 없다.
+                if matches!(
+                    kind,
+                    unim::input_engine::SURROUNDING_HINT_KEY
+                        | unim::input_engine::SURROUNDING_HINT_POINTER_PLAIN
+                        | unim::input_engine::SURROUNDING_HINT_POINTER_SELECT
+                        | unim::input_engine::SURROUNDING_HINT_POINTER_APP
+                ) {
+                    self.st.undo_states.remove(&context_id);
+                    // 치던 글쇠도 버린다. 남겨 두면 다음 교정이 이미 지운 글자까지 세어 앞 글을 지운다.
+                    // 수정자만 누른 것은 글을 바꾸지 않는다.
+                    if kind != unim::input_engine::SURROUNDING_HINT_KEY || !(0xffe1..=0xffee).contains(&keyval) {
+                        self.st.keystroke_buffers.remove(&context_id);
+                    }
+                }
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
                 if let Some(engine) = self.contexts.get_mut(&context_id) {
                     engine.set_now_ms(mono_ms());
@@ -344,6 +375,7 @@ impl Worker {
                         if r.is_some() {
                             engine.mark_surrounding_stale(); // 교정이 문서를 바꿨다
                             engine.snippet_reset(); // 꼬리 밖에서 문서가 바뀌었다
+                            self.st.undo_states.remove(&ctx_id);
                         }
                         r
                     } else {
@@ -366,6 +398,7 @@ impl Worker {
                     let r = engine.smart_backspace();
                     if r.is_some() {
                         engine.snippet_reset(); // 확정된 글을 지웠다 — 꼬리와 어긋난다
+                        self.st.undo_states.remove(&context_id);
                     }
                     r
                 } else {
@@ -390,7 +423,15 @@ impl Worker {
                         );
                         // idle 만료: preedit 유지 모드 (사용자 명세 v4 후속 결정).
                         // commit 은 비자모/composer 종결분만, preedit 은 진행 중 음절.
-                        Some(engine.chord_idle_flush_pending())
+                        let flushed = engine.chord_idle_flush_pending();
+                        // 글쇠 없이 확정된 글도 센다. 빠뜨리면 교정이 그만큼 덜 지운다.
+                        if let Some(buf) = self.st.keystroke_buffers.get_mut(&context_id)
+                            && !buf.is_empty()
+                        {
+                            buf.update_on_commit(flushed.0.as_deref().unwrap_or_default());
+                            buf.update_on_preedit(&flushed.1);
+                        }
+                        Some(flushed)
                     } else {
                         unim_log!(
                             "ENGINE_WORKER",

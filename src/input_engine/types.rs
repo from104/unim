@@ -67,6 +67,8 @@ pub enum AtfToggleKind {
     Forward,
     /// 역방향(한→영) 교정(`reverse`) 토글.
     Reverse,
+    /// 숫자패드 입력(`engine.keypad_enabled`) 토글. 교정은 아니지만 저장·알림이 같아 같은 길을 쓴다.
+    Keypad,
 }
 
 /// ATF 토글 단축키 1건 — base 키코드 + 수정자 **정확-일치** 요구 사항.

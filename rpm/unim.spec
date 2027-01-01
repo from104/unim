@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.2
+Version:        0.5.3
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -56,7 +56,7 @@ BuildRequires:  vulkan-loader-devel
 
 # ─── Meta-package Requires (main `unim` rpm is the meta) ─────────────────────
 # debian/control:210-219 미러 (indicator/popup-service → desktop 통합,
-# settings/keymap-studio/typing-practice 추가).
+# settings/keymap-studio/typing-practice/osk 추가).
 Requires:       %{name}-common = %{version}-%{release}
 Requires:       %{name}-im-gtk = %{version}-%{release}
 Requires:       %{name}-im-qt = %{version}-%{release}
@@ -66,6 +66,7 @@ Requires:       %{name}-desktop = %{version}-%{release}
 Requires:       %{name}-settings = %{version}-%{release}
 Requires:       %{name}-keymap-studio = %{version}-%{release}
 Requires:       %{name}-typing-practice = %{version}-%{release}
+Requires:       %{name}-osk = %{version}-%{release}
 Requires:       %{name}-gnome = %{version}-%{release}
 # 음성 입력은 선택 설치 — 메타 패키지가 끌어오지 않는다.
 Suggests:       %{name}-voice = %{version}-%{release}
@@ -195,6 +196,7 @@ Summary:        UNIM Korean IME — settings app & first-run wizard (Slint)
 Summary(ko):    UNIM 한글 입력기 — 설정 앱·첫 실행 마법사 (Slint)
 Requires:       %{name}-common = %{version}-%{release}
 Recommends:     fontconfig
+Recommends:     (xdg-desktop-portal or zenity)
 
 %description settings
 Cross-platform settings application (Slint, winit + Skia) sharing one codebase
@@ -234,9 +236,27 @@ keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 %description typing-practice -l ko
 현재 선택된 UNIM 한글 키맵으로 타자 연습: WPM/CPM/정확도/오타율/히트맵.
 
+%package osk
+Summary:        UNIM Screen Keyboard — accessible on-screen Hangul keyboard
+Summary(ko):    UNIM 화면 키보드 — 접근성을 갖춘 한글 화면 키보드
+Requires:       %{name}-common = %{version}-%{release}
+Recommends:     fontconfig
+
+%description osk
+On-screen keyboard that presses keys for the application in use, so text
+goes through UNIM as from a physical keyboard. Mouse, touch, dwell click,
+switch scanning and gamepads are supported. GNOME on Wayland also needs
+the UNIM GNOME extension.
+
+%description osk -l ko
+쓰던 앱에 글쇠를 보내는 화면 키보드. 마우스·터치·머무르기 클릭·스위치
+스캔·게임패드로 누른다. GNOME Wayland 에서는 UNIM 확장이 함께 필요하다.
+
 %package voice
 Summary:        UNIM voice input — offline speech-to-text typing (optional)
 Summary(ko):    UNIM 음성 입력 — 오프라인 받아쓰기 (선택 설치)
+# unim-voice-engine-tinyasr 만 GPL 이다(별도 프로그램).
+License:        MIT AND GPL-3.0-or-later
 Requires:       %{name}-common = %{version}-%{release}
 # debian/control 의 'mesa-vulkan-drivers | vulkan-icd' 미러. GPU 가 없으면 CPU.
 Recommends:     mesa-vulkan-drivers
@@ -245,13 +265,13 @@ Recommends:     mesa-vulkan-drivers
 Optional voice input for UNIM: press the voice hotkey, speak, and the recognized
 Korean text is typed into the focused field. Recognition runs entirely on this
 machine and uses the GPU through Vulkan when available, falling back to the CPU.
-The speech models (about 335 MB to 1.4 GB) are NOT included — download it separately into
+The speech models (about 40 MB to 1.4 GB) are NOT included — download it separately into
 ~/.local/share/unim/models/. The main `unim` package does not install this one.
 
 %description voice -l ko
 UNIM 음성 입력(선택 설치): 단축키를 누르고 말하면 인식된 한국어가 입력창에
 입력됩니다. 인식은 전부 이 기기에서 하며 GPU(Vulkan)가 있으면 쓰고 없으면
-CPU 로 내려갑니다. 음성 모델(약 335MB~1.4GB)은 포함하지 않습니다 — 따로 받아
+CPU 로 내려갑니다. 음성 모델(약 40MB~1.4GB)은 포함하지 않습니다 — 따로 받아
 ~/.local/share/unim/models/ 에 두세요. `unim` 메타 패키지는 이것을 설치하지 않습니다.
 
 %package gnome
@@ -395,7 +415,7 @@ fi
 # M-28: deb 는 unim-common.docs 로 NOTICE·LICENSES/*(BSD-3 hanja 사전·Unicode
 # CLDR 서드파티 고지)를 이미 동봉한다 — rpm 도 동일하게 맞춘다.
 %license LICENSE NOTICE LICENSES/*
-%doc README.md
+%doc README.md README-en.md
 %{_libdir}/libunim_capi.so
 %{_libdir}/libunim_capi.so.0
 %{_libdir}/libunim_capi.so.0.1.0
@@ -463,9 +483,16 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.TypingPractice.svg
 %{_mandir}/man1/unim-typing-practice.1*
 
+%files osk
+%{_bindir}/unim-osk
+%{_datadir}/applications/io.github.from104.unim.ScreenKeyboard.desktop
+%{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.ScreenKeyboard.svg
+%{_mandir}/man1/unim-osk.1*
+
 %files voice
-%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md
+%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md LICENSES/tinyasr.LICENSE
 %{_bindir}/unim-voice
+%{_bindir}/unim-voice-engine-tinyasr
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
 %files gnome
@@ -478,6 +505,22 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Fri Jan 01 2027 from104 <from104@gmail.com> - 0.5.3-1
+- Screen keyboard (new package unim-osk): mouse, touch, dwell, switch
+  scanning and gamepad; Ctrl+Shift+F12 shows and hides it.
+- Typing with the numeric keypad: Korean phone layouts (Cheonjiin,
+  Naratgul, Sky) and English; off by default, Ctrl+Shift+F11 toggles it.
+- 19 more Korean layouts, galmadeuli layouts, user English layouts, adding
+  layout files from the settings app, a try-typing tab in Keymap Studio.
+- Tray and GNOME menus: quick selection of layouts and voice model, and
+  "Restart UNIM".
+- Voice input: keywords, and the small TinyASR model run by a separate
+  GPL-3.0-or-later program.
+- unim-cli rewritten, with --json output; existing commands and keys kept.
+- Fixes: processes staying up but unresponsive after a malformed D-Bus
+  message (RUSTSEC-2026-0724), hanja favorites and settings overwritten by
+  concurrent writers, Ctrl+Z right after an automatic correction.
+
 * Sun Dec 27 2026 from104 <from104@gmail.com> - 0.5.2-1
 - Text snippets: abbreviation + ".." expands to registered text; settings
   page, unim-cli snippet, undo with Shift+Backspace.

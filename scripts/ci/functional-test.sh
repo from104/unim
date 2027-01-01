@@ -197,6 +197,9 @@ echo
 # 시나리오는 대부분 화면·데몬 응답을 기다리는 시간이라 겹쳐도 CPU 가 남는다.
 # 앱끼리 공유하는 것은 읽기 전용 산출물(테스트 앱·설치본)뿐이다.
 if [ "${UNIM_FUNCTEST_PARALLEL:-0}" = 1 ] && [ "${#APPS[@]}" -gt 1 ]; then
+    # 컨테이너에는 이 폴더가 없다. Xvfb 여럿이 동시에 만들려다 진 쪽은 소켓 파일 없이 뜨는데,
+    # xdotool 은 추상 소켓으로 붙어 준비 확인을 통과하고 unim-xim(x11rb)만 "Connection refused" 로 죽는다.
+    [ -d /tmp/.X11-unix ] || mkdir -m 1777 /tmp/.X11-unix
     base="${UNIM_FUNCTEST_DISPLAY:-:99}"; base="${base#:}"; base="${base%%.*}"
     for i in "${!APPS[@]}"; do
         app="${APPS[$i]}"

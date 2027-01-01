@@ -104,7 +104,7 @@ pub fn exe_path() -> Option<PathBuf> {
 }
 
 /// Windows Installer 가 실행 중인가(`Global\_MSIExecute` 뮤텍스가 열리면 참).
-fn msi_running() -> bool {
+pub fn msi_running() -> bool {
     unsafe {
         match OpenMutexW(
             SYNCHRONIZATION_ACCESS_RIGHTS(SYNCHRONIZE.0),
@@ -120,7 +120,8 @@ fn msi_running() -> bool {
     }
 }
 
-fn create_job() -> Option<HANDLE> {
+/// 닫히면 안에 든 프로세스를 끝내는 job. 허브가 어떻게 끝나든 자식이 남지 않는다.
+pub fn kill_on_close_job() -> Option<HANDLE> {
     unsafe {
         let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -135,7 +136,6 @@ fn create_job() -> Option<HANDLE> {
             let _ = CloseHandle(job);
             return None;
         }
-        JOB.store(job.0 as isize, Ordering::SeqCst);
         Some(job)
     }
 }
@@ -241,7 +241,8 @@ fn wait_child(child: &mut Child, dir: &Path) -> ChildEnd {
 }
 
 fn supervise(queue: &IncomingQueue, hwnd_raw: isize) {
-    let job = create_job();
+    let job = kill_on_close_job();
+    JOB.store(job.map_or(0, |j| j.0 as isize), Ordering::SeqCst);
     if job.is_none() {
         logln!("voice_proc: job object failed — child won't auto-die with hub");
     }

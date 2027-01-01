@@ -13,10 +13,10 @@
 원본 마크다운을 고치고 재생성한다.
 
 ```
-docs/user/user-guide/README-ko.md          docs/user/user-guide/README.md
-docs/user/keyboard-shortcuts/README-ko.md  docs/user/keyboard-shortcuts/README.md
-docs/user/faq/README-ko.md                 docs/user/faq/README.md
-docs/user/troubleshooting/README-ko.md     docs/user/troubleshooting/README.md
+docs/user/user-guide/README.md             docs/user/user-guide/README-en.md
+docs/user/keyboard-shortcuts/README.md     docs/user/keyboard-shortcuts/README-en.md
+docs/user/faq/README.md                    docs/user/faq/README-en.md
+docs/user/troubleshooting/README.md        docs/user/troubleshooting/README-en.md
 ```
 
 ```sh
@@ -25,7 +25,7 @@ git add help/       # 산출물도 함께 커밋한다
 ```
 
 `make check-help-html` 은 재생성 후 `git diff` 로 드리프트를 검출한다.
-Linux CI 가 이 타깃을 돌리므로, 마크다운만 고치고 재생성을 잊으면 CI 가 막는다.
+Linux CI 가 이 타깃을 돌리므로, 마크다운만 고치고 재생성을 잊으면 릴리스 직전 CI 에서 막힌다. PR 에서는 돌지 않으니 커밋 전에 직접 돌린다.
 
 ## 왜 산출물을 커밋하는가
 

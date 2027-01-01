@@ -23,6 +23,7 @@ import { KeyHandler } from './key_handler.js';
 import { NotifyBridge, NOTIFY_BRIDGE_NAME, notifyAllowed } from './notify_bridge.js';
 import { PreeditOverlay } from './preedit_overlay.js';
 import { VoiceBar } from './voice_bar.js';
+import { ScreenKeyboard } from './screen_keyboard.js';
 // 한자/특수문자/이모지 popup 은 unim-popup-service (GTK4) 가 전담.
 // GNOME extension 은 popup show/hide signal 만 PopupView 에 중계하고(preedit 불변),
 // commit/cancel 결과는 daemon CommitText 시그널로 InputMethod 에 반영된다.
@@ -55,6 +56,8 @@ function isWaylandCompositor() {
 const BACKSPACE_WAIT_MS = 2000;
 /** 직접 삭제를 요청할 수 없는 칸에서 위 상한을 되풀이하는 횟수 — 지나면 뗌을 놓친 것으로 본다 */
 const BACKSPACE_WAIT_ROUNDS = 5;
+/** Ctrl+Z 가 낸 교체에서 그 Ctrl 을 떼기를 기다리는 상한(ms) */
+const MODIFIER_WAIT_MS = 10000;
 
 export default class UnimExtension extends Extension {
     constructor(metadata) {
@@ -70,6 +73,8 @@ export default class UnimExtension extends Extension {
         this._keyHandler = null;
         this._preeditOverlay = null;
         this._voiceBar = null;
+        this._screenKeyboard = null;
+        this._keypadPopup = null;
         // popup 자체는 unim-popup-service 가 표시한다. 이모지 팝업용 ZWSP preedit 우회책은
         // v3.5 에서 제거됨(GTK4 선택 삭제 원인) — _clearStaleZwspPreedit 만 방어로 남김.
 
@@ -103,6 +108,9 @@ export default class UnimExtension extends Extension {
             if (isWaylandCompositor()) {
                 this._voiceBar = new VoiceBar(this._settings);
                 this._voiceBar.enable();
+                // 화면 키보드 — 앱이 보낸 글쇠를 확장이 대신 친다. X11 에서는 앱이 직접 보낸다.
+                this._screenKeyboard = new ScreenKeyboard();
+                this._keypadPopup = new ScreenKeyboard('pad');
             }
 
             // TypeFIX 단축키
@@ -209,6 +217,14 @@ export default class UnimExtension extends Extension {
             this._voiceBar.disable();
             this._voiceBar = null;
         }
+        if (this._screenKeyboard) {
+            this._screenKeyboard.destroy();
+            this._screenKeyboard = null;
+        }
+        if (this._keypadPopup) {
+            this._keypadPopup.destroy();
+            this._keypadPopup = null;
+        }
 
         // TypeFIX 단축키 해제
         this._unbindAllShortcuts();
@@ -255,6 +271,10 @@ export default class UnimExtension extends Extension {
         try {
             // 1. UnimInputMethod 생성 (Clutter.InputMethod 서브클래스, seat 등록은 KeyHandler가 담당)
             this._inputMethod = new UnimInputMethod();
+            this._inputMethod.setRealKeyHandler((code, down) => {
+                this._screenKeyboard?.realKey(code, down);
+                this._keypadPopup?.realKey(code, down);
+            });
 
             // 2. DBus 연결 (enable() 본체에서 이미 생성된 instance 사용)
             if (!this._dbusIME) {
@@ -383,6 +403,7 @@ export default class UnimExtension extends Extension {
                             unimLog('EXT', 'AutoTypeFix 버림: reason=sensitive');
                             return;
                         }
+                        this._keyHandler?.armTypefixUndo();
                         // 앞 교체가 아직 돌고 있으면 버리지 않고 대기열에 직렬화한다(앞 교체의 commit 이 끝난 뒤 적용).
                         if (this._pendingReplace) {
                             this._replaceQueue.push({deleteChars, commitText, preeditText});
@@ -431,6 +452,11 @@ export default class UnimExtension extends Extension {
                     this._cancelReplaceTimers();
                     p.waiting = false;
                     this._inputMethod.deleteSurrounding(p.deleteChars);
+                }
+                // Ctrl 을 떼기를 기다리느라 아직 아무것도 지우지 않았다 — 캐럿이 옮겨진 자리를 지우지 않게 포기한다.
+                if (reason === 'reset' && p?.waiting && p.afterModifiers) {
+                    this._abandonReplace();
+                    return;
                 }
                 if (reason === 'reset' && this._pendingReplace &&
                     (this._pendingReplace.waiting || this._inputMethod.hasPendingSelfBackspaces())) {
@@ -541,6 +567,10 @@ export default class UnimExtension extends Extension {
             this._applyReplaceText(pending, stale);
             return true;
         };
+        if (deleteChars > 0 && this._commandModifierHeld()) {
+            this._replaceAfterModifiers(pending, deleteChars, stale);
+            return;
+        }
         if (deleteChars > 0 && im.waitBackspaceRelease(resume)) {
             pending.waiting = true;
             pending.deleteChars = deleteChars;
@@ -562,6 +592,62 @@ export default class UnimExtension extends Extension {
         }
         this._injectBackspaces(deleteChars);
         this._applyReplaceText(pending, stale);
+    }
+
+    /** Ctrl·Alt·Super 가 눌려 있는가. @private */
+    _commandModifierHeld() {
+        const M = Clutter.ModifierType;
+        return (global.get_pointer()[2] & (M.CONTROL_MASK | M.MOD1_MASK | M.MOD4_MASK)) !== 0;
+    }
+
+    /**
+     * Ctrl+Z 가 낸 교체(교정 되돌리기). Ctrl 이 눌린 채 BackSpace 를 주입하면 앱이 Ctrl+BackSpace 로 받아
+     * 낱말을 통째로 지운다. 되는 칸이면 앱에 직접 삭제를 요청하고, 아니면(터미널) 뗄 때까지 기다린다.
+     * @private
+     */
+    _replaceAfterModifiers(pending, deleteChars, stale) {
+        const im = this._inputMethod;
+        if (im.canDeleteSurrounding(deleteChars)) {
+            im.deleteSurrounding(deleteChars);
+            this._applyReplaceText(pending, stale);
+            return;
+        }
+        pending.waiting = true;
+        pending.afterModifiers = true;
+        pending.deleteChars = deleteChars;
+        this._keyHandler?.holdForReplace(MODIFIER_WAIT_MS + 1000);
+        const deadline = Date.now() + MODIFIER_WAIT_MS;
+        const poll = () => {
+            this._replaceTimerIds = [this._addOneShot(GLib.PRIORITY_HIGH, 20, () => {
+                this._replaceTimerIds = [];
+                if (stale()) return GLib.SOURCE_REMOVE;
+                if (!this._commandModifierHeld()) {
+                    pending.waiting = false;
+                    this._injectBackspaces(deleteChars);
+                    this._applyReplaceText(pending, stale);
+                } else if (Date.now() < deadline) {
+                    poll();
+                } else {
+                    this._abandonReplace();
+                }
+                return GLib.SOURCE_REMOVE;
+            })];
+        };
+        poll();
+    }
+
+    /**
+     * BackSpace 를 보내기 전인 교체를 포기한다. 되돌리기였으면 이미 지운 조합만 되살려 교정된 글을
+     * 그대로 둔다. 뒤에 기다리는 교체는 이 교체가 끝났다고 보고 만든 것이라 함께 버린다.
+     * @private
+     */
+    _abandonReplace() {
+        unimLog('EXT', 'AutoTypeFix 교체 포기: 수식키를 떼기 전에 끝남');
+        this._cancelReplaceTimers();
+        this._replaceQueue = [];
+        const live = this._keyHandler?.undoPreedit;
+        if (live) this._inputMethod?.commitText(live);
+        this._finishReplace();
     }
 
     /** 가상 키보드로 BackSpace 를 보낸다. @private */

@@ -286,9 +286,9 @@ pub(crate) fn finalize_composition(
     // 키 버퍼만 비운다. 교정 직후 Ctrl+Z 는 이 분기에 오기 전에 OnTestKeyDown 이 먹는다.
     // 락 순서: engine(호출자 보유) → atf_state, OnKeyDown 과 같다.
     atf_state.lock().unwrap().clear_keystrokes();
-    // 상용구 꼬리도 같은 이유로 비운다 — 이 확정은 엔진 press_key 를 거치지 않는 글(조합 확정)과
+    // 상용구 꼬리와 최근 확정 음절(한자 단어)도 같은 이유로 비운다 — 이 확정은 엔진 press_key 를 거치지 않는 글(조합 확정)과
     // 앱이 처리하는 키(캐럿 이동·편집)를 동반하므로 엔진의 확정 글 꼬리가 문서와 어긋난다.
-    engine.snippet_reset();
+    engine.forget_text_before_caret();
 }
 
 /// b1 Phase2 — `SetTimer` one-shot 식별자.

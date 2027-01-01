@@ -22,8 +22,8 @@ mod english;
 #[allow(clippy::field_reassign_with_default)]
 mod tests;
 
-pub use mode::{CommitUnit, ContentPurpose, HanjaOutputFormat, InputCategory, ModeSharingMode, UnpackLoneDouble};
-pub use layout::{ENGLISH_LAYOUT_BUILTINS, ENGLISH_LAYOUT_COLEMAK, ENGLISH_LAYOUT_COLEMAK_DH, ENGLISH_LAYOUT_DVORAK, ENGLISH_LAYOUT_QWERTY, ENGLISH_LAYOUT_WORKMAN, EnglishLayout, KOREAN_LAYOUT_BUILTINS, KOREAN_LAYOUT_DUBEOLSIK, KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT, KOREAN_LAYOUT_SEBEOLSIK_390, KOREAN_LAYOUT_SEBEOLSIK_391, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, KoreanLayout, english_layout_display_name, english_layout_home_row_labels, english_layout_keymap_name, english_layout_top_row_labels, is_sebeolsik_layout, korean_layout_display_name, normalize_english_layout_name, normalize_korean_layout_name};
+pub use mode::{CommitUnit, ContentPurpose, HanjaOutputFormat, InputCategory, KeypadArrangement, ModeSharingMode, UnpackLoneDouble};
+pub use layout::{ENGLISH_LAYOUT_BUILTINS, ENGLISH_LAYOUT_COLEMAK, ENGLISH_LAYOUT_COLEMAK_DH, ENGLISH_LAYOUT_DVORAK, ENGLISH_LAYOUT_QWERTY, ENGLISH_LAYOUT_WORKMAN, EnglishLayout, KOREAN_LAYOUT_BUILTINS, KOREAN_LAYOUT_3P2, KOREAN_LAYOUT_3P3, KOREAN_LAYOUT_SIN3_P2, KOREAN_LAYOUT_DUBEOLSIK, KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT, KOREAN_LAYOUT_SEBEOLSIK_390, KOREAN_LAYOUT_SEBEOLSIK_391, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, KoreanLayout, english_layout_display_name, english_layout_home_row_labels, english_layout_keymap_name, english_layout_top_row_labels, is_sebeolsik_layout, korean_layout_display_name, normalize_english_layout_name, normalize_korean_layout_name};
 pub use auto_typefix::{AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX, AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX, AUTO_TYPEFIX_TIME_WINDOW_MIN, AtfSuppress, AtfUserDict, AutoTypeFixConfig};
 pub use notify::{NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN, NOTIFY_EVENT_NAMES, NotifyConfig, NotifyCorner, NotifyLanguage};
 pub use snippet::SnippetConfig;
@@ -62,6 +62,15 @@ pub struct EngineConfig {
     pub hanja_keys: Vec<String>,
     /// 앱별 기본 모드 규칙
     pub app_rules: Vec<AppRule>,
+    /// 화면 키보드를 켜고 끄는 단축키(기본 `Ctrl+Shift+F12`, 비우면 쓰지 않는다). 표기는 `voice.toggle_keys` 와 같다.
+    /// 파일의 이름이 다른 까닭: 0.5.3 시험판이 옛 기본값(빈 목록, `Ctrl+Shift+O`)을 옛 이름으로 저장해 두었다.
+    #[serde(rename = "screen_keyboard_hotkeys")]
+    pub screen_keyboard_keys: Vec<String>,
+    /// 숫자패드로 글자(한글·영문)를 치는 기능의 켬/끔. 고른 자판(`korean.keypad_layout`)은 꺼도 남는다.
+    pub keypad_enabled: bool,
+    /// 숫자패드 입력을 켜고 끄는 단축키(기본 `Ctrl+Shift+F11`, 비우면 쓰지 않는다). 파일의 이름은 위와 같은 까닭으로 다르다.
+    #[serde(rename = "keypad_hotkeys")]
+    pub keypad_keys: Vec<String>,
     /// 자동 오타 교정 (`AutoTypeFix`) 설정
     pub auto_typefix: AutoTypeFixConfig,
     /// 특정 키 입력 시 자동으로 영문 모드로 전환하는 설정
@@ -106,6 +115,9 @@ impl Default for EngineConfig {
             toggle_keys: vec!["Korean".to_string(), "RightAlt".to_string()],
             hanja_keys: vec!["Hanja".to_string(), "F9".to_string()],
             app_rules: Vec::new(),
+            screen_keyboard_keys: vec!["Ctrl+Shift+F12".to_string()],
+            keypad_enabled: true,
+            keypad_keys: vec!["Ctrl+Shift+F11".to_string()],
             auto_typefix: AutoTypeFixConfig::default(),
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),
@@ -114,6 +126,41 @@ impl Default for EngineConfig {
             toggle_announce_beep: false,
             ignore_key_repeat: false,
         }
+    }
+}
+
+impl EngineConfig {
+    /// 고른 것이 없을 때 켜면 쓰는 키패드 자판.
+    const FIRST_KEYPAD: &str = "ko_pad_cheonjiin";
+
+    /// 지금 쓰는 키패드 자판 이름. 고르지 않았거나 꺼 두었으면 빈 글.
+    #[must_use]
+    pub fn keypad_layout(&self) -> &str {
+        if self.keypad_enabled { &self.korean.keypad_layout } else { "" }
+    }
+
+    /// 키패드 자판을 고르고 켠다. 빈 글이면 끄기만 하고, 고른 자판은 다음에 켤 때를 위해 남긴다.
+    pub fn set_keypad_layout(&mut self, name: &str) {
+        self.keypad_enabled = !name.is_empty();
+        if self.keypad_enabled {
+            self.korean.keypad_layout = name.to_string();
+        }
+    }
+
+    /// 숫자패드 배열 팝업(`unim-osk --pad`)이 떠 있어야 하는가.
+    #[must_use]
+    pub fn keypad_popup_wanted(&self) -> bool {
+        self.korean.keypad_popup && !self.keypad_layout().is_empty()
+    }
+
+    /// 숫자패드 입력(한글·영문)을 켜거나 끄고 새 값을 돌려준다.
+    pub fn toggle_keypad(&mut self) -> bool {
+        if self.korean.keypad_layout.is_empty() {
+            self.set_keypad_layout(Self::FIRST_KEYPAD);
+        } else {
+            self.keypad_enabled = !self.keypad_enabled;
+        }
+        self.keypad_enabled
     }
 }
 

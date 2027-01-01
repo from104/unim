@@ -27,7 +27,7 @@ installer/
 
 ### 표준 (GitHub Actions, 배포용)
 
-1. Push to `main` / `develop` 또는 PR 생성, 또는 GitHub UI 에서 `Actions → Windows MSI → Run workflow` 수동 트리거.
+1. GitHub UI 에서 `Actions → Windows MSI → Run workflow` 수동 트리거(릴리스 직전), 또는 `v*` 태그 push. 브랜치 push 와 PR 에서는 돌지 않는다.
 2. 워크플로 (`.github/workflows/windows-msi.yml`) 가 다음을 실행:
    - `gen-guids.sh` 가 `globals.rs` 와 동기화돼 있는지 git diff 검사 (드리프트 시 실패).
    - `cargo check --workspace --target x86_64-pc-windows-msvc --locked`.

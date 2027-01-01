@@ -14,8 +14,8 @@ env:
   RUSTFLAGS: ${{ startsWith(github.ref, 'refs/tags/v') && '' || '-Dwarnings' }}
   # 고정 — 바꾸면 캐시 키도 같이 바뀐다.
   VULKAN_SDK_VERSION: '1.4.309.0'
-  # 캐시 저장 규칙은 windows-msi.yml 과 같다: develop push 만 저장하고 PR 은 읽는다.
-  CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+  # 캐시 저장 규칙은 windows-msi.yml 과 같다: develop 에서 돌린 실행만 저장한다.
+  CACHE_SAVE: ${{ github.ref == 'refs/heads/develop' }}
 
 jobs:
   build-voice:
@@ -92,6 +92,16 @@ jobs:
       - name: cargo build (release, vulkan + dynamic-backends + sherpa)
         run: cargo build --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
 
+      # GPL 이라 본체와 링크하지 않는 별도 프로그램. unim-voice.exe 옆에 있어야 엔진 목록에 나온다.
+      - name: cargo build (TinyASR engine program)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # AppContainer 안에서 돌아 옆 폴더의 CRT DLL 을 못 읽을 수 있다(설치 폴더를 바꾼 경우). 실행 파일에 넣는다.
+          export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
+          (cd unim-voice-engines/tinyasr && cargo build --release --locked --target-dir ../../target/tinyasr)
+          cp target/tinyasr/release/unim-voice-engine-tinyasr.exe target/release/
+
       # dynamic-backends 빌드의 unim-voice.exe 는 transcribe.dll 을 불러야 뜨고, ggml 은
       # 실행 파일 폴더에서 백엔드 DLL(ggml-*.dll)을 찾는다. 새로 빌드하면 -sys build.rs 가 DLL 을
       # target/release 에 복사하지만, rust-cache 가 완전히 맞으면 build.rs 가 다시 돌지 않고 캐시는
@@ -108,7 +118,7 @@ jobs:
           $dlls | Copy-Item -Destination "target/release" -Force
           Write-Host "DLL $($dlls.Count)개를 $($bin.FullName) 에서 target/release 로 복사"
 
-      - name: Check engines (transcribe-cpp + sherpa-onnx)
+      - name: Check engines (transcribe-cpp + sherpa-onnx + tinyasr)
         shell: pwsh
         run: |
           # 출력이 빈 채 실패한 적이 있다(재실행은 통과) — 종료 코드와 stderr 를 함께 남긴다.
@@ -117,11 +127,12 @@ jobs:
           $out | Write-Host
           Write-Host "exit code: $rc"
           if (-not ($out -match "^engine\tsherpa-onnx$")) { throw "sherpa-onnx 엔진이 빌드에 없다 (exit $rc)" }
+          if (-not ($out -match "^engine\ttinyasr$")) { throw "tinyasr 엔진 프로그램이 옆에 없다 (exit $rc)" }
 
       # 엔진 크레이트도 함께 시험한다. sherpa-onnx 엔진은 워크스페이스 밖이라 unim-voice 의 sherpa 기능으로 끌어들인다.
       # 기능을 위 빌드와 같게 맞춰 transcribe.cpp 를 다시 빌드하지 않는다.
       - name: Cargo test (unim-voice + unim-asr + engine crates)
-        run: cargo test --release -p unim-voice -p unim-asr -p unim-voice-api -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
+        run: cargo test --release -p unim-voice -p unim-asr -p unim-voice-api -p unim-voice-ipc -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
 
       - name: Package zip
         shell: pwsh
@@ -130,7 +141,7 @@ jobs:
           $stage = "unim-voice-windows-probe"
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
           New-Item -ItemType Directory $stage | Out-Null
-          Copy-Item "$rel/unim-voice.exe" $stage
+          Copy-Item "$rel/unim-voice.exe", "$rel/unim-voice-engine-tinyasr.exe" $stage
           # -sys build.rs(stage_windows_dlls)는 OUT_DIR 의 4 단계 위를 "프로필 폴더"로 보고 DLL 을
           # 복사한다. 새 cargo 의 build 폴더 배치(build/<crate>/<hash>/out)에서는 그 자리가
           # target/release/build 라 DLL 이 거기 떨어진다(CI 실측). 그런데 rust-cache 가 완전히
@@ -151,12 +162,15 @@ jobs:
             throw "transcribe.dll 이 산출물에 없다 (dynamic-backends 가 적용되지 않음)"
           }
           if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
+          # exe 와 DLL 이 모두 동적 런타임(/MD)이라 재배포 패키지가 없는 PC 에서도 뜨게 함께 담는다.
+          & scripts/ci/stage-vcruntime.ps1 -Out $stage -Names vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, msvcp140_1.dll
           Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
           Copy-Item scripts/ci/voice-pc-check.cmd, scripts/ci/voice-pc-check.ps1 $stage
           Copy-Item scripts/ci/voice-probe-samples "$stage/voice-probe-samples" -Recurse
           Copy-Item NOTICE "$stage/NOTICE.txt"
           Copy-Item LICENSES/transcribe-cpp.LICENSE "$stage/LICENSE-transcribe-cpp.txt"
           Copy-Item LICENSES/transcribe-cpp-THIRD-PARTY.md "$stage/THIRD-PARTY-LICENSES.md"
+          Copy-Item LICENSES/tinyasr.LICENSE "$stage/LICENSE-tinyasr.txt"
           $sha = "${{ github.sha }}".Substring(0, 7)
           $zip = "unim-voice-windows-probe-$sha.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip

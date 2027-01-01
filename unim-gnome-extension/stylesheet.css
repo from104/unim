@@ -110,6 +110,17 @@
     color: #6EA6FF;                                     /* accent */
 }
 
+/* 빠른 선택 하위 메뉴의 묶음 제목 (quick_select.js) */
+.unim-menu .popup-menu-item.unim-menu-group {
+    color: #8C93A3;                                     /* text-dim */
+    font-weight: 700;
+}
+
+.unim-menu .popup-sub-menu {
+    background-color: transparent;
+    box-shadow: none;
+}
+
 /* 맨 위 상태 행: 누를 수 없는 안내 줄 */
 .unim-menu .popup-menu-item.unim-menu-header,
 .unim-menu .popup-menu-item.unim-menu-header:hover,
@@ -196,6 +207,10 @@
 
 .unim-menu.unim-light .popup-menu-ornament {
     color: #2563EB;                                     /* accent */
+}
+
+.unim-menu.unim-light .popup-menu-item.unim-menu-group {
+    color: #5D6473;                                     /* text-dim */
 }
 
 .unim-menu.unim-light .popup-menu-item.unim-menu-header,

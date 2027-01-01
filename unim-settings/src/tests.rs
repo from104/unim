@@ -8,8 +8,8 @@ use unim::typefix_blacklist::{BlacklistEntry, Direction, EntryStatus};
 use super::RELAXED_CHORD_WINDOW_MS;
 use super::atf_page::blacklist_status_counts;
 use super::key_check::{InvalidKeys, collect_invalid_keys, fully_invalid_required_field, invalid_keys_detail};
-use super::layouts::{collect_korean_profile_choices, load_profile};
-use super::persist::{CONFIG_BASELINE, merge_ui_owned, set_config_baseline};
+use super::layouts::{collect_korean_layouts, english_layouts, layout_rows, load_profile, toggle_category};
+use super::persist::{CONFIG_BASELINE, keep_typed_text, merge_ui_owned, set_config_baseline};
 use super::presets::{active_atf_preset, apply_atf_preset, atf_strength_is_default, onehand_preset_applied, relaxed_preset_applied};
 use super::voice_page::{voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_choices};
 
@@ -148,23 +148,73 @@ fn relaxed_preset_detection() {
     assert!(!relaxed_preset_applied(&cfg, || false));
 }
 
-/// S3-1/S3-3: 한글 자판 목록에 안마태(모아치기) 자판이 포함되고 친화명이 비어있지 않다.
+/// 영문 자판 목록: 내장 다음에 사용자 자판. 한글 자판은 섞이지 않고, 없어진 자판도 지우지 않는다.
 #[test]
-fn korean_choices_include_anmatae_with_display() {
-    let choices = collect_korean_profile_choices();
-    let anmatae = choices
-        .iter()
-        .find(|(n, _)| n.as_str() == "ko_3bul_anmatae")
-        .expect("ko_3bul_anmatae 가 한글 자판 목록에 있어야 함");
-    assert!(
-        !anmatae.1.trim().is_empty(),
-        "안마태 자판 친화명이 비어있지 않아야 함"
+fn english_layouts_list_user_files() {
+    use unim::keystroke::profile::ProfileRegistry;
+    let dir = std::env::temp_dir().join(format!("unim-english-list-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let english = unim::keystroke::get_keymap_json("en_dvorak");
+    std::fs::write(dir.join("mine.json"), english.replacen("\"dvorak\"", "\"mine\"", 1).replacen("Dvorak", "내 드보락", 1)).unwrap();
+    std::fs::write(dir.join("ko.json"), unim::keystroke::get_keymap_json("ko_3bul390").replacen("\"3bul390\"", "\"ko_mine\"", 1)).unwrap();
+    let reg = ProfileRegistry::with_user_dir(dir.clone());
+    let list = english_layouts("mine", &reg);
+    assert_eq!(list.len(), 6);
+    assert_eq!(list[0].0, "qwerty");
+    assert_eq!((list[5].0.as_str(), list[5].1.as_str()), ("mine", "내 드보락 (mine)"));
+    assert_eq!(english_layouts("gone", &reg)[0].0, "gone");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 한글 자판 목록: 분류로 묶이고, 많아지면 지금 자판의 분류만 펼친다. 없는 자판도 지우지 않는다.
+#[test]
+fn korean_layouts_are_grouped_and_fold_when_many() {
+    use unim::keystroke::profile::ProfileRegistry;
+    let dir = std::env::temp_dir().join(format!("unim-layout-list-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let title = |c| slint::SharedString::from(format!("{c:?}"));
+    let headers = |rows: &[crate::LayoutRow]| -> Vec<(String, bool, i32)> {
+        rows.iter().filter(|r| r.header).map(|r| (r.text.to_string(), r.open, r.count)).collect()
+    };
+    let at = |list: &[super::layouts::KoreanLayout], n: &str| list.iter().position(|l| l.name == n);
+
+    let list = collect_korean_layouts("ko_2bulstd", &ProfileRegistry::with_user_dir(dir.clone()));
+    assert_eq!(list[0].name, "ko_2bulstd");
+    assert!(list.iter().all(|l| !l.name.starts_with("en_")), "영문 자판이 섞이면 안 됨");
+    assert!(list.iter().any(|l| l.name == "ko_3bul_anmatae" && l.label.starts_with("안마태")));
+    let rows = layout_rows(&list, Some(0), &std::collections::HashMap::default(), title);
+    assert_eq!(rows.len(), 4 + 2, "많으면 지금 자판의 분류만 펼친다");
+    assert_eq!(
+        headers(&rows),
+        [("Dubeol".into(), true, 2), ("Sebeol".into(), false, 10), ("Galma".into(), false, 12), ("Moachigi".into(), false, 1)]
     );
-    // 영문 프로필은 한글 목록에 섞이지 않는다.
-    assert!(
-        choices.iter().all(|(n, _)| !n.starts_with("en_")),
-        "한글 목록에 영문 프로필이 섞이면 안 됨"
+
+    let base = unim::keystroke::get_keymap_json("ko_3bul390");
+    for i in 0..10 {
+        let json = base.replacen("\"3bul390\"", &format!("\"mine{i}\""), 1);
+        std::fs::write(dir.join(format!("mine{i}.json")), json).unwrap();
+    }
+    let mut reg = ProfileRegistry::with_user_dir(dir.clone());
+    reg.scan();
+    let list = collect_korean_layouts("gone", &reg);
+    assert_eq!((list[0].name.as_str(), list.len()), ("gone", 36), "없어진 자판은 맨 앞에 남긴다");
+    assert!(at(&list, "ko_3bul_noshift") < at(&list, "mine0"), "분류 안에서 내장 자판이 먼저");
+
+    let current = at(&list, "mine3");
+    let mut toggled = std::collections::HashMap::default();
+    let rows = layout_rows(&list, current, &toggled, title);
+    assert_eq!(
+        headers(&rows),
+        [("Dubeol".into(), false, 2), ("Sebeol".into(), true, 20), ("Galma".into(), false, 12), ("Moachigi".into(), false, 1)]
     );
+    assert!(rows.iter().filter(|r| !r.header).all(|r| r.index == 0 || r.user == list[usize::try_from(r.index).unwrap()].name.starts_with("mine")));
+    // 제목 줄을 누르면 그 분류만 뒤집힌다.
+    toggle_category(&list, current, at(&list, "ko_2bulstd").unwrap(), &mut toggled);
+    toggle_category(&list, current, at(&list, "ko_3bul390").unwrap(), &mut toggled);
+    let rows = layout_rows(&list, current, &toggled, title);
+    assert_eq!(headers(&rows).iter().map(|h| h.1).collect::<Vec<_>>(), [true, false, false, false]);
+    assert_eq!(rows.len(), 1 + 4 + 2);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 최우선 가드: 신규 설치(출하 기본값)는 어떤 키 경고도 내지 않아야 한다.
@@ -301,6 +351,22 @@ fn voice_microphone_index_maps_and_merge_carries_bar_beep_mic() {
     assert_eq!(disk.engine.voice.microphone, "alsa_input.usb-Mic");
 }
 
+/// 창을 열어 둔 사이 단축키로 껐더라도, 창에서 다른 자판을 고르면 켜진다.
+#[test]
+fn picking_a_keypad_layout_turns_it_back_on() {
+    let mut base = Config::default();
+    base.engine.set_keypad_layout("ko_pad_cheonjiin");
+    set_config_baseline(&base);
+    let mut disk = base.clone();
+    disk.engine.toggle_keypad();
+    let mut ui = base.clone();
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.keypad_layout(), "", "자판을 바꾸지 않았으면 끈 채로 둔다");
+    ui.engine.set_keypad_layout("ko_pad_sky");
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.keypad_layout(), "ko_pad_sky");
+}
+
 #[test]
 fn merge_ui_owned_merges_model_options_per_key() {
     use unim::config::{Punctuation, VoiceModelOptions};
@@ -327,6 +393,33 @@ fn merge_ui_owned_merges_model_options_per_key() {
     ui2.engine.voice.model_options.remove("a");
     merge_ui_owned(&mut disk, &ui2);
     assert!(!disk.engine.voice.model_options.contains_key("a"));
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
+}
+
+#[test]
+fn merge_ui_owned_merges_keywords_per_word() {
+    let kw = |w: &[&str]| w.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let mut base = Config::default();
+    base.engine.voice.keywords = kw(&["홍길동", "센터"]);
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = Some(base.clone()));
+    // 밖(CLI)에서 UNIM 을 더했고, 창에서는 센터를 빼고 키보드를 더했다
+    let mut disk = base.clone();
+    disk.engine.voice.keywords.push("UNIM".into());
+    let mut ui = base.clone();
+    ui.engine.voice.keywords = kw(&["홍길동", "키보드", "unim"]);
+    // 밖에서 바꾼 음성 모델·모델 옵션도 남는다
+    disk.engine.voice.beep = false;
+    disk.engine.voice.model_options.entry("m".into()).or_default().keywords = Some(false);
+    ui.engine.voice.model_options.entry("m".into()).or_default().punctuation = unim::config::Punctuation::StripAll;
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.voice.keywords, kw(&["홍길동", "UNIM", "키보드"]));
+    let m = &disk.engine.voice.model_options["m"];
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = Some(ui.clone()));
+    ui.engine.voice.keywords.pop(); // 창의 unim 을 지우면 밖에서 넣은 UNIM 도 지운다
+    let mut later = disk.clone();
+    merge_ui_owned(&mut later, &ui);
+    assert_eq!(later.engine.voice.keywords, kw(&["홍길동", "키보드"]));
+    assert!(!disk.engine.voice.beep && m.keywords == Some(false) && m.punctuation == unim::config::Punctuation::StripAll);
     CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
 }
 
@@ -395,6 +488,23 @@ fn external_change_survives_second_save() {
     assert_eq!(disk.engine.toggle_keys, vec!["ExternalCli".to_string()]);
 
     CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
+}
+
+/// 저장에 실패해 되돌릴 때 스위치는 저장된 값으로, 치던 단축키 글은 그대로 남는다.
+#[test]
+fn failed_save_reverts_switches_but_keeps_typed_text() {
+    let mut saved = Config::default().engine;
+    let mut tried = saved.clone();
+    tried.toggle_announce_beep = !saved.toggle_announce_beep;
+    tried.auto_typefix.enabled = !saved.auto_typefix.enabled;
+    tried.toggle_keys = vec!["F1".to_string()];
+    tried.auto_typefix.toggle_enabled_keys = vec!["Ctrl+F2".to_string()];
+    let beep = saved.toggle_announce_beep;
+    let atf = saved.auto_typefix.enabled;
+    keep_typed_text(&mut saved, &tried);
+    assert_eq!((saved.toggle_announce_beep, saved.auto_typefix.enabled), (beep, atf));
+    assert_eq!(saved.toggle_keys, tried.toggle_keys);
+    assert_eq!(saved.auto_typefix.toggle_enabled_keys, tried.auto_typefix.toggle_enabled_keys);
 }
 
 /// 설정을 읽지 못한 채 열린 창의 저장은 디스크에 닿기 전에 거부된다.

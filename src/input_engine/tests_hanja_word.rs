@@ -130,6 +130,52 @@ fn prefix_verification_skipped_only_when_host_declares_unverifiable() {
     assert_eq!(e3.get_hanja_target(), "국", "기본 false");
 }
 
+/// 글을 숨기는 CUAS 문서(메모장 `Edit`)에서 "대한민" 의 "민" 을 Backspace 로 지우고, 앱이 ← 를
+/// 처리한 뒤 친 "국" + 한자키의 대상. 호스트가 옮겨진 캐럿을 알리지 않으면 앞서 친 "대한" 을 믿고
+/// 커서 앞 "대" 를 지운다(실측).
+#[test]
+fn text_typed_before_caret_move_is_not_replaced() {
+    let config = Config::default();
+    let target = |caret_moved: bool| {
+        let mut e = create_test_engine();
+        e.set_input_category(InputCategory::Korean);
+        e.set_hanja_word_replace_capable(true);
+        type_keys(&mut e, &config, &DAEHANMINGUK[..8]); // 대한민
+        type_keys(&mut e, &config, &[KeyCode::Backspace; 3]);
+        assert_eq!(e.preedit_str(), "");
+        // 조합이 없으므로 ← 는 앱이 처리한다(엔진은 키를 보지 못한다).
+        e.clear_commit();
+        if caret_moved {
+            e.forget_text_before_caret();
+        }
+        type_keys(&mut e, &config, &DAEHANMINGUK[8..]); // 국
+        e.set_surrounding_includes_preedit(true);
+        e.set_surrounding_prefix_unverifiable(true);
+        e.set_surrounding_text("국".to_string(), 1, 1);
+        e.press_key(KeyCode::F9, ModifierState::default(), &config);
+        (e.get_hanja_target().to_string(), e.hanja_committed_chars())
+    };
+    assert_eq!(target(false), ("한국".to_string(), 1), "시험이 결함 상황을 만든다");
+    assert_eq!(target(true), ("국".to_string(), 0));
+}
+
+/// 호스트가 조합을 그대로 확정하면 그 글자도 최근 확정 음절이다. 빠지면 "대한민" + "국" 에서
+/// "한국" 으로 잡고 "민" 을 지운다.
+#[test]
+fn host_committed_preedit_joins_recent_syllables() {
+    let config = Config::default();
+    let mut e = create_test_engine();
+    e.set_input_category(InputCategory::Korean);
+    e.set_hanja_word_replace_capable(true);
+    type_keys(&mut e, &config, &DAEHANMINGUK[..8]);
+    e.preedit_committed_by_host();
+    e.clear_commit();
+    assert_eq!(e.recent_syllables(), "대한민");
+    type_keys(&mut e, &config, &DAEHANMINGUK[8..]);
+    e.press_key(KeyCode::F9, ModifierState::default(), &config);
+    assert_eq!(e.get_hanja_target(), "대한민국");
+}
+
 /// 커서 오프셋이 문자 길이를 넘으면(단위 불일치) 무조건 실패 — 클램프 금지.
 ///
 /// 두 번째 케이스가 핵심: surrounding "대한민"(3자) + 커서 5 는, 만약 구현이 커서를
@@ -570,13 +616,30 @@ fn hanja_output_format_applies_to_word_replacement_payload() {
 // 즐겨찾기
 
 /// 단어 키("대한민국")로도 즐겨찾기 토글이 동작하고, `HanjaCandidatesReordered.target`
-/// 이 "대한민국" 이다. 상태는 재토글로 원복해 실제 즐겨찾기 파일을 건드리지 않는다
-/// (기존 `tests_popup_change_page.rs` 의 double-toggle 관례와 동일).
-///
-/// 알려진 한계(`open_issues` 참조): `HanjaBookmarkStore` 는 `InputEngine::new()` 안에서
-/// `load_default()`(실 `UNIM_DATA_DIR`/`~/.local/share`)로 고정 로드되고, 이 테스트
-/// 소유 파일 밖(엔진 생성자, `src/input_engine/engine.rs`)에 경로 주입 지점이 없어
-/// double-toggle 원복 외의 완전한 파일 격리는 이 U10 단위에서 하지 않는다.
+/// 이 "대한민국" 이다. 시험에서 엔진의 즐겨찾기는 메모리 전용이라 실제 파일은 안 바뀐다.
+/// 한 앱에서 등록한 즐겨찾기가 이미 떠 있던 다른 앱(엔진)의 다음 팝업에 보인다.
+#[test]
+fn bookmark_from_other_engine_shows_on_next_popup() {
+    let path = std::env::temp_dir().join(format!("unim-bm-engines-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let config = Config::default();
+    let mut engines = [create_test_engine(), create_test_engine()];
+    for e in &mut engines {
+        e.hanja_bookmarks = crate::hanja::HanjaBookmarkStore::load_from_path(Some(path.clone()));
+        e.set_input_category(InputCategory::Korean);
+        e.set_word_mode(true);
+        e.preedit_cache = "국가".to_string();
+    }
+    let [a, b] = &mut engines;
+    a.press_key(KeyCode::F9, ModifierState::default(), &config);
+    let second = a.get_hanja_candidates()[1].0.clone();
+    assert!(a.toggle_hanja_bookmark(1).expect("토글 성공").1);
+    b.press_key(KeyCode::F9, ModifierState::default(), &config);
+    assert_eq!(b.get_hanja_candidates()[0].0, second);
+    assert!(b.hanja_bookmark_states()[0] && !b.hanja_bookmark_states()[1]);
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn bookmark_toggle_on_word_target_reorders_and_restores() {
     let config = Config::default();

@@ -121,7 +121,7 @@ pub mod toast_flags {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WireMsg {
     pub v: u32,
-    /// 정방향(클→렌더러): "render" | "hide" | "ping" | "shutdown" | "toast".
+    /// 정방향(클→렌더러): "render" | "hide" | "ping" | "shutdown" | "toast" | "restart".
     /// 역방향(렌더러→클): "evt".
     pub cmd: String,
     pub pid: u32,
@@ -616,6 +616,8 @@ enum Cmd {
         msg: WireMsg,
         queued_at: std::time::Instant,
     },
+    /// 렌더러에 「다시 시작」을 맡긴다 — 스스로 프로세스를 띄울 수 없는 `AppContainer` 앱용.
+    Restart { msg: WireMsg },
     /// 음성(Windows) 확장 프레임 — 음성 설치 시에만 만들어진다.
     Voice { frame: voice_wire::VoiceFrame },
 }
@@ -785,6 +787,36 @@ impl PopupClient {
                 ));
             }
         }
+    }
+
+    /// 언어 표시 메뉴의 「다시 시작」 — 렌더러와 그 자식(음성·숫자패드 팝업)을 새로 띄운다.
+    /// 실행 파일을 찾아 띄우는 일만 하며, 기다리고 끝내는 일은 새 프로세스가 한다. 실패하면 `false`.
+    pub fn restart_renderer(&mut self) -> bool {
+        if !spawn::is_app_container() {
+            return spawn::spawn_restart();
+        }
+        // 스토어 앱은 렌더러를 띄울 수 없어 도는 렌더러에 맡긴다. 없으면 여기서 알려 준다.
+        if !spawn::renderer_is_running() {
+            return false;
+        }
+        self.seq += 1;
+        let msg = WireMsg {
+            v: WIRE_VERSION,
+            cmd: "restart".to_string(),
+            pid: std::process::id(),
+            seq: self.seq,
+            first: None,
+            flash: None,
+            owner_hwnd: None,
+            render: None,
+            evt: None,
+            row: None,
+            col: None,
+            dir: None,
+            index: None,
+            toast: None,
+        };
+        self.tx.try_send(Cmd::Restart { msg }).is_ok()
     }
 
     /// HidePopup/포커스 전환/리로드 — Hide 전송 + active=false. 이미 비활성이면 no-op.
@@ -1477,7 +1509,7 @@ mod worker {
     }
 
     /// `<base>.<session_id>` 파이프 이름.
-    fn pipe_name() -> String {
+    pub fn pipe_name() -> String {
         let mut sid: u32 = 0;
         let ok = unsafe { ProcessIdToSessionId(std::process::id(), &raw mut sid).is_ok() };
         if !ok {
@@ -1685,6 +1717,9 @@ mod worker {
                 Some(Cmd::Toast { msg, queued_at }) => {
                     conn.send_toast(msg, queued_at, &mut pending);
                 }
+                Some(Cmd::Restart { msg }) => {
+                    conn.write_msg(&msg);
+                }
                 Some(Cmd::Voice { frame }) => conn.send_voice(&frame),
                 // 재시도 틱 — 보류 토스트가 있고 수명이 남았으면 연결을 다시 시도한다.
                 None => {
@@ -1707,8 +1742,9 @@ mod spawn {
     use std::time::{Duration, Instant};
 
     use windows::core::{HSTRING, PCWSTR, PWSTR};
-    use windows::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND, HANDLE};
     use windows::Win32::Security::{GetTokenInformation, TokenIsAppContainer, TOKEN_QUERY};
+    use windows::Win32::System::Pipes::WaitNamedPipeW;
     use windows::Win32::System::Registry::{
         RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
     };
@@ -1741,11 +1777,23 @@ mod spawn {
             return;
         };
         dbg_log(&format!("popup_ipc: spawning renderer: {exe}"));
-        spawn_detached(&exe);
+        spawn_detached(&exe, "");
+    }
+
+    /// 도는 렌더러를 끝내고 이어받을 새 렌더러를 띄운다.
+    pub fn spawn_restart() -> bool {
+        find_renderer_exe().is_some_and(|exe| spawn_detached(&exe, " --restart"))
+    }
+
+    /// 렌더러의 파이프가 있는지. 기다리지 않는다(빈 자리가 없어도 「있음」이다).
+    pub fn renderer_is_running() -> bool {
+        let name = HSTRING::from(super::worker::pipe_name());
+        // SAFETY: name 은 널로 끝나고 호출 동안 살아 있다.
+        unsafe { WaitNamedPipeW(&name, 1).as_bool() || GetLastError() != ERROR_FILE_NOT_FOUND }
     }
 
     /// 현재 프로세스 토큰이 `AppContainer` 인지.
-    fn is_app_container() -> bool {
+    pub fn is_app_container() -> bool {
         unsafe {
             let mut token = HANDLE::default();
             if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).is_err() {
@@ -1854,9 +1902,9 @@ mod spawn {
     }
 
     /// `CREATE_NO_WINDOW` | `DETACHED_PROCESS`, 상속 핸들 없음으로 분리 기동.
-    fn spawn_detached(exe: &str) {
+    fn spawn_detached(exe: &str, args: &str) -> bool {
         unsafe {
-            let mut cmdline: Vec<u16> = format!("\"{exe}\"")
+            let mut cmdline: Vec<u16> = format!("\"{exe}\"{args}")
                 .encode_utf16()
                 .chain(std::iter::once(0))
                 .collect();
@@ -1891,6 +1939,7 @@ mod spawn {
                     ));
                 }
             }
+            r.is_ok()
         }
     }
 }

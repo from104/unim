@@ -9,9 +9,11 @@
 | `unim-voice-api` | 엔진과 서비스 사이의 약속(`Engine`, `SpeechEngine`, `LoadRequest`, `DevicePref`, `GpuDevice`, `SAMPLE_RATE`, 구간별 옵션 `RecognizeOptions`·`CancelToken`·`Timestamps`, 오류 `AsrError`) | 표준 라이브러리만 |
 | `unim-voice-engines/transcribe-cpp` | GGUF 모델(Cohere Transcribe 등). Vulkan 기능 | `unim-voice-api`, transcribe-cpp |
 | `unim-voice-engines/sherpa-onnx` | ONNX 모델. CPU. 지금 카탈로그 모델 없음(2026-12-19 Zipformer·Dolphin 제외) | `unim-voice-api`, sherpa-onnx |
-| `unim-asr` | 엔진 id·모델 id 형(`VoiceEngine`, `VoiceModel`, `VoiceBackend`), 엔진 표(`ENGINES`)·모델 표(`CATALOG`). 기능 `engine`: 엔진 등록 목록, 연산 장치 판정(`decide_device`), 소리 게이트, VAD, 리샘플(`Resampler`), 후처리, 한 구간 인식(`pipeline`). 기능 `download`: 모델 받기(진행 이벤트·멈춤 표). UNIM 설정·D-Bus·IME 를 모르고 모델 폴더는 인자로 받는다 | 기본은 serde·serde_yaml 만. 기능을 켜면 위 크레이트·HTTPS |
+| `unim-asr` | 엔진 id·모델 id 형(`VoiceEngine`, `VoiceModel`, `VoiceBackend`), 엔진 표(`ENGINES`)·모델 표(`CATALOG`). 기능 `engine`: 엔진 등록 목록, 연산 장치 판정(`decide_device`), 소리 게이트, VAD, 리샘플(`Resampler`), 후처리, 한 구간 인식(`pipeline`). 기능 `download`: 모델 받기(진행 이벤트·멈춤 표). UNIM 설정·D-Bus·IME 를 모르고 모델 폴더는 인자로 받는다 | 기본은 serde·serde_json 만. 기능을 켜면 위 크레이트·HTTPS |
 | `unim-voice` | 서비스. 상주 처리 단계(`serve.rs`, `stages.rs`), 마이크, 단축키, UNIM 모델 폴더 규칙으로 모델 고르기 | `unim-asr`, 코어 `unim` |
 | 코어 `unim::voice_models` | `unim-asr` 의 카탈로그를 다시 내보내고, UNIM 모델 폴더 규칙(사용자·시스템·exe 옆)을 더한다. 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터 | `unim-asr`(기본 기능), `dirs` |
+
+TinyASR 은 별도 프로그램으로 띄운다(`unim-voice-ipc`, `unim-voice-engines/tinyasr`) — `voice-engine-process.md`.
 
 엔진 크레이트끼리는 서로 모른다. 엔진은 코어 설정·모델 표·처리 단계도 모른다. 카탈로그가 엔진에 넘기는 값은 파일 경로, 언어 힌트, 엔진만 해석하는 모델 종류(`kind`) 문자열 셋이다.
 
@@ -26,6 +28,7 @@ sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo
 | `transcribe-cpp` (기본) | transcribe.cpp 엔진 |
 | `vulkan`, `dynamic-backends` | transcribe.cpp 의 기능. 켜면 `transcribe-cpp` 도 켜진다 |
 | `sherpa` | sherpa-onnx 엔진 |
+| `tinyasr` (기본) | TinyASR 을 별도 프로그램으로 띄운다. 엔진은 링크하지 않는다 |
 
 엔진 하나만 넣은 빌드: `cargo build -p unim-voice --no-default-features --features sherpa`. 엔진이 없는 빌드도 컴파일된다. 그때는 모델을 올리지 못한다는 오류가 난다.
 
@@ -81,15 +84,16 @@ Glasslet Scribe(녹취·회의록) 설계가 요청한 것이다. UNIM 동작은
 | Cohere Transcribe 2.0 | transcribe.cpp | 4.6% | 80% | 15배 넘음 |
 | Whisper 구음장애판 | transcribe.cpp | 4.9% | | 15배 넘음 |
 | Qwen3 구음장애판 | transcribe.cpp | 9.2% | | |
+| TinyASR (2026-12-28 추가) | TinyASR | 11.2% (한 문장은 빈칸) | | 0.1배 |
 | Cohere Nano | transcribe.cpp | 14.4% | | 1.2배 |
 | Dolphin small | sherpa-onnx | 18.6% (띄어쓰기 거의 없음) | | |
 | Zipformer Korean | sherpa-onnx | 44.9% | | |
 
-- 자동 순서: GPU 는 Cohere 2.0 → Qwen3 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3 0.6B → Nano → Cohere 2.0. Cohere 2.0 은 CPU 에서 다른 모델이 없을 때만 고른다.
+- 자동 순서: GPU 는 Cohere 2.0 → Qwen3 0.6B → Whisper 구음장애판 → Nano → TinyASR, CPU 는 Qwen3 0.6B → Nano → TinyASR → Cohere 2.0. Cohere 2.0 은 CPU 에서 다른 모델이 없을 때만 고른다.
 - Zipformer·Dolphin 은 카탈로그에서 뺐다. sherpa-onnx 엔진은 남겨 두었고 카탈로그 모델이 없는 동안 설정 앱·CLI 의 엔진 목록에서 숨긴다(`catalog::selectable_engines`). 여러 파일 모델 경로는 시험 전용 항목(`catalog::TEST_ENTRIES`)으로 계속 시험한다.
 - Nano 는 이 화자에게서 ㅈ 을 ㄷ·ㅅ 으로 자주 듣는다(잠깐→장관). Qwen3 두 모델은 숫자를 한글로 적을 때가 있고 ITN 스위치가 없다. Qwen3 구음장애판은 PL-HFT 와의 약속에 따라 선택 항목으로 남긴다.
 - 평가 스크립트와 녹음은 저장소에 넣지 않았다.
 
 ## 모델별 옵션 (2026-12-19)
 
-문장부호·받아쓰기 언어·숫자 변환(ITN)을 모델마다 따로 둔다. 설계·실측·배선은 `voice-model-options.md`. 엔진 쪽 계약은 `SpeechEngine::capabilities()`·`set_prefs()`(기본 구현은 아무것도 하지 않는다)이다. 문장부호는 엔진 밖 `pipeline::transcribe_with` 가 처리한다. 새 엔진은 두 메서드를 구현하지 않아도 되지만 구현하지 않으면 언어·ITN 옵션은 효과가 없다.
+문장부호·받아쓰기 언어·숫자 변환(ITN)을 모델마다 따로 둔다. 설계·실측·배선은 `voice-model-options.md`. 엔진 쪽 계약은 `SpeechEngine::capabilities()`·`set_prefs()`(기본 구현은 아무것도 하지 않는다)이다. 문장부호는 엔진 밖 `pipeline::transcribe_with` 가 처리한다. 새 엔진은 두 메서드를 구현하지 않아도 되지만 구현하지 않으면 언어·ITN 옵션은 효과가 없다. 음성 키워드(`RunPrefs.keywords`)도 `set_prefs` 로 받는다. 받을 수 있는 엔진은 `ModelCaps.keywords` 를 참으로 돌려주고, `RecognizeOptions.no_keywords` 가 오면 그 구간만 키워드 없이 푼다.

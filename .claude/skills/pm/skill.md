@@ -60,7 +60,7 @@ ls -la debs/       # 산출물 검증
 2. `unim-gnome-extension/metadata.json` version
 3. `debian/changelog` 최상단 항목
 4. `PKGBUILD` pkgver
-5. `CHANGELOG.md` / `CHANGELOG-ko.md` 새 섹션
+5. `CHANGELOG-en.md` / `CHANGELOG.md` 새 섹션
 
 source-manager에게 일괄 갱신 의뢰.
 

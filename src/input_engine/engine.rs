@@ -200,6 +200,8 @@ pub struct InputEngine {
     pub(super) special_char_candidates: Vec<char>,
     /// 특수문자 변환 대상 초성
     pub(super) special_char_target: String,
+    /// 대상 초성 앞에서 함께 조합 중이던 글(키패드 자판의 앞 음절, 단어 모드). 고르거나 취소할 때 함께 낸다.
+    pub(super) special_char_prefix: String,
     /// 한/영 전환 키 목록 (설정 기반)
     pub(super) toggle_keys: Vec<KeyCode>,
     /// 한자 변환 트리거 키 목록 (설정 기반 — 기본 `["Hanja", "F9"]`).
@@ -289,6 +291,8 @@ pub struct InputEngine {
     /// `press_key` 진입에서 해당 비트를 지운 뒤 소비(`take`)한다. `RightAlt` 토글
     /// 자체는 그대로 유지된다. `None` = 마스킹 없음(평소 경로 — 바이트 동일 무회귀).
     pub(super) sticky_toggle_mask: Option<LatchModifier>,
+    /// 키패드 자판(숫자패드) 상태. 자판 자체는 `korean_context` 가 갖는다.
+    pub(super) keypad: super::keypad::KeypadState,
 }
 
 /// 한자 사전 — 프로세스당 한 번만 파싱해 모든 엔진이 Arc 로 공유한다.
@@ -319,8 +323,16 @@ impl InputEngine {
     #[must_use]
     pub fn new(config: &Config) -> Self {
         // 사용자 자판 폴더는 엔진 구성 한 번에 한 번만 스캔한다.
-        let registry = crate::keystroke::profile::ProfileRegistry::new();
-        let composer_type = if crate::keystroke::korean_is_three_bul_with(&registry, &config.engine.korean.layout) {
+        Self::with_registry(config, &crate::keystroke::profile::ProfileRegistry::new())
+    }
+
+    /// [`Self::new`] 의 레지스트리 주입 판. 저장하지 않은 자판을 쳐 볼 때 쓴다.
+    ///
+    /// 자판을 바꾸거나 설정을 다시 적용하는 메서드는 기본 레지스트리를 새로 읽으므로, 이렇게 만든
+    /// 엔진은 자판이 바뀌면 새로 만든다.
+    #[must_use]
+    pub fn with_registry(config: &Config, registry: &crate::keystroke::profile::ProfileRegistry) -> Self {
+        let composer_type = if crate::keystroke::korean_is_three_bul_with(registry, &config.engine.korean.layout) {
             ComposerType::ThreeBul
         } else {
             ComposerType::TwoBul
@@ -328,25 +340,26 @@ impl InputEngine {
 
         let (keyboard_map, key_meta_map) =
             Self::create_keymaps_with(
-                &registry,
+                registry,
                 &config.engine.korean.layout,
                 &config.engine.english.layout,
                 config.engine.korean.active_rule_sets.as_deref(),
             );
 
-        let english_keymap = Self::create_english_keymap(&config.engine.english.layout);
+        let english_keymap = EnglishKeymap::for_layout(registry, &config.engine.english.layout);
 
-        let english_layout = &config.engine.english.layout;
         let commit_unit = config.engine.korean.commit_unit;
         let word_mode_apps = config.engine.korean.word_mode_apps.clone();
 
         let mut engine = Self {
             input_category: config.engine.default_category,
-            korean_context: build_korean_context(&registry, config, composer_type),
+            korean_context: build_korean_context(registry, config, composer_type),
             commit_buffer: String::new(),
             preedit_cache: String::new(),
             keyboard_map: Some(keyboard_map),
             key_meta_map,
+            top_row_labels: english_keymap.top_row_labels(),
+            home_row_labels: english_keymap.home_row_labels(),
             english_keymap,
             korean_layout: config.engine.korean.layout.clone(),
             english_layout: config.engine.english.layout.clone(),
@@ -384,9 +397,10 @@ impl InputEngine {
             hanja_sw: SurroundingWordTarget::default(),
             special_char_candidates: Vec::new(),
             special_char_target: String::new(),
+            special_char_prefix: String::new(),
             toggle_keys: Self::parse_switch_keys(&config.engine.toggle_keys, "한/영 전환키"),
             hanja_keys: Self::parse_switch_keys(&config.engine.hanja_keys, "한자 키"),
-            atf_hotkeys: Self::parse_atf_toggle_hotkeys(&config.engine.auto_typefix),
+            atf_hotkeys: Self::parse_atf_toggle_hotkeys(&config.engine),
             pending_atf_toggle: None,
             voice: VoiceKeys {
                 key_interrupt: config.engine.voice.key_interrupt
@@ -401,9 +415,7 @@ impl InputEngine {
             ),
             popup_state: None,
             popup_pending_action: None,
-            top_row_labels: crate::config::english_layout_top_row_labels(english_layout).to_string(),
-            home_row_labels: crate::config::english_layout_home_row_labels(english_layout).to_string(),
-            chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(&registry, config)),
+            chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(registry, config)),
             chord_merge_base: None,
             content_purpose: ContentPurpose::Normal,
             surrounding_text: String::new(),
@@ -413,7 +425,9 @@ impl InputEngine {
             word_mode_apps,
             saved_category: None,
             sticky_toggle_mask: None,
+            keypad: super::keypad::KeypadState::default(),
         };
+        engine.apply_keypad_config(config);
 
         // Word 모드면 단어 누적을 초기 주입 (Smart/Syllable = 누적 off, 기존 동작).
         if commit_unit == CommitUnit::Word {
@@ -425,12 +439,14 @@ impl InputEngine {
         engine
     }
 
-    /// 설정의 ATF 토글 단축키 세 목록을 파싱한다.
-    fn parse_atf_toggle_hotkeys(atf: &crate::config::AutoTypeFixConfig) -> AtfHotkeys {
+    /// 설정의 ATF 토글 단축키 세 목록과 숫자패드 입력 단축키를 파싱한다.
+    fn parse_atf_toggle_hotkeys(engine: &crate::config::EngineConfig) -> AtfHotkeys {
+        let atf = &engine.auto_typefix;
         AtfHotkeys {
             enabled: Self::parse_atf_hotkeys(&atf.toggle_enabled_keys, "ATF 토글 단축키(전체)"),
             forward: Self::parse_atf_hotkeys(&atf.toggle_forward_keys, "ATF 토글 단축키(정방향)"),
             reverse: Self::parse_atf_hotkeys(&atf.toggle_reverse_keys, "ATF 토글 단축키(역방향)"),
+            keypad: Self::parse_atf_hotkeys(&engine.keypad_keys, "숫자패드 입력 단축키"),
         }
     }
 
@@ -490,7 +506,14 @@ impl InputEngine {
         HashMap<char, JamoEnum>,
         HashMap<char, crate::keystroke::profile::KeyMeta>,
     ) {
-        let en_keymap = crate::config::english_layout_keymap_name(english_layout);
+        // 같은 글자를 내는 글쇠가 둘이면 글자로 자모를 찾을 수 없다. 이때 한글은 QWERTY 자리로 찾는다
+        // (`korean_key_char`).
+        let shared = EnglishKeymap::for_layout(registry, english_layout).has_shared_chars();
+        let en_keymap = if shared {
+            crate::config::english_layout_keymap_name(crate::config::ENGLISH_LAYOUT_QWERTY)
+        } else {
+            crate::config::english_layout_keymap_name(english_layout)
+        };
         let r = crate::keystroke::resolve_korean_keymap_with_rules(
             registry,
             korean_layout,
@@ -500,28 +523,12 @@ impl InputEngine {
         (r.keyboard_map, r.key_meta)
     }
 
-    /// 키보드 맵을 생성합니다.
-    ///
-    /// # Arguments
-    ///
-    /// * `korean_layout` - 한국어 키보드 레이아웃
-    /// * `english_layout` - 영어 키보드 레이아웃
-    pub(super) fn create_keyboard_map(
-        korean_layout: &KoreanLayout,
-        english_layout: &EnglishLayout,
-    ) -> HashMap<char, JamoEnum> {
-        Self::create_keymaps(korean_layout, english_layout).0
-    }
-
-    /// 영어 키맵을 생성합니다.
-    ///
-    /// # Arguments
-    ///
-    /// * `layout` - 영어 키보드 레이아웃 프로필 이름
-    pub(super) fn create_english_keymap(layout: &EnglishLayout) -> EnglishKeymap {
-        let keymap_file = crate::config::english_layout_keymap_name(layout);
-        let json = crate::keystroke::get_keymap_json(&keymap_file);
-        EnglishKeymap::from_json(json)
+    /// 영문 배열과 거기서 나오는 라벨을 함께 바꾼다.
+    fn apply_english_layout(&mut self, registry: &crate::keystroke::profile::ProfileRegistry, layout: EnglishLayout) {
+        self.english_keymap = EnglishKeymap::for_layout(registry, &layout);
+        self.top_row_labels = self.english_keymap.top_row_labels();
+        self.home_row_labels = self.english_keymap.home_row_labels();
+        self.english_layout = layout;
     }
 
     /// ATF 핫키 표기 목록을 `AtfHotkey` 벡터로 파싱한다 (파싱 실패분은 경고 로그 후 제외).
@@ -708,7 +715,7 @@ impl InputEngine {
     /// 덕분에 설정에 없는 조합은 매칭 실패로 통과해 앱 단축키가 보호된다.
     ///
     /// 한 조합이 여러 목록에 중복 지정되면 전체(`Enabled`) → 순방향 → 역방향 순으로
-    /// 우선한다.
+    /// 우선한다. 숫자패드 입력은 맨 뒤다.
     pub(super) fn atf_hotkey_kind(
         &self,
         keycode: KeyCode,
@@ -724,6 +731,8 @@ impl InputEngine {
             Some(AtfToggleKind::Forward)
         } else if matches(&self.atf_hotkeys.reverse) {
             Some(AtfToggleKind::Reverse)
+        } else if matches(&self.atf_hotkeys.keypad) {
+            Some(AtfToggleKind::Keypad)
         } else {
             None
         }
@@ -790,18 +799,7 @@ impl InputEngine {
     /// 즉시 반영하도록 `호출한다(toggle_keys/hanja_keys` 의 live-reload 갭과 달리 ATF
     /// 핫키는 재적용을 보장한다). 파싱 실패(`Unknown`)한 이름은 제외한다.
     pub fn set_atf_hotkeys(&mut self, config: &Config) {
-        self.atf_hotkeys.enabled = Self::parse_atf_hotkeys(
-            &config.engine.auto_typefix.toggle_enabled_keys,
-            "ATF 토글 단축키(전체)",
-        );
-        self.atf_hotkeys.forward = Self::parse_atf_hotkeys(
-            &config.engine.auto_typefix.toggle_forward_keys,
-            "ATF 토글 단축키(정방향)",
-        );
-        self.atf_hotkeys.reverse = Self::parse_atf_hotkeys(
-            &config.engine.auto_typefix.toggle_reverse_keys,
-            "ATF 토글 단축키(역방향)",
-        );
+        self.atf_hotkeys = Self::parse_atf_toggle_hotkeys(&config.engine);
     }
 
     /// 음성 입력 토글 단축키를 config 에서 재파싱해 반영한다.
@@ -866,6 +864,24 @@ impl InputEngine {
     /// 채널이다(`take_atf_toggle` 선례).
     pub fn take_voice_toggle(&mut self) -> bool {
         std::mem::take(&mut self.pending_voice.toggle)
+    }
+
+    /// 화면 키보드 토글 단축키를 config 에서 읽는다. 음성 단축키와 같이 부른 호스트에서만 듣는다
+    /// (Windows 는 팝업 허브가 전역 단축키로 받는다).
+    pub fn set_screen_keyboard_hotkeys(&mut self, config: &Config) {
+        self.voice.osk_hotkeys =
+            Self::parse_atf_hotkeys(&config.engine.screen_keyboard_keys, "화면 키보드 단축키");
+    }
+
+    /// 화면 키보드 토글 단축키인가(정확 일치).
+    #[must_use]
+    pub fn is_screen_keyboard_hotkey(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
+        self.voice.osk_hotkeys.iter().any(|h| h.matches(keycode, modifier))
+    }
+
+    /// `press_key` 가 받은 화면 키보드 토글을 꺼낸다(1회성).
+    pub fn take_screen_keyboard_toggle(&mut self) -> bool {
+        std::mem::take(&mut self.pending_voice.osk)
     }
 
     /// 한자 출력 형식 캐시를 config 에서 반영한다 (비파괴 hot-reload — 조합 유지).
@@ -1112,6 +1128,7 @@ impl InputEngine {
         self.candidate_mode.special_char = false;
         self.special_char_candidates.clear();
         self.special_char_target.clear();
+        self.special_char_prefix.clear();
         self.popup_state = None;
         self.popup_pending_action = None;
         self.reset_hanja_word_fields();
@@ -1121,6 +1138,7 @@ impl InputEngine {
         self.recent_clear();
         self.recent_mark = 0;
         self.learn_obs = None;
+        self.clear_keypad_signal();
         self.pending_hanja_replacement = None;
         // 상용구 꼬리·되돌리기도 끊는다(포커스 이동·클릭 뒤 무엇이 앞에 있는지 모른다).
         self.snippet_reset();
@@ -1292,7 +1310,9 @@ impl InputEngine {
             let stretch = self.korean_context.vowel_pull_stretch_cancel();
             let unpack = self.korean_context.unpack_lone_double_override();
             let retract = self.korean_context.vowel_pull_retract_allowed();
+            let keypad = self.korean_context.keypad().cloned();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
+            self.korean_context.set_keypad(keypad, self.keypad_hold());
             self.korean_context.set_vowel_pull_stretch_cancel(stretch);
             self.korean_context.set_unpack_lone_double_override(unpack);
             self.korean_context.set_vowel_pull_retract_allowed(retract);
@@ -1329,6 +1349,8 @@ impl InputEngine {
             ComposerType::TwoBul
         };
 
+        // 영문 자판 이름이 같아도 사용자 자판 파일의 내용이 바뀌었을 수 있다.
+        self.apply_english_layout(&registry, config.engine.english.layout.clone());
         // 키맵 갱신 (layout 동일이어도 영어 레이아웃과 짝이 맞도록 안전하게 재생성)
         let (keyboard_map, key_meta_map) =
             Self::create_keymaps_with(
@@ -1352,6 +1374,7 @@ impl InputEngine {
         // 교체 통로 허용은 호스트가 정한 값이라 설정 재구성 뒤에도 잇는다.
         let retract = self.korean_context.vowel_pull_retract_allowed();
         self.korean_context = build_korean_context(&registry, config, composer_type);
+        self.apply_keypad_config(config);
         self.korean_context.set_vowel_pull_retract_allowed(retract);
         // 비밀번호 칸에 머문 채 설정이 바뀌어도 끌어오기 정지 상태를 잇는다.
         self.korean_context
@@ -1375,11 +1398,12 @@ impl InputEngine {
             self.flush_preedit();
 
             // 한국어 키보드 맵 재생성 (영어 레이아웃과 연동)
-            self.keyboard_map = Some(Self::create_keyboard_map(&self.korean_layout, &layout));
+            let (keyboard_map, key_meta_map) = Self::create_keymaps(&self.korean_layout, &layout);
+            self.keyboard_map = Some(keyboard_map);
+            self.key_meta_map = key_meta_map;
 
             // 영어 키맵 재생성
-            self.english_keymap = Self::create_english_keymap(&layout);
-            self.english_layout = layout;
+            self.apply_english_layout(&crate::keystroke::profile::ProfileRegistry::new(), layout);
         }
     }
 }

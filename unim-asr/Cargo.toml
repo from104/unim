@@ -34,6 +34,9 @@ dynamic-backends = ["transcribe-cpp", "unim-voice-engine-transcribe-cpp/dynamic-
 # 정적 라이브러리 묶음을 체크섬 없이 받는다. 배포 빌드(make build-voice, Windows 음성 CI)는
 # scripts/fetch-sherpa-onnx.sh 로 받아 sha256 을 대조한 폴더를 SHERPA_ONNX_LIB_DIR 로 넘긴다.
 sherpa = ["engine", "dep:unim-voice-engine-sherpa-onnx"]
+# TinyASR 엔진(CPU, 작고 가볍다). GPL-3.0-or-later 라서 링크하지 않고 `unim-voice-engine-tinyasr` 프로그램을
+# 띄워 파이프로 말한다. 이 기능은 띄우는 쪽(MIT)만 켠다. 프로그램이 없으면 목록에 나오지 않는다.
+tinyasr = ["engine", "dep:unim-voice-ipc"]
 # 명령줄 값 파싱: engine::BackendChoice 에 clap::ValueEnum 을 붙인다(unim-voice 의 --backend).
 clap = ["engine", "dep:clap"]
 # 모델 내려받기(download.rs): HTTPS·sha256·받는 중 파일 잠금.
@@ -47,6 +50,7 @@ serde = { workspace = true, features = ["derive"] }
 # 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_json::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
 serde_json.workspace = true
 unim-voice-api = { path = "../unim-voice-api", optional = true }
+unim-voice-ipc = { path = "../unim-voice-ipc", default-features = false, optional = true }
 unim-voice-engine-transcribe-cpp = { path = "../unim-voice-engines/transcribe-cpp", optional = true }
 unim-voice-engine-sherpa-onnx = { path = "../unim-voice-engines/sherpa-onnx", optional = true }
 hound = { version = "3", optional = true }

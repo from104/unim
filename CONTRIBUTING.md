@@ -5,7 +5,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 기여해 주셔서
 여러분의 코드가 원활하게 병합될 수 있도록 아래 가이드라인을 준수해 주시길 부탁드립니다.
 
 > **어디부터 도울지 고민되신다면** — README의 [알려진 한계와 도움 요청](README.md#알려진-한계와-도움-요청)
-> (영문: [Known limitations and help wanted](README.md#known-limitations-and-help-wanted))에 옛 입력 방식
+> (영문: [Known limitations and help wanted](README-en.md#known-limitations-and-help-wanted))에 옛 입력 방식
 > (Windows IMM32·리눅스 XIM 등) 때문에 막힌 기능과 아직 실측하지 못한 앱을 모아 두었습니다. 코드가 아니어도
 > 됩니다. 앱 이름·버전과 실측 결과 한 줄도 큰 기여입니다. 규칙과 근거는
 > [`HANJA_WORD_SPEC.md` §2.11](docs/dev/specs/HANJA_WORD_SPEC.md#211-옛-입력-api-의-한계--경로별-정리)에 있습니다.
@@ -17,7 +17,7 @@ UNIM은 커널 수준의 안정성을 지향하는 핵심 시스템 소프트웨
 1. **경고(Warning) 0개 유지**
    - `cargo build --workspace` 실행 시 단 1개의 경고도 허용하지 않습니다.
    - `make build` 실행(C/C++ 프론트엔드 포함) 역시 경고 없이 완료되어야 합니다.
-   - `make clippy`(Windows 전용 코드는 `make clippy-windows`)도 경고 0이어야 합니다. CI 가 막습니다.
+   - `make clippy`(Windows 전용 코드는 `make clippy-windows`)도 경고 0이어야 합니다. CI 는 릴리스 직전에만 돌므로 PR 을 보내기 전에 직접 확인해 주세요.
    - 의존성을 바꾸면 `make deny`(보안 권고·라이선스·출처, 설정은 `deny.toml`)를 통과해야 합니다.
    - 여러 크레이트가 함께 쓰는 외부 의존성의 버전은 루트 `Cargo.toml` 의 `[workspace.dependencies]` 에서 정합니다.
 2. **모든 테스트 통과**
@@ -69,7 +69,7 @@ UNIM은 고성능과 확장을 위해 **3계층 구조 + popup-service 사이드
 
 1. `develop`에서 작업 브랜치 분기.
 2. 변경 완료 후 **`develop`** 대상으로 Pull Request 생성. (GitHub 기본 base는 `main`이지만, 일반 기여 PR은 base를 `develop`로 변경해 주세요.)
-3. 리뷰·CI 통과 후 머지.
+3. 리뷰 후 머지. CI 는 PR 에서 돌지 않고 릴리스 직전에 한 번 돕니다([절차](docs/dev/release/RELEASE.md)).
 4. 릴리스 시점에만 메인테이너가 `develop` → `main` 머지 + 태깅을 수행합니다.
 
 ## 📝 문서화

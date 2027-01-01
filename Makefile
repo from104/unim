@@ -67,19 +67,19 @@ endef
         _check-build \
         install install-core install-frontends install-icons \
         install-indicator install-settings install-popup-service install-voice uninstall-voice \
-        install-keymap-studio install-typing-practice \
+        install-keymap-studio install-typing-practice install-screen-keyboard \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
         uninstall-indicator uninstall-settings uninstall-popup-service \
-        uninstall-keymap-studio uninstall-typing-practice \
+        uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard \
         uninstall-gnome-extension uninstall-extension uninstall-systemd \
         enable-systemd disable-systemd status-systemd \
         gnome-extension pack enable-gnome-extension disable-gnome-extension log-gnome-extension \
         deb clean-deb rpm clean-rpm test test-dbus dev-restart \
         dev-gtk3 dev-gtk4 dev-qt5 dev-qt6 dev-core dev-daemon dev-xim dev-wayland \
         dev-indicator dev-settings dev-popup-service dev-extension dev-extension-hot \
-        dev-keymap-studio dev-typing-practice \
-        build-keymap-studio build-typing-practice \
+        dev-keymap-studio dev-typing-practice dev-screen-keyboard \
+        build-keymap-studio build-typing-practice build-screen-keyboard \
         check-windows build-windows clean-windows
 
 # ─── Help ────────────────────────────────────────────────────────────────────
@@ -193,10 +193,13 @@ build-rust:
 # 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
 # sherpa-onnx 엔진도 켠다(Rust 1.88+). 정적 라이브러리는 scripts/fetch-sherpa-onnx.sh 가
 # 받아 sha256 을 대조한다. SHERPA_ONNX_LIB_DIR 를 직접 주면 그 폴더를 쓴다.
+# TinyASR 엔진은 GPL 이라 본체와 링크하지 않는 별도 프로그램으로 따로 빌드한다(voice-engine-process.md).
 build-voice:
 	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
 	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash scripts/fetch-sherpa-onnx.sh)}" && \
 	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa
+	@echo "🔨 Building unim-voice-engine-tinyasr..."
+	@cd unim-voice-engines/tinyasr && MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../target/tinyasr
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
@@ -207,7 +210,7 @@ build-frontends: build-rust
 
 # ─── Install ─────────────────────────────────────────────────────────────────
 
-install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-frontends install-icons install-gnome-extension
+install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-screen-keyboard install-frontends install-icons install-gnome-extension
 	@echo "✅ UNIM 설치 완료! (PREFIX=$(PREFIX))"
 
 # 빌드 산출물 존재 여부 확인 (sudo make install 시 빌드를 root로 실행하는 것을 방지)
@@ -298,11 +301,12 @@ install-popup-service:
 install-voice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
 	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
+	install -m 755 target/tinyasr/release/unim-voice-engine-tinyasr $(DESTDIR)$(BINDIR)/
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
 	@if [ -z "$(DESTDIR)" ] && [ -w /run ]; then touch /run/unim-gnome-reload; fi
 
 uninstall-voice:
-	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(BINDIR)/unim-voice-engine-tinyasr $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
 
 install-keymap-studio:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
@@ -318,9 +322,16 @@ install-typing-practice:
 	install -m 644 data/icons/io.github.from104.unim.TypingPractice.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-typing-practice.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
+install-screen-keyboard:
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
+	install -m 755 target/release/unim-osk $(DESTDIR)$(BINDIR)/
+	install -m 644 unim-osk/data/io.github.from104.unim.ScreenKeyboard.desktop $(DESTDIR)$(DATADIR)/applications/
+	install -m 644 data/icons/io.github.from104.unim.ScreenKeyboard.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 docs/man/unim-osk.1 $(DESTDIR)$(PREFIX)/share/man/man1/
+
 # ─── Uninstall ───────────────────────────────────────────────────────────────
 
-uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-frontends uninstall-icons uninstall-gnome-extension
+uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard uninstall-frontends uninstall-icons uninstall-gnome-extension
 	@echo "✅ UNIM 제거 완료!"
 
 uninstall-core:
@@ -382,6 +393,12 @@ uninstall-typing-practice:
 	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.TypingPractice.desktop \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.TypingPractice.svg \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-typing-practice.1
+
+uninstall-screen-keyboard:
+	rm -f $(DESTDIR)$(BINDIR)/unim-osk \
+	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.ScreenKeyboard.desktop \
+	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.ScreenKeyboard.svg \
+	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-osk.1
 
 # ─── Systemd ─────────────────────────────────────────────────────────────────
 
@@ -516,7 +533,7 @@ clean-rpm:
 #   .github/workflows/windows-msi.yml
 #     · "cargo check (Windows crates, MSVC target)" → -p unim-settings 포함
 #     · "cargo build (release, MSI payloads)"       → unim-settings.exe 산출
-#   PR paths 필터에도 unim-settings/** 가 있어 설정앱 변경은 반드시 이 워크플로를 탄다.
+#   PR 에서는 돌지 않는다. 릴리스 직전이나 설정앱을 크게 고쳤을 때 손으로 돌린다.
 # ⇒ `make check-windows` 통과는 "설정앱까지 검증됨" 을 뜻하지 않는다.
 # unim-popup-win(후보 팝업·토스트 렌더러, 순수 Win32/GDI — mingw GNU 로 빌드된다)도 포함한다:
 # NOTIFY P4 토스트 창이 여기에 생겨 리눅스에서 컴파일 회귀를 잡아야 한다.
@@ -593,7 +610,7 @@ check-wxi-guids:
 msi:
 	@echo "ℹ️  배포용 MSI 는 GitHub Actions (.github/workflows/windows-msi.yml) 에서 빌드."
 	@echo "   - 로컬 Linux 호스트의 wixl 빌드는 폐기되었다 (P0: 토큰 치환 미흡, mingw ABI 불일치)."
-	@echo "   - PR 트리거 또는 workflow_dispatch 로 실행 → Artifact 'unim-<version>-x64-msi' 다운로드."
+	@echo "   - workflow_dispatch(수동)로 실행 → Artifact 'unim-<version>-x64-msi' 다운로드."
 	@echo "   - 로컬 sanity 만 필요하면: make wxi-guids && make check-windows"
 	@exit 0
 
@@ -864,11 +881,17 @@ dev-keymap-studio:
 dev-typing-practice:
 	@$(CARGO) run -p unim-typing-practice
 
+dev-screen-keyboard:
+	@$(CARGO) run -p unim-osk
+
 build-keymap-studio:
 	@$(CARGO) build --release -p unim-keymap-studio
 
 build-typing-practice:
 	@$(CARGO) build --release -p unim-typing-practice
+
+build-screen-keyboard:
+	@$(CARGO) build --release -p unim-osk
 
 dev-extension:
 	@mkdir -p ~/.local/share/gnome-shell/extensions/$(UUID)/schemas

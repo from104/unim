@@ -1,11 +1,11 @@
 //! `docs/user/**` 의 사용자 매뉴얼 4종을 언어별 **자족 오프라인 HTML** 한 장으로 병합한다.
 //!
 //! ```text
-//! docs/user/user-guide/README-ko.md        ┐
-//! docs/user/faq/README-ko.md               ├─▶ help/unim-help-ko.html
-//! docs/user/troubleshooting/README-ko.md   │
-//! docs/user/keyboard-shortcuts/README-ko.md┘
-//! (README.md 4종 → help/unim-help-en.html)
+//! docs/user/user-guide/README.md           ┐
+//! docs/user/faq/README.md                  ├─▶ help/unim-help-ko.html
+//! docs/user/troubleshooting/README.md      │
+//! docs/user/keyboard-shortcuts/README.md   ┘
+//! (README-en.md 4종 → help/unim-help-en.html)
 //! ```
 //!
 //! 산출물은 저장소에 커밋한다(사전 생성). 패키징은 파일 복사만 하므로 deb/rpm/MSI 에
@@ -42,7 +42,7 @@
 //! 굵은 라벨 등)를 함께 둔다 — 온라인 문서도 읽히게 하기 위한 집필 규약이다.
 //!
 //! 핵심 작업은 **링크 재작성**이다. 원본 4종은 서로를 상대경로로 링크하는데
-//! (`../faq/README-ko.md#q3-...`), 병합 후에는 그게 문서 내 앵커여야 한다.
+//! (`../faq/README.md#q3-...`), 병합 후에는 그게 문서 내 앵커여야 한다.
 //! 문서 밖(`docs/dev/**`, 루트 `README.md` 등)이나 앵커를 못 찾은 링크는
 //! **빌드를 깨뜨리지 않고** GitHub 절대 URL 로 폴백하고 경고로 남긴다.
 //! 오프라인 문서가 통째로 실패하는 것보다, 링크 하나가 온라인으로 새는 편이 낫다.
@@ -116,8 +116,8 @@ impl Lang {
 
     fn file_name(self) -> &'static str {
         match self {
-            Lang::Ko => "README-ko.md",
-            Lang::En => "README.md",
+            Lang::Ko => "README.md",
+            Lang::En => "README-en.md",
         }
     }
 
@@ -799,8 +799,8 @@ mod tests {
     #[test]
     fn normalizes_parent_traversal() {
         assert_eq!(
-            normalize_path("docs/user/user-guide", "../faq/README-ko.md"),
-            "docs/user/faq/README-ko.md"
+            normalize_path("docs/user/user-guide", "../faq/README.md"),
+            "docs/user/faq/README.md"
         );
         assert_eq!(
             normalize_path("docs/user/faq", "../../../CONTRIBUTING.md"),

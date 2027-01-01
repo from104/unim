@@ -3,7 +3,7 @@
 > 이 문서는 자판을 직접 만들거나 기존 자판의 옵션을 켜고 끄려는 사용자를 위한 안내입니다. 코드 내부 동작이 궁금하면 [LAYOUT_PROFILE_V2.md](../../archive/plans/LAYOUT_PROFILE_V2.md)를 참고하세요.
 
 대상 UNIM 버전: 0.2.0 이후
-지원 스키마: `schema_version: 1` (간단), `schema_version: 2` (키별 메타데이터 사용), `schema_version: 4` (홀로 쌍자음 풀어쓰기 등, §8.2)
+지원 스키마: `schema_version: 1` (간단), `schema_version: 2` (키별 메타데이터 사용), `schema_version: 4` (홀로 쌍자음 풀어쓰기 등, §8.2), `schema_version: 5` (갈마들이, §8.3)
 
 ---
 
@@ -50,7 +50,9 @@ UNIM은 둘 다 같은 이름공간에 합쳐 인식합니다. 빌트인과 같�
 
 ### 1.3 활성화
 
-자판을 만들었으면 unim-cli 또는 GUI 설정에서 한국어 레이아웃 이름을 바꿉니다:
+설정 앱(`unim-settings`)의 「자판」에서 「파일에서 자판 추가」로 자판 파일을 고르면 위 폴더에 저장되고 「한글 자판」이나 「영문 자판」 목록에 바로 나옵니다. 목록에서 고르면 쓸 수 있습니다.
+
+파일을 직접 넣었다면 unim-cli 로 자판 이름을 바꿔도 됩니다:
 
 ```bash
 unim-cli config set korean-layout my_first
@@ -460,6 +462,31 @@ unim-cli config set korean-active-rule-sets default
 - 모음이 붙은 글자(까), 종성 쌍자음(갂), 앞 글자 뒤의 쌍자음(가ㄲ), Shift 로 한 번에 친 쌍자음, Enter·포커스 이탈로 확정하는 경우는 그대로 쌍자음이다.
 - 내장 자판은 모두 꺼짐이 기본이다.
 
+### 8.3 갈마들이 — `galma` (v5)
+
+글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되는 자판(3-P3, 신세벌식 등)을 만들 때 쓴다. 세벌식(`type` 이 `3bul` 로 시작) 자판에서만 쓸 수 있고, `schema_version` 은 5여야 한다.
+
+```json
+"key_meta": {
+  "r": { "galma": { "jong": "ᆾ" } },
+  "d": { "galma": { "jong": "ᇂ" } },
+  "D": { "galma": { "jung_join": "ㅣ" } },
+  "/": { "vowel_combine_head": true }
+}
+```
+
+- `jong` 은 모음 뒤에서 낼 받침, `jung` 은 첫소리 뒤에서 낼 모음이다. 배열 칸의 글자가 이미 그 역할이면 적지 않아도 된다. 칸이 모음인 3-P3 는 `jong` 만, 칸이 받침인 신세벌식은 `jung` 만 적는다.
+- `jung_join` 은 지금 조합 중인 모음과 이중모음이 될 때만 낼 모음이다. 3-P3 에서 `u` `v` `D` 를 치면 `되` 가 된다.
+- `vowel_combine_head: true` 를 적은 글쇠에서 온 모음은 받침보다 이중모음이 먼저다. 적지 않으면 받침이 먼저다.
+- 받침은 첫가끝 자모(`ᇂ`)로 적는다. 키맵 스튜디오에서는 `ㅎ` 처럼 적어도 바꿔 준다.
+- `"galma": {}` 는 상속한 갈마들이를 끈다. `context_alt` 나 모아치기와는 함께 쓸 수 없다.
+
+키맵 스튜디오 「확장」 탭의 「Shift 칸으로 갈마들이 채우기」를 누르면 모음과 받침이 한 글쇠의 위·아래에 있는 자리를 찾아 채운다. 자세한 판정 순서는 `docs/dev/architecture/LAYOUT_PROFILE_V5.md` 에 있다.
+
+### 8.4 키패드 자판 — `type: "keypad"` (v6)
+
+천지인·나랏글처럼 숫자패드의 열두 글쇠로 치는 자판은 형식이 다르다. `layout` 대신 `keypad` 블록에 글쇠마다 거듭 누를 때 나올 자모(`cycle`)나 획(`stroke`), 바꾸기(`op`)를 적는다. `src/keystroke/keymap/ko_pad_cheonjiin.json` 을 복사해 이름을 바꾸는 것이 가장 쉽다. 설정 앱의 「파일에서 자판 추가」로 넣은 뒤 「숫자패드 자판」에서 고른다. 필드 설명은 `docs/dev/architecture/LAYOUT_PROFILE_V6.md` 에 있다.
+
 ---
 
 ## 9. 빌트인 자판 사례
@@ -544,7 +571,7 @@ unim-cli layouts list
 
 ### 11.3 룰 A를 켰는데 합쳐짐 / 안 켰는데 안 합쳐짐
 
-- `key_meta`의 키가 **영어 자판 char**인지 확인 (`"v"`, `"b"`, `"/"` 같은 글자)
+- `key_meta`의 키가 **QWERTY 자리의 글자**인지 확인 (`"v"`, `"b"`, `"/"` 같은 글자. Dvorak·Colemak 을 써도 QWERTY 자리로 적습니다)
 - 그 키가 layout에서 어느 자모에 매핑되는지 확인
 - `vowel_combine_head: false`만 결합 거부, 누락 또는 `true`는 결합 가능
 

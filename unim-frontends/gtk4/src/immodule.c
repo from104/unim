@@ -87,6 +87,8 @@ struct _UnimIMContext {
     GPtrArray *autofix_held_keys;
     guint autofix_inject_id;         /* BackSpace 뗌 대기 후 주입 timeout source */
     guint autofix_inject_tries;
+    /* 마지막 키가 Ctrl+Z 면 그 직전의 조합, 아니면 NULL. 교정 되돌리기를 포기할 때 되살린다. */
+    gchar *autofix_undo_preedit;
     guint autofix_stale_bs;          /* focus_out 으로 버린 체인의, 이미 나간 주입 BS 잔여 수 */
     gint64 autofix_stale_until;      /* stale 계수 만료 시각(monotonic µs) */
     gboolean autofix_reset_pending;  /* 체인 중 온 reset — 교체를 마친 뒤 수행 */
@@ -488,6 +490,7 @@ unim_autofix_cancel(UnimIMContext *unim)
     unim->autofix_inject_tries = 0;
     g_clear_pointer(&unim->autofix_commit_text, g_free);
     g_clear_pointer(&unim->autofix_preedit_text, g_free);
+    g_clear_pointer(&unim->autofix_undo_preedit, g_free);
     g_clear_pointer(&unim->autofix_held_keys, g_ptr_array_unref);
     unim->autofix_expect_until = 0;
     unim->autofix_reset_pending = FALSE;
@@ -502,9 +505,41 @@ static void unim_im_context_do_reset(UnimIMContext *unim);
 static void unim_autofix_apply(UnimIMContext *unim, guint delete_chars,
                                const gchar *commit_text, const gchar *preedit_text);
 
+static void unim_autofix_replay_schedule(UnimIMContext *unim);
+
+/* BackSpace 를 보내기 전인 교체를 포기한다. 되돌리기였으면 떠 있던 조합을 확정해 교정된 글을
+ * 그대로 두고, 보류한 키는 이어서 처리한다. */
+static void
+autofix_abandon(UnimIMContext *unim)
+{
+    gchar *live = g_steal_pointer(&unim->autofix_undo_preedit);
+    GPtrArray *held = g_steal_pointer(&unim->autofix_held_keys);
+    UNIM_DEBUG("AutoTypeFix 교체 포기 (되돌리기=%d)", live != NULL);
+    unim->autofix_bs_pending = 0; /* 보낸 BackSpace 가 없다 */
+    unim_autofix_cancel(unim);
+    if (live && live[0] != '\0')
+        g_signal_emit_by_name(GTK_IM_CONTEXT(unim), "commit", live);
+    g_free(live);
+    unim->autofix_held_keys = held;
+    unim_autofix_replay_schedule(unim);
+}
+
 /* AutoTypeFix 지연 commit 콜백 (XTest BackSpace 처리 완료 후 실행) */
 #ifdef GDK_WINDOWING_X11
-/* 지연 BackSpace 주입: BackSpace 키가 눌려 있으면 기다렸다가(최대 0.5초) 주입한다. */
+/* Ctrl·Alt·Super 가 눌려 있는가. */
+static gboolean
+autofix_command_mods_down(Display *xd)
+{
+    Window w;
+    int i;
+    guint mask = 0;
+    XQueryPointer(xd, DefaultRootWindow(xd), &w, &w, &i, &i, &i, &i, &mask);
+    return (mask & (ControlMask | Mod1Mask | Mod4Mask)) != 0;
+}
+
+/* 지연 BackSpace 주입: BackSpace 키가 눌려 있으면 기다렸다가(최대 0.5초) 주입한다. Ctrl+Z 가 낸
+ * 교체(교정 되돌리기)면 Ctrl 도 뗄 때까지(최대 10초) 기다린다. 눌린 채 보내면 앱이 Ctrl+BackSpace 로
+ * 받아 낱말을 통째로 지운다. 끝내 떼지 않으면 되돌리기를 포기하고 교정된 글을 그대로 둔다. */
 static gboolean
 autofix_inject_bs_cb(gpointer user_data)
 {
@@ -521,8 +556,16 @@ autofix_inject_bs_cb(gpointer user_data)
     char keys[32];
     XQueryKeymap(xd, keys);
     gboolean down = (keys[kc / 8] & (1 << (kc % 8))) != 0;
-    if (down && ++unim->autofix_inject_tries < 100)
+    gboolean mods = autofix_command_mods_down(xd);
+    if ((down && unim->autofix_inject_tries < 100) || (mods && unim->autofix_inject_tries < 2000)) {
+        unim->autofix_inject_tries++;
         return G_SOURCE_CONTINUE;
+    }
+    if (mods) {
+        unim->autofix_inject_id = 0;
+        autofix_abandon(unim);
+        return G_SOURCE_REMOVE;
+    }
     for (guint i = 0; i < unim->autofix_bs_pending; i++) {
         XTestFakeKeyEvent(xd, kc, True, 0);
         XTestFakeKeyEvent(xd, kc, False, 0);
@@ -841,7 +884,11 @@ unim_autofix_apply(UnimIMContext *unim, guint delete_chars, const gchar *commit_
 
     /* 커서 앞의 글자를 삭제 */
     gboolean deleted = FALSE;
-    if (delete_chars > 0) {
+    /* 키패드 자판의 숫자패드 '-' 는 (1, "", "") 로 온다. 글자를 지우지 않고 BackSpace 글쇠를 보내
+     * 선택 영역도 평소처럼 지워지게 한다. XTest 를 쓸 수 없으면 아래에서 한 글자를 지운다. */
+    gboolean key_backspace = delete_chars == 1 && unim_autofix_x11()
+        && (!commit_text || !commit_text[0]) && (!preedit_text || !preedit_text[0]);
+    if (delete_chars > 0 && !key_backspace) {
         deleted = gtk_im_context_delete_surrounding(context,
                                                     -(gint)delete_chars,
                                                     (gint)delete_chars);
@@ -982,6 +1029,8 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_forward_keys",
         "auto_typefix_toggle_reverse_keys",
         "voice_toggle_keys",
+        "screen_keyboard_keys",
+        "keypad_keys",
         /* 상용구 등록·되돌리기 단축키 — 수정자 조합·기능키 우회에서 빼 데몬에 닿게 한다. */
         "snippet_register_keys",
         "snippet_undo_keys",
@@ -1275,10 +1324,20 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
     }
 
     /* 교체 체인 중 사용자 키는 보류한다(autofix_held_keys 주석). 단축키 조합은 순서가 문제 되지
-     * 않으므로 그대로 둔다. */
+     * 않으므로 그대로 둔다. 다만 Ctrl 을 떼기를 기다리는 되돌리기 중이면 Ctrl+Z 의 반복은 삼키고
+     * (앱의 실행 취소가 돌면 지울 글이 달라진다), 다른 단축키가 오면 되돌리기를 포기한다. */
+    if (unim->autofix_inject_id != 0 && unim->autofix_undo_preedit) {
+        guint kv = gdk_key_event_get_keyval(event);
+        guint cmd = gdk_event_get_modifier_state(event) & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK);
+        if (cmd == GDK_CONTROL_MASK && (kv == GDK_KEY_z || kv == GDK_KEY_Z))
+            return TRUE;
+        if ((cmd & ~GDK_SHIFT_MASK) && !(kv >= GDK_KEY_Shift_L && kv <= GDK_KEY_Hyper_R))
+            autofix_abandon(unim);
+    }
     if (unim_autofix_busy(unim)
         && !(gdk_event_get_modifier_state(event) & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK))
-        && (!unim->autofix_held_keys || unim->autofix_held_keys->len < UNIM_AUTOFIX_HELD_MAX)) {
+        && (!unim->autofix_held_keys || unim->autofix_inject_id != 0
+            || unim->autofix_held_keys->len < UNIM_AUTOFIX_HELD_MAX)) {
         unim_autofix_hold(unim, gdk_event_ref(event));
         UNIM_DEBUG("AutoTypeFix 교체 중 키 보류 (보류=%u)", unim->autofix_held_keys->len);
         /* 신호 대기로 보류했으면 신호가 끝내 안 와도 마감 뒤 다시 보내도록 예약한다. */
@@ -1326,6 +1385,11 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
     if (state & GDK_ALT_MASK) mod_state |= (1 << 3);
     if (state & GDK_SUPER_MASK) mod_state |= (1 << 6);  /* Super = Mod4 — 엔진 from_x11_mask 비트 정렬 */
     if (state & GDK_LOCK_MASK) mod_state |= (1 << 1);
+    /* NumLock = Mod2 (키패드 자판). GTK4 는 이벤트 상태에서 이 비트를 뺀다. */
+    {
+        GdkDevice *device = gdk_event_get_device(event);
+        if (device && gdk_device_get_num_lock_state(device)) mod_state |= (1 << 4);
+    }
 
     /* AutoTypeFix 토글 핫키 — 데몬으로 반드시 전달한다.
      *
@@ -1498,6 +1562,13 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
     /* mod_state 는 ATF 핫키 판정 때문에 위(한자 분기 앞)에서 이미 계산했다 */
 
 
+    g_clear_pointer(&unim->autofix_undo_preedit, g_free);
+    if (!unim_is_sensitive(unim) && (mod_state & (1 << 2)) && (keyval == GDK_KEY_z || keyval == GDK_KEY_Z)) {
+        unim->autofix_undo_preedit = unim_dbus_get_preedit(unim->dbus_ctx);
+        if (!unim->autofix_undo_preedit)
+            unim->autofix_undo_preedit = g_strdup("");
+    }
+
     /* DBus를 통해 키 처리 */
     UnimDbusKeyResult result;
     if (!unim_dbus_process_key(unim->dbus_ctx, keyval, evdev_code, mod_state, &result)) {
@@ -1562,6 +1633,12 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
     /* 메모리 해제 */
     g_free(result.preedit);
     g_free(result.commit);
+
+    char keypad_char[2];
+    if (!result.consumed && unim_keypad_char(keyval, mod_state, keypad_char)) {
+        g_signal_emit_by_name(context, "commit", keypad_char);
+        return TRUE;
+    }
 
     return result.consumed;
 }
@@ -1664,6 +1741,9 @@ unim_im_context_reset(GtkIMContext *context)
 {
     UnimIMContext *unim = UNIM_IM_CONTEXT(context);
 
+    /* 되돌리기가 아직 아무것도 지우지 않았으면, 캐럿이 옮겨진 자리를 지우지 않게 포기한다. */
+    if (unim->autofix_inject_id != 0 && unim->autofix_undo_preedit)
+        autofix_abandon(unim);
     if (unim_autofix_chain_active(unim)) {
         /* BS 체인 중 데몬 reset 은 엔진 preedit 을 먼저 commit 해 BS 착지 전에 글이 들어간다.
          * 교체를 마친 뒤(지연 commit 콜백 이후) 수행한다. */

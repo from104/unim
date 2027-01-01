@@ -24,7 +24,13 @@ pub const KOREAN_LAYOUT_SEBEOLSIK_391: &str = "ko_3bul391";
 
 pub const KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT: &str = "ko_3bul_noshift";
 
-/// 내장 한국어 자판(안마태 제외 5종). 표시용·CLI 나열·Windows 폴백 설정창·C API 에 사용.
+pub const KOREAN_LAYOUT_3P3: &str = "ko_3bul_p3";
+
+pub const KOREAN_LAYOUT_3P2: &str = "ko_3bul_p2";
+
+pub const KOREAN_LAYOUT_SIN3_P2: &str = "ko_3bul_sin3_p2";
+
+/// 내장 한국어 자판(안마태 제외 24종). 표시용·CLI 나열·Windows 폴백 설정창·C API 에 사용.
 ///
 /// 0.2.0+: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인에서 제거되어 연구 자료로만
 /// 보존된다. 사용자가 직접 사용하려면 `docs/references/keymaps/ko_3bul_qwerty.json`
@@ -35,6 +41,25 @@ pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
     KOREAN_LAYOUT_SEBEOLSIK_390,
     KOREAN_LAYOUT_SEBEOLSIK_391,
     KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
+    KOREAN_LAYOUT_3P3,
+    KOREAN_LAYOUT_3P2,
+    KOREAN_LAYOUT_SIN3_P2,
+    "ko_3bul_87",
+    "ko_3bul_89",
+    "ko_3bul_sun1990",
+    "ko_3bul_95",
+    "ko_3bul_2011",
+    "ko_3bul_2012",
+    "ko_3bul_314",
+    "ko_3bul_2014",
+    "ko_3bul_2015",
+    "ko_3bul_2015m",
+    "ko_3bul_2015p",
+    "ko_3bul_18na",
+    "ko_3bul_sin3_1995",
+    "ko_3bul_sin3_2003",
+    "ko_3bul_sin3_2012",
+    "ko_3bul_sin3_2015",
 ];
 
 /// 레거시 enum 이름·별칭을 내장 정식 이름으로 승격한다.
@@ -85,6 +110,25 @@ pub fn korean_layout_display_name(name: &str) -> &'static str {
         KOREAN_LAYOUT_SEBEOLSIK_390 => "세벌식 390",
         KOREAN_LAYOUT_SEBEOLSIK_391 => "세벌식 최종",
         KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT => "세벌식 순아래",
+        KOREAN_LAYOUT_3P3 => "3-P3",
+        KOREAN_LAYOUT_3P2 => "3-P2",
+        KOREAN_LAYOUT_SIN3_P2 => "신세벌식 P2",
+        "ko_3bul_87" => "3-87",
+        "ko_3bul_89" => "3-89",
+        "ko_3bul_sun1990" => "안종혁 순아래",
+        "ko_3bul_95" => "3-95 (김창용)",
+        "ko_3bul_2011" => "3-2011",
+        "ko_3bul_2012" => "3-2012",
+        "ko_3bul_314" => "한글문화원 314",
+        "ko_3bul_2014" => "3-2014",
+        "ko_3bul_2015" => "3-2015",
+        "ko_3bul_2015m" => "3-2015M",
+        "ko_3bul_2015p" => "3-2015P",
+        "ko_3bul_18na" => "3-18Na",
+        "ko_3bul_sin3_1995" => "신세벌식 1995",
+        "ko_3bul_sin3_2003" => "신세벌식 2003",
+        "ko_3bul_sin3_2012" => "신세벌식 2012",
+        "ko_3bul_sin3_2015" => "신세벌식 2015",
         _ => "",
     }
 }
@@ -160,32 +204,14 @@ pub fn english_layout_display_name(name: &str) -> &'static str {
     }
 }
 
-/// 내장 영어 자판의 상단 행(2nd row) 앞 9개 키 레이블 — 특수문자 팝업 헤더용.
-/// 내장이 아니면 빈 문자열.
+/// 상단 행(2nd row) 앞 9개 키 레이블 — 특수문자 팝업 헤더용. 사용자 자판은 그 배열에서 읽는다.
 #[must_use]
-pub fn english_layout_top_row_labels(name: &str) -> &'static str {
-    match normalize_english_layout_name(name).as_str() {
-        ENGLISH_LAYOUT_QWERTY => "QWERTYUIO",
-        ENGLISH_LAYOUT_DVORAK => "',.PYFGCR",
-        ENGLISH_LAYOUT_COLEMAK => "QWFPGJLUY",
-        ENGLISH_LAYOUT_COLEMAK_DH => "QWFPBJLUY",
-        ENGLISH_LAYOUT_WORKMAN => "QDRWBJFUP",
-        _ => "",
-    }
+pub fn english_layout_top_row_labels(name: &str) -> String {
+    crate::keystroke::cached_english_keymap(name).top_row_labels()
 }
 
-/// 내장 영어 자판의 홈 행(3rd row) 앞 9개 키 레이블 — 이모지 카테고리 단축키 표시용.
-/// 물리 키 위치 (qwerty 의 ASDFGHJKL) 는 `KeyCode::A..L` 로 고정 매핑되며, 본 함수는
-/// 사용자에게 보일 레이블만 레이아웃에 따라 변환한다.
-/// 내장이 아니면 빈 문자열.
+/// 홈 행(3rd row) 앞 9개 키 레이블 — 이모지 카테고리 단축키 표시용.
 #[must_use]
-pub fn english_layout_home_row_labels(name: &str) -> &'static str {
-    match normalize_english_layout_name(name).as_str() {
-        ENGLISH_LAYOUT_QWERTY => "ASDFGHJKL",
-        ENGLISH_LAYOUT_DVORAK => "AOEUIDHTN",
-        ENGLISH_LAYOUT_COLEMAK => "ARSTDHNEI",
-        ENGLISH_LAYOUT_COLEMAK_DH => "ARSTGMNEI",
-        ENGLISH_LAYOUT_WORKMAN => "ASHTGYNEO",
-        _ => "",
-    }
+pub fn english_layout_home_row_labels(name: &str) -> String {
+    crate::keystroke::cached_english_keymap(name).home_row_labels()
 }

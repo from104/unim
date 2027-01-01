@@ -220,6 +220,10 @@ export class KeyHandler {
         this._keyQueue = [];
         /** @type {number} 교체 보류 안전 상한 시각(ms, 0=보류 없음) — holdForReplace */
         this._replaceHoldUntil = 0;
+        /** @type {number} 이 시각(ms)까지 다음 키가 Ctrl+Z 면 엔진에 묻는다 — armTypefixUndo */
+        this._typefixUndoUntil = 0;
+        /** @type {?string} 마지막 키가 엔진에 물은 Ctrl+Z 면 그 직전의 조합, 아니면 null — 되돌리기를 포기할 때 되살린다 */
+        this.undoPreedit = null;
         /**
          * 포인터 분류 상태(pointer_hints.js) — 마우스 선택은 길이를 알 수 없으므로
          * 사건의 성격(평이동/선택)만 엔진에 보고한다(§2.8).
@@ -346,7 +350,14 @@ export class KeyHandler {
         // 0. 재진입 방지: call_sync() 중 GLib 메인 루프가 이벤트를 처리하여
         //    동일 키가 재진입될 수 있음 → 큐에 저장하여 순차 처리 (키 누락 방지)
         //    교체 적용 중(holdForReplace)인 키도 같은 큐에 보류한다.
-        if (this._processingKey || this._replaceHoldActive()) {
+        const holding = this._replaceHoldActive();
+        // 되돌리는 Ctrl+Z 를 누르고 있으면 반복이 쌓였다가 앱의 실행 취소로 한꺼번에 나간다.
+        if (holding && this._isPlainCtrlZ(keycode, state) &&
+            ((event.get_flags?.() ?? 0) & CLUTTER_FLAG_REPEATED)) {
+            this._inputMethod.notify_key_event(event, true);
+            return;
+        }
+        if (this._processingKey || holding) {
             try {
                 // cacheBefore: 이 키가 vfunc 에서 세어지기 전의 캐시 상태(탐침 전용, develop 모드에서만 값이 있음)
                 this._keyQueue.push({keyval, keycode, state, event: event.copy(),
@@ -374,7 +385,9 @@ export class KeyHandler {
         //    예외: ATF 토글 조합(예: Ctrl+Left)은 bypass 를 건너뛰고 6번 일반
         //    ProcessKeyEvent 경로로 — engine 정확-일치(atf_hotkey_kind)가 소비를
         //    판정하고, 불일치면 consumed=false 로 종전처럼 앱에 전달된다.
-        if ((state & BYPASS_MODIFIER_MASK) && !this._matchesAtfHotkey(keycode, state)) {
+        //    교정 직후의 Ctrl+Z 도 같은 예외다(엔진이 되돌릴지 앱에 넘길지 정한다).
+        const typefixUndo = this._takeTypefixUndo(keycode, state);
+        if ((state & BYPASS_MODIFIER_MASK) && !typefixUndo && !this._matchesAtfHotkey(keycode, state)) {
             const committed = this._bypassCombo(keyval, keycode, this._tagRepeatBits(state, event),
                                                 this._matchesAutoEnglishCombo(keycode, state));
             if (committed) {
@@ -748,6 +761,36 @@ export class KeyHandler {
     }
 
     /**
+     * 교체를 적용했다 — 바로 다음 키가 Ctrl+Z 면 엔진에 먼저 묻는다. 신호만으로는 오타 교정인지
+     * 다른 교체인지 모르지만, 되돌릴 교정이 없으면 엔진이 키를 소비하지 않아 앱으로 간다.
+     */
+    armTypefixUndo() {
+        this._typefixUndoUntil = Date.now() + 10000;
+    }
+
+    /** @private */
+    _isPlainCtrlZ(evdevKeycode, state) {
+        const mods = X11_SHIFT_MASK | X11_CONTROL_MASK | X11_MOD1_MASK | X11_MOD4_MASK;
+        return EVDEV_TO_KEYNAME.get(evdevKeycode) === 'Z' && (state & mods) === X11_CONTROL_MASK;
+    }
+
+    /**
+     * 이 키가 교정 직후의 맨 Ctrl+Z 인가. 어떤 키든 한 번 물으면 기회가 끝난다.
+     * @param {number} evdevKeycode
+     * @param {number} state
+     * @returns {boolean}
+     * @private
+     */
+    _takeTypefixUndo(evdevKeycode, state) {
+        const armed = Date.now() < this._typefixUndoUntil;
+        this._typefixUndoUntil = 0;
+        this.undoPreedit = null;
+        if (!armed || !this._isPlainCtrlZ(evdevKeycode, state)) return false;
+        this.undoPreedit = this._inputMethod._preeditText || '';
+        return true;
+    }
+
+    /**
      * 교체가 취소됐다 — 보류를 풀고 보류 키를 처리하거나(discard=false) 버린다(discard=true, 포커스 이탈).
      * 버릴 때 키 사본은 새 필드로 새면 안 되므로 앱에 보내지 않는다.
      * @param {boolean} discard
@@ -813,7 +856,8 @@ export class KeyHandler {
             return;
         }
 
-        if ((entry.state & BYPASS_MODIFIER_MASK)
+        const typefixUndo = this._takeTypefixUndo(entry.keycode, entry.state);
+        if ((entry.state & BYPASS_MODIFIER_MASK) && !typefixUndo
             && !this._matchesAtfHotkey(entry.keycode, entry.state)) {
             // 큐에 들어온 시점에 이미 vfunc 스택을 벗어났으므로 여기서는
             // return false 를 쓸 수 없다 — notify_key_event 로 되돌려 보낸다.
@@ -1005,7 +1049,9 @@ export class KeyHandler {
             const voice = cfg && cfg.engine ? cfg.engine.voice : null;
             const snippet = cfg && cfg.engine ? cfg.engine.snippet : null;
             const snippetOn = !!(snippet && snippet.enabled);
-            if (!atf && !voice && !snippetOn) return false;
+            const osk = cfg && cfg.engine ? cfg.engine.screen_keyboard_hotkeys : null;
+            const keypad = cfg && cfg.engine ? cfg.engine.keypad_hotkeys : null;
+            if (!atf && !voice && !snippetOn && !osk && !keypad) return false;
             const name = EVDEV_TO_KEYNAME.get(evdevKeycode);
             if (!name) return false;
             const ctrl = (state & X11_CONTROL_MASK) !== 0;
@@ -1021,6 +1067,8 @@ export class KeyHandler {
                 atf ? atf.toggle_forward_keys : null,
                 atf ? atf.toggle_reverse_keys : null,
                 voice ? voice.toggle_keys : null,
+                osk,
+                keypad,
                 // 상용구 등록(기본 Ctrl+Shift+F8)·되돌리기 단축키 — 엔진이 소비 여부를 정한다.
                 snippetOn ? snippet.register_keys : null,
                 snippetOn ? snippet.undo_keys : null,
@@ -1152,7 +1200,8 @@ export class KeyHandler {
         // 3. Ctrl/Alt/Super 조합 → 조합 중이면 커밋 후 바이패스
         //    예외: ATF 토글 조합은 bypass 를 건너뛰고 6번 ProcessKeyEvent 경로로
         //    (engine 정확-일치가 소비 판정 — consumed 면 EVENT_STOP).
-        if ((state & BYPASS_MODIFIER_MASK) && !this._matchesAtfHotkey(evdevKeycode, state)) {
+        const typefixUndo = this._takeTypefixUndo(evdevKeycode, state);
+        if ((state & BYPASS_MODIFIER_MASK) && !typefixUndo && !this._matchesAtfHotkey(evdevKeycode, state)) {
             // captured-event 폴백이므로 forward_key 불필요, PROPAGATE 로 키 전달.
             // 뒷정리는 vfunc 경로와 같은 비동기 헬퍼 — 여기서도 동기 D-Bus 로
             // 메인 스레드를 잡으면 고정키 래치 해제와 경합한다.

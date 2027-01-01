@@ -130,6 +130,11 @@ fn voice_model_options_roundtrip_and_lenient() {
     let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
     assert_eq!(back.engine.voice.model_options, c.engine.voice.model_options);
     // 기본값으로 되돌리면 항목이 빠지고, 모두 빠지면 설정 파일에 키가 남지 않는다
+    let k: VoiceModelOptions = serde_json::from_str(r#"{"keywords":"off"}"#).unwrap();
+    assert!(!k.keywords_on() && VoiceModelOptions::default().keywords_on());
+    for (json, want) in [(r#"{"keywords":"하나"}"#, 0), (r#"{"keywords":["하나",3]}"#, 1)] {
+        assert_eq!(serde_json::from_str::<VoiceConfig>(json).unwrap().keywords.len(), want);
+    }
     let mut v = VoiceConfig::default();
     v.set_options_for("x", VoiceModelOptions { punctuation: Punctuation::StripAll, ..Default::default() });
     assert_eq!(v.model_options.len(), 1);
@@ -545,7 +550,15 @@ fn test_config_needs_reload_no_mtime() {
 #[test]
 fn test_korean_layout_builtins() {
     let all = KOREAN_LAYOUT_BUILTINS;
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 24);
+    for n in all {
+        let name = crate::keystroke::profile::load_builtin_profile(n).unwrap().metadata.display_name.unwrap();
+        // 390·최종 등 예전 자판은 자판 파일 이름이 더 길다.
+        assert_ne!(korean_layout_display_name(n), "", "{n}");
+        if n.starts_with("ko_3bul_") && *n != "ko_3bul_noshift" {
+            assert_eq!(name.resolve("ko"), korean_layout_display_name(n), "{n}");
+        }
+    }
     assert!(all.contains(&"ko_2bulstd"));
     assert!(all.contains(&"ko_2bul_noshift"));
     assert_eq!(normalize_korean_layout_name("2bul_noshift"), "ko_2bul_noshift");

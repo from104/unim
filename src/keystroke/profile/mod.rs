@@ -19,6 +19,8 @@
 pub mod builder;
 pub mod builtin;
 pub mod inherit;
+pub mod keypad;
+pub mod keypad_english;
 pub mod loader;
 pub mod localized;
 pub mod registry;
@@ -29,13 +31,14 @@ pub use builder::{
     unpack_lone_double_targets, vowel_pull_targets, BuildError,
 };
 pub use inherit::{
-    resolve as resolve_inherits, unpack_lone_double_problem, validate_resolved, vowel_pull_problem,
+    galma_head_problem, resolve as resolve_inherits, unpack_lone_double_problem, validate_resolved, vowel_pull_problem,
     InheritError,
 };
+pub use keypad::{parse_keypad_str, KeypadProfile, PadPos, BUILTIN_KEYPAD_NAMES};
 pub use loader::{load_builtin_profile, parse_profile_str, LoadError, MAX_SCHEMA_VERSION};
 pub use localized::LocalizedText;
 pub use registry::{user_dir_fingerprint, user_dir_fingerprint_in, ProfileRegistry, ScanReport};
 pub use schema::{
-    CombinationsBlock, ContextAlt, ContextCondition, KeyLayout, KeyMeta, LayoutMetadata,
+    CombinationsBlock, ContextAlt, ContextCondition, GalmaAlt, KeyLayout, KeyMeta, LayoutMetadata,
     LayoutProfile, LayoutRows, MoachigiSpec, RawTriple, ReinterpretTriple, RuleSet,
 };

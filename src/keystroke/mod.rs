@@ -1,8 +1,11 @@
+pub mod category;
+pub mod english;
 pub mod keyboard_map;
 pub mod keystrokes_to_korean;
 pub mod korean_to_keystrokes;
 pub mod profile;
 
+pub use english::{cached_english_keymap, english_layout_doc, resolve_english_layout, user_english_layouts};
 pub use keyboard_map::{EnglishKeymap, Key, KeyboardMap, Keystroke};
 
 const EN_QWERTY: &str = include_str!("keymap/en_qwerty.json");
@@ -16,6 +19,25 @@ const KO_3BUL390: &str = include_str!("keymap/ko_3bul390.json");
 const KO_3BUL391: &str = include_str!("keymap/ko_3bul391.json");
 const KO_3BUL_NOSHIFT: &str = include_str!("keymap/ko_3bul_noshift.json");
 const KO_ANMATAE: &str = include_str!("keymap/ko_3bul_anmatae.json");
+const KO_3BUL_P3: &str = include_str!("keymap/ko_3bul_p3.json");
+const KO_3BUL_P2: &str = include_str!("keymap/ko_3bul_p2.json");
+const KO_3BUL_SIN3_P2: &str = include_str!("keymap/ko_3bul_sin3_p2.json");
+const KO_3BUL_87: &str = include_str!("keymap/ko_3bul_87.json");
+const KO_3BUL_89: &str = include_str!("keymap/ko_3bul_89.json");
+const KO_3BUL_SUN1990: &str = include_str!("keymap/ko_3bul_sun1990.json");
+const KO_3BUL_95: &str = include_str!("keymap/ko_3bul_95.json");
+const KO_3BUL_2011: &str = include_str!("keymap/ko_3bul_2011.json");
+const KO_3BUL_2012: &str = include_str!("keymap/ko_3bul_2012.json");
+const KO_3BUL_314: &str = include_str!("keymap/ko_3bul_314.json");
+const KO_3BUL_2014: &str = include_str!("keymap/ko_3bul_2014.json");
+const KO_3BUL_2015: &str = include_str!("keymap/ko_3bul_2015.json");
+const KO_3BUL_2015M: &str = include_str!("keymap/ko_3bul_2015m.json");
+const KO_3BUL_2015P: &str = include_str!("keymap/ko_3bul_2015p.json");
+const KO_3BUL_18NA: &str = include_str!("keymap/ko_3bul_18na.json");
+const KO_3BUL_SIN3_1995: &str = include_str!("keymap/ko_3bul_sin3_1995.json");
+const KO_3BUL_SIN3_2003: &str = include_str!("keymap/ko_3bul_sin3_2003.json");
+const KO_3BUL_SIN3_2012: &str = include_str!("keymap/ko_3bul_sin3_2012.json");
+const KO_3BUL_SIN3_2015: &str = include_str!("keymap/ko_3bul_sin3_2015.json");
 
 #[must_use]
 pub fn get_keymap_json(name: &str) -> &'static str {
@@ -30,6 +52,25 @@ pub fn get_keymap_json(name: &str) -> &'static str {
         "ko_3bul391" | "391" | "3bul391" => KO_3BUL391,
         "ko_3bul_noshift" | "noshift" | "3bul_noshift" => KO_3BUL_NOSHIFT,
         "ko_3bul_anmatae" | "ko_anmatae" | "anmatae" | "anmatae_2003" => KO_ANMATAE,
+        "ko_3bul_p3" => KO_3BUL_P3,
+        "ko_3bul_p2" => KO_3BUL_P2,
+        "ko_3bul_sin3_p2" => KO_3BUL_SIN3_P2,
+        "ko_3bul_87" => KO_3BUL_87,
+        "ko_3bul_89" => KO_3BUL_89,
+        "ko_3bul_sun1990" => KO_3BUL_SUN1990,
+        "ko_3bul_95" => KO_3BUL_95,
+        "ko_3bul_2011" => KO_3BUL_2011,
+        "ko_3bul_2012" => KO_3BUL_2012,
+        "ko_3bul_314" => KO_3BUL_314,
+        "ko_3bul_2014" => KO_3BUL_2014,
+        "ko_3bul_2015" => KO_3BUL_2015,
+        "ko_3bul_2015m" => KO_3BUL_2015M,
+        "ko_3bul_2015p" => KO_3BUL_2015P,
+        "ko_3bul_18na" => KO_3BUL_18NA,
+        "ko_3bul_sin3_1995" => KO_3BUL_SIN3_1995,
+        "ko_3bul_sin3_2003" => KO_3BUL_SIN3_2003,
+        "ko_3bul_sin3_2012" => KO_3BUL_SIN3_2012,
+        "ko_3bul_sin3_2015" => KO_3BUL_SIN3_2015,
         // "ko_2bulstd" | "2bul" 과 모르는 이름은 표준 두벌식
         _ => KO_2BULSTD,
     }
@@ -50,6 +91,9 @@ pub struct ResolvedKoreanKeymap {
     pub keyboard_map: std::collections::HashMap<char, crate::hangul::jamo::JamoEnum>,
     pub key_meta: std::collections::HashMap<char, profile::KeyMeta>,
     pub is_three_bul: bool,
+    /// 자모가 없는 자리의 글자: 영문 자판이 내는 글자 → 한글 상태에서 나오는 QWERTY 자리의 글자. 둘이 같으면
+    /// 넣지 않는다. 엔진(`korean_key_char`)과 글자열 변환이 같은 부호를 내게 한다.
+    pub symbols: std::collections::HashMap<char, char>,
     /// 조합 규칙 `(앞, 뒤, 결과)` 전부 — 기본 `combinations` + 모든 규칙세트의 조합·재해석.
     /// 키열 탐색(`typefix::syllable_keystrokes`)의 가지치기용이라 비활성 규칙세트도 포함한다.
     pub combos: Vec<(String, String, String)>,
@@ -108,17 +152,11 @@ fn layout_doc(p: &profile::LayoutProfile) -> serde_json::Value {
     serde_json::json!({ "layout": serde_json::to_value(&p.layout).unwrap_or_default() })
 }
 
-/// 프로필의 `type` 이 세벌식 계열인지.
-fn profile_is_three_bul(p: &profile::LayoutProfile) -> bool {
-    let t = p.layout_type.as_str();
-    t.starts_with("3bul") || t.contains("3bul") || t.contains("anmatae")
-}
-
 /// 한국어 자판 이름이 3벌식인지 — 사용자 프로필은 `type`, 내장은 기존 이름 규칙.
 #[must_use]
 pub fn korean_is_three_bul_with(registry: &profile::ProfileRegistry, korean_layout: &str) -> bool {
     match resolve_user_profile(registry, korean_layout) {
-        Some(p) => profile_is_three_bul(&p),
+        Some(p) => p.is_three_bul(),
         None => crate::config::is_sebeolsik_layout(korean_layout),
     }
 }
@@ -158,10 +196,9 @@ pub fn resolve_korean_keymap_with_rules(
         None => profile::build_key_meta_char_map(p),
     };
     let ko_user = resolve_user_profile(registry, korean_layout);
-    let en_user = resolve_user_profile(registry, english_keymap_name);
 
     let (is_three_bul, ko_doc, key_meta, combos) = if let Some(p) = &ko_user { (
-        profile_is_three_bul(p),
+        p.is_three_bul(),
         layout_doc(p),
         key_meta_of(p),
         collect_combos(p),
@@ -189,17 +226,68 @@ pub fn resolve_korean_keymap_with_rules(
         let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();
         (crate::config::is_sebeolsik_layout(korean_layout), doc, meta, combos)
     };
-    let en_doc = match &en_user {
-        Some(p) => layout_doc(p),
-        None => serde_json::from_str(get_keymap_json(english_keymap_name)).unwrap_or_default(),
-    };
+    let en_doc = english_layout_doc(registry, english_keymap_name);
 
+    let keyboard_map = KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul);
+    let key_meta = key_meta_by_position(key_meta, &en_doc);
+    let symbols = symbols_by_position(&en_doc, |c| keyboard_map.contains_key(&c));
     ResolvedKoreanKeymap {
-        keyboard_map: KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul),
+        keyboard_map,
         key_meta,
         is_three_bul,
+        symbols,
         combos,
     }
+}
+
+/// 내장 QWERTY 배열 — `key_meta` 글쇠 이름의 기준.
+static QWERTY_DOC: std::sync::LazyLock<serde_json::Value> =
+    std::sync::LazyLock::new(|| serde_json::from_str(get_keymap_json("en_qwerty")).unwrap_or_default());
+
+/// 자리마다 (QWERTY 글자, 지금 영문 자판의 글자).
+fn chars_by_position(en_doc: &serde_json::Value) -> Vec<(char, Option<char>)> {
+    let cell = |doc: &serde_json::Value, case: &str, row: &str, i: usize| -> Option<char> {
+        doc["layout"][case][row].get(i)?.as_str()?.chars().next()
+    };
+    let mut out = Vec::new();
+    for case in ["lower", "upper"] {
+        for row in ["1st", "2nd", "3rd", "4th"] {
+            let len = QWERTY_DOC["layout"][case][row].as_array().map_or(0, Vec::len);
+            out.extend((0..len).filter_map(|i| Some((cell(&QWERTY_DOC, case, row, i)?, cell(en_doc, case, row, i)))));
+        }
+    }
+    out
+}
+
+/// [`ResolvedKoreanKeymap::symbols`] 를 만든다. 두 자리에서 나오는 글자는 어느 자리인지 알 수 없어 빼고,
+/// 빈칸은 글의 띄어쓰기라 바꾸지 않는다.
+fn symbols_by_position(
+    en_doc: &serde_json::Value,
+    mapped: impl Fn(char) -> bool,
+) -> std::collections::HashMap<char, char> {
+    let mut places: std::collections::HashMap<char, Option<char>> = std::collections::HashMap::new();
+    for (place, typed) in chars_by_position(en_doc) {
+        if let Some(typed) = typed.filter(|&c| c != ' ' && !mapped(c)) {
+            places.entry(typed).and_modify(|p| *p = None).or_insert(Some(place));
+        }
+    }
+    places.into_iter().filter_map(|(typed, place)| Some((typed, place.filter(|&p| p != typed)?))).collect()
+}
+
+/// `key_meta` 의 글쇠 이름은 QWERTY 자리 이름이다(`LAYOUT_PROFILE_V5.md` §3). 엔진은 영문 자판이 낸
+/// 글자로 키를 찾으므로, 그 자리에서 지금 영문 자판이 내는 글자로 옮긴다. QWERTY 면 그대로다.
+/// 지금 영문 자판에 그 자리가 없으면 칠 수 없는 글쇠라 버린다.
+fn key_meta_by_position(
+    meta: std::collections::HashMap<char, profile::KeyMeta>,
+    en_doc: &serde_json::Value,
+) -> std::collections::HashMap<char, profile::KeyMeta> {
+    if meta.is_empty() {
+        return meta;
+    }
+    let to_en: std::collections::HashMap<char, Option<char>> = chars_by_position(en_doc).into_iter().collect();
+    meta.into_iter()
+        .filter_map(|(k, v)| Some((to_en.get(&k).copied().unwrap_or(Some(k))?, v)))
+        .collect()
 }
 
 /// [`resolve_korean_keymap_with`] 의 기본 레지스트리(`~/.config/unim/layouts/`) 버전.

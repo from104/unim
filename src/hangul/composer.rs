@@ -30,6 +30,9 @@ pub struct JamoMeta {
     /// 이 자모가 이중모음의 첫 모음으로 결합 가능한지 여부.
     /// `false`면 후속 jung이 와도 합용하지 않고 음절 분리.
     pub vowel_combine_head: bool,
+    /// 자판이 `vowel_combine_head: true` 를 **적은** 글쇠에서 왔는지(이중모음 우선 글쇠).
+    /// 갈마들이(`key_meta.galma`)에서만 본다: 참이면 뒤 글쇠의 모음이 받침보다 먼저다.
+    pub vowel_first: bool,
     /// 이 자모가 어떻게 들어왔는지 (입력 이력). 모음 끌어오기가 Shift 로 친 쌍자음과
     /// 자기가 만든 쌍자음을 가리는 데 쓴다. 조합 규칙에는 영향이 없다.
     pub origin: JamoOrigin,
@@ -51,6 +54,7 @@ impl Default for JamoMeta {
     fn default() -> Self {
         Self {
             vowel_combine_head: true,
+            vowel_first: false,
             origin: JamoOrigin::Plain,
         }
     }

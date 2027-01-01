@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=UNIM On-Screen Keyboard
+Name[ko]=UNIM 화면 키보드
+GenericName=On-Screen Keyboard
+GenericName[ko]=화면 키보드
+Comment=Type with a mouse, dwelling or a switch, and see the current layout
+Comment[ko]=마우스·머물기·스위치로 글쇠를 누르고 지금 자판의 배열을 봅니다
+Exec=/usr/bin/unim-osk
+Icon=io.github.from104.unim.ScreenKeyboard
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=UNIM;Korean;Hangul;OSK;keyboard;accessibility;switch;dwell;한글;화면;키보드;접근성;스위치;
+StartupWMClass=io.github.from104.unim.ScreenKeyboard
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input,org_kde_kwin_keystate

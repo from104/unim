@@ -491,8 +491,8 @@ msgid "키 메타데이터"
 msgstr "Key metadata"
 
 msgctxt "StudioWindow"
-msgid "키 하나의 결합·분기 규칙"
-msgstr "Combine and branch rules for a single key"
+msgid "키 하나의 결합·분기 규칙. 키 이름은 QWERTY 자리 기준입니다"
+msgstr "Combine and branch rules for a single key. Key names follow QWERTY positions"
 
 msgctxt "StudioWindow"
 msgid "키 식별자"
@@ -599,10 +599,6 @@ msgid "JSON 가져오기"
 msgstr "Import JSON"
 
 msgctxt "StudioWindow"
-msgid "탭 전환 (기본·자판·조합·확장)"
-msgstr "Switch tabs (Basic/Keymap/Combos/Extended)"
-
-msgctxt "StudioWindow"
 msgid "대화상자 닫기"
 msgstr "Close dialog"
 
@@ -653,3 +649,75 @@ msgstr "About"
 msgctxt "StudioWindow"
 msgid "버전 {}"
 msgstr "Version {}"
+
+msgctxt "StudioWindow"
+msgid "홀로 쌍자음 풀어쓰기 기본값"
+msgstr "Default for splitting a lone double consonant"
+
+msgctxt "StudioWindow"
+msgid "Shift 칸으로 갈마들이 채우기"
+msgstr "Fill galma from the Shift row"
+
+msgctxt "StudioWindow"
+msgid "모음과 받침이 한 글쇠에 있으면, 모음 뒤에서 Shift 없이 그 받침이 나오게 합니다"
+msgstr "When a key holds both a vowel and a final, the final is typed without Shift after a vowel"
+
+msgctxt "StudioWindow"
+msgid "갈마들이 사용 (galma)"
+msgstr "Use galma (vowel/final by position)"
+
+msgctxt "StudioWindow"
+msgid "첫소리 뒤 모음"
+msgstr "Vowel after initial"
+
+msgctxt "StudioWindow"
+msgid "모음 뒤 받침"
+msgstr "Final after vowel"
+
+msgctxt "StudioWindow"
+msgid "이중모음이 될 때"
+msgstr "When it makes a compound"
+
+msgctxt "StudioWindow"
+msgid "빈 칸은 배열의 글자를 그대로 씁니다. 모두 비우면 이 키의 갈마들이를 끕니다"
+msgstr "Empty fields use the letter on the layout. Leave all empty to turn galma off for this key"
+
+msgctxt "StudioWindow"
+msgid "시범 입력"
+msgstr "Try typing"
+
+msgctxt "StudioWindow"
+msgid "이 상태로는 쳐 볼 수 없습니다. 자판을 고친 뒤 다시 여세요"
+msgstr "This layout can't be typed yet. Fix it, then open this tab again"
+
+msgctxt "StudioWindow"
+msgid "여기서는 자판에 적힌 규칙 세트로 칩니다. 실제 입력은 설정 앱에서 고른 규칙 세트를 따릅니다"
+msgstr "This tab types with the rule sets stored in the layout. Real input follows the rule sets chosen in the settings app"
+
+msgctxt "StudioWindow"
+msgid "고친 자판을 저장하지 않고 쳐 봅니다. 자동 오타 교정과 한자 변환은 되지 않습니다"
+msgstr "Type with your edits without saving. Typo correction and hanja conversion are off here"
+
+msgctxt "StudioWindow"
+msgid "조합 중"
+msgstr "Composing"
+
+msgctxt "StudioWindow"
+msgid "비우기"
+msgstr "Clear"
+
+msgctxt "StudioWindow"
+msgid "키보드로 치거나 아래 자판의 글쇠를 누르세요"
+msgstr "Type on your keyboard, or press the keys below"
+
+msgctxt "StudioWindow"
+msgid "모아치기로 치기"
+msgstr "Type chords"
+
+msgctxt "StudioWindow"
+msgid "여러 글쇠를 함께 눌러 한 글자를 만듭니다. 시범 입력에만 쓰는 스위치입니다"
+msgstr "Press several keys together to make one syllable. This switch affects only this tab"
+
+msgctxt "StudioWindow"
+msgid "탭 전환 (기본·자판·조합·확장·시범 입력)"
+msgstr "Switch tab (Basic, Keymap, Combos, Extended, Try typing)"

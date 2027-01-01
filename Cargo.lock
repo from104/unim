@@ -280,7 +280,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
  "x11rb 0.13.2",
 ]
 
@@ -1577,7 +1577,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1633,12 +1633,11 @@ dependencies = [
 
 [[package]]
 name = "field-offset"
-version = "0.3.6"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f"
+checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
 dependencies = [
  "memoffset",
- "rustc_version",
 ]
 
 [[package]]
@@ -2069,7 +2068,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3145,7 +3144,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4908,7 +4907,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.11.0",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5017,6 +5016,15 @@ dependencies = [
  "memmap2",
  "smithay-client-toolkit 0.19.2",
  "tiny-skia 0.11.4",
+]
+
+[[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -5742,7 +5750,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6265,7 +6273,7 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "unim"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "dirs",
  "jiff",
@@ -6280,7 +6288,7 @@ dependencies = [
 
 [[package]]
 name = "unim-asr"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "clap",
  "hound",
@@ -6294,13 +6302,14 @@ dependencies = [
  "unim-voice-api",
  "unim-voice-engine-sherpa-onnx",
  "unim-voice-engine-transcribe-cpp",
+ "unim-voice-ipc",
  "ureq",
  "webpki-roots 0.26.11",
 ]
 
 [[package]]
 name = "unim-capi"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "cbindgen",
  "unim",
@@ -6308,13 +6317,14 @@ dependencies = [
 
 [[package]]
 name = "unim-cli"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "clap",
  "dialoguer",
  "embed-resource",
  "rust-i18n",
  "serde_json",
+ "strsim",
  "tokio",
  "unim",
  "unim-dbus",
@@ -6325,7 +6335,7 @@ dependencies = [
 
 [[package]]
 name = "unim-daemon"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "clap",
  "dirs",
@@ -6342,7 +6352,7 @@ dependencies = [
 
 [[package]]
 name = "unim-dbus"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "futures-util",
  "serde",
@@ -6357,14 +6367,14 @@ dependencies = [
 
 [[package]]
 name = "unim-gen-help"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "pulldown-cmark",
 ]
 
 [[package]]
 name = "unim-gui-common"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "futures-util",
  "ksni",
@@ -6383,7 +6393,7 @@ dependencies = [
 
 [[package]]
 name = "unim-imm32"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "embed-resource",
  "unim",
@@ -6395,11 +6405,12 @@ dependencies = [
 
 [[package]]
 name = "unim-indicator"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "gtk4",
  "ksni",
  "libadwaita",
+ "nix 0.29.0",
  "rust-i18n",
  "tokio",
  "unim",
@@ -6410,7 +6421,7 @@ dependencies = [
 
 [[package]]
 name = "unim-keymap-common"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "cairo-rs",
  "dirs",
@@ -6419,11 +6430,13 @@ dependencies = [
  "serde",
  "serde_json",
  "unim",
+ "unim-dbus",
+ "zbus",
 ]
 
 [[package]]
 name = "unim-keymap-studio"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "dirs",
  "embed-resource",
@@ -6442,11 +6455,37 @@ dependencies = [
 
 [[package]]
 name = "unim-num"
-version = "0.5.2"
+version = "0.5.3"
+
+[[package]]
+name = "unim-osk"
+version = "0.5.3"
+dependencies = [
+ "embed-resource",
+ "i-slint-backend-winit",
+ "libc",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "unim",
+ "unim-dbus",
+ "unim-keymap-common",
+ "unim-num",
+ "unim-windows-common",
+ "wayland-client",
+ "wayland-protocols-misc",
+ "wayland-protocols-plasma",
+ "windows",
+ "x11rb 0.13.2",
+ "xkbcommon 0.8.0",
+ "zbus",
+]
 
 [[package]]
 name = "unim-popup-service"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "dirs",
  "futures-util",
@@ -6469,11 +6508,11 @@ dependencies = [
 
 [[package]]
 name = "unim-popup-types"
-version = "0.5.2"
+version = "0.5.3"
 
 [[package]]
 name = "unim-popup-win"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6487,17 +6526,20 @@ dependencies = [
 
 [[package]]
 name = "unim-settings"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
+ "dirs",
  "embed-resource",
  "i-slint-backend-winit",
  "jiff",
+ "rfd",
  "rustix 0.38.44",
  "slint",
  "slint-build",
  "tokio",
  "unim",
  "unim-gui-common",
+ "unim-keymap-common",
  "unim-num",
  "unim-windows-common",
  "zbus",
@@ -6505,7 +6547,7 @@ dependencies = [
 
 [[package]]
 name = "unim-tsf"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6519,7 +6561,7 @@ dependencies = [
 
 [[package]]
 name = "unim-typing-practice"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "embed-resource",
  "i-slint-backend-winit",
@@ -6529,6 +6571,7 @@ dependencies = [
  "slint-build",
  "unim",
  "unim-dbus",
+ "unim-keymap-common",
  "unim-num",
  "unim-windows-common",
  "windows",
@@ -6537,7 +6580,7 @@ dependencies = [
 
 [[package]]
 name = "unim-voice"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "clap",
  "embed-resource",
@@ -6548,17 +6591,18 @@ dependencies = [
  "unim-asr",
  "unim-dbus",
  "unim-num",
+ "unim-windows-common",
  "windows",
  "zbus",
 ]
 
 [[package]]
 name = "unim-voice-api"
-version = "0.5.2"
+version = "0.5.3"
 
 [[package]]
 name = "unim-voice-engine-sherpa-onnx"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "sherpa-onnx",
  "unim-voice-api",
@@ -6566,7 +6610,7 @@ dependencies = [
 
 [[package]]
 name = "unim-voice-engine-transcribe-cpp"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "transcribe-cpp",
  "transcribe-cpp-sys",
@@ -6575,8 +6619,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "unim-voice-ipc"
+version = "0.5.3"
+dependencies = [
+ "libc",
+ "rustix 0.38.44",
+ "seccompiler",
+ "serde",
+ "serde_json",
+ "unim-voice-api",
+ "windows",
+]
+
+[[package]]
 name = "unim-wayland"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "futures-util",
  "mio",
@@ -6593,7 +6650,7 @@ dependencies = [
 
 [[package]]
 name = "unim-windows-common"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "unim",
  "unim-num",
@@ -6603,7 +6660,7 @@ dependencies = [
 
 [[package]]
 name = "unim-xim"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "ahash",
  "ctrlc",
@@ -7234,7 +7291,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -7834,9 +7891,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "5.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "02fe17943936ef422f1e867126531aff27e0380c0d7e4485deb083601536085b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -7894,9 +7951,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "5.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "3d49a8f2c32a21402df58d0ac294716baf057c957baddef07664074211a2c7cf"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -8124,9 +8181,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant"
-version = "5.15.1"
+version = "5.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
+checksum = "e00fd8728c81d48b67a05acc60dae50faeefd3e22affd54593d1012f6d766346"
 dependencies = [
  "endi",
  "enumflags2",
@@ -8152,9 +8209,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant_utils"
-version = "4.2.0"
+version = "4.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
+checksum = "4ffb822eb6f6c1e6270fb5b36ed350e44ac6ae864ac333f9e055d72007b507da"
 dependencies = [
  "proc-macro2",
  "quote",

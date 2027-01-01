@@ -158,7 +158,7 @@ Architecture: any
 Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
-Recommends: im-config, fontconfig
+Recommends: im-config, fontconfig, xdg-desktop-portal | zenity
 Replaces: unim-desktop (<< 0.3.63-1~)
 Breaks: unim-desktop (<< 0.3.63-1~)
 Description: UNIM Korean IME — settings app & first-run wizard (Slint)
@@ -210,7 +210,7 @@ Description: UNIM voice input — offline speech-to-text typing (optional)
  entirely on this machine (no network) and uses the GPU through Vulkan when
  one is available, falling back to the CPU otherwise.
  .
- The speech models (about 335 MB to 1.4 GB) are NOT included in this package. Download
+ The speech models (about 40 MB to 1.4 GB) are NOT included in this package. Download
  it separately and place it under ~/.local/share/unim/models/ — see the
  voice input section of the UNIM user guide. The `unim` meta-package does
  not install this package; install it explicitly.
@@ -220,6 +220,21 @@ Description: UNIM voice input — offline speech-to-text typing (optional)
 # 의존할 때는 ${binary:Version}(빌드 아키텍처별로 값이 달라질 수 있음) 대신
 # ${source:Version} 을 써야 한다. 나머지 9개 arch:any 패키지가 서로 참조할 때
 # ${binary:Version} 을 쓰는 것과 대비되는, 의도된 차이다 — 통일 대상 아님.
+Package: unim-osk
+Architecture: any
+Depends: unim-common (= ${binary:Version}),
+         ${shlibs:Depends},
+         ${misc:Depends}
+Recommends: fontconfig
+Description: UNIM Screen Keyboard — accessible on-screen Hangul keyboard
+ On-screen keyboard that presses keys for the application in use, so
+ text goes through UNIM exactly as from a physical keyboard. The keys
+ show the currently selected UNIM keymap. Mouse, touch, dwell click,
+ one-switch and two-switch scanning and gamepads are supported, and a
+ view-only mode shows the layout without taking clicks.
+ Works on X11, KDE Plasma, wlroots compositors and, together with the
+ unim-gnome extension, GNOME on Wayland.
+
 Package: unim-gnome
 Architecture: all
 Depends: unim-common (= ${source:Version}),
@@ -249,6 +264,7 @@ Depends: unim-common (= ${source:Version}),
          unim-settings (= ${source:Version}),
          unim-keymap-studio (= ${source:Version}),
          unim-typing-practice (= ${source:Version}),
+         unim-osk (= ${source:Version}),
          unim-gnome (= ${source:Version}),
          ${misc:Depends}
 Suggests: unim-voice

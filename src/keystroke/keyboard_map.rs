@@ -1,7 +1,7 @@
 use crate::hangul::jamo::{JamoEnum, Cho, Jung, Jong};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Key {
@@ -395,6 +395,8 @@ pub struct EnglishKeymap {
     lower_map: HashMap<KeyCode, char>,
     /// upper case 매핑 (Shift 누름, `KeyCode` → char)
     upper_map: HashMap<KeyCode, char>,
+    /// 두 자리 이상에서 나오는 글자. 내장 자판에는 없다.
+    pub(super) shared: HashSet<char>,
 }
 
 impl EnglishKeymap {
@@ -415,7 +417,11 @@ impl EnglishKeymap {
     pub fn from_json(json_str: &str) -> Self {
         let keymap: Value =
             serde_json::from_str(json_str).expect("Failed to parse English keymap JSON");
+        Self::from_value(&keymap)
+    }
 
+    /// 이미 읽은 `{"layout": {...}}` 문서로 만든다.
+    pub(crate) fn from_value(keymap: &Value) -> Self {
         let mut lower_map = HashMap::new();
         let mut upper_map = HashMap::new();
 
@@ -437,10 +443,15 @@ impl EnglishKeymap {
                         }
         }
 
-        Self {
-            lower_map,
-            upper_map,
-        }
+        let mut seen = HashSet::new();
+        let shared = lower_map.values().chain(upper_map.values()).copied().filter(|c| !seen.insert(*c)).collect();
+        Self { lower_map, upper_map, shared }
+    }
+
+    /// `c` 를 내는 자리가 둘 이상이라 글자로 글쇠를 되짚을 수 없는가.
+    #[must_use]
+    pub fn is_shared(&self, c: char) -> bool {
+        self.shared.contains(&c)
     }
 
     /// `KeyCode`에 해당하는 문자를 반환합니다.

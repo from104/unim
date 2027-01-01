@@ -6,7 +6,7 @@ GitHub Actions artifact `unim-<version>-x64-msi` 를 받은 다음, Windows 11 x
 
 ## CI 자동 검증 (2026-09 도입)
 
-아래 절차 중 **기계가 판정할 수 있는 부분은 CI 가 매 빌드마다 이미 돌린다.**
+아래 절차 중 **기계가 판정할 수 있는 부분은 CI 가 MSI 를 빌드할 때(릴리스 직전·태그) 이미 돌린다.**
 `windows-msi.yml` 의 `Install + verify` / `Functional typing check` /
 `Uninstall + verify` 세 단계가 `scripts/ci/verify-msi.ps1` 을 phase 별로 호출하고,
 `install.log`·`uninstall.log`·스크린샷·타이핑 로그를 `unim-<version>-msi-verification`
@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File scripts\ci\verify-msi.ps1 `
 > 2026-09-03 회사컴에서 Defender 가 `unim_tsf.dll`(0.4.1) 을
 > `Trojan:Win32/Bearfoos.B!ml` 로 오판해 하루 4회 격리한 사고가 있었다(무서명 +
 > VERSIONINFO 공란 + low prevalence 조합). 사용자 대응은
-> [troubleshooting §4-W](../../user/troubleshooting/README-ko.md#4-w-windows-defender가-unim_tsfdll을-트로이목마로-격리한다)
+> [troubleshooting §4-W](../../user/troubleshooting/README.md#4-w-windows-defender가-unim_tsfdll을-트로이목마로-격리한다)
 > 참조.
 
 ## 0. 사전 준비

@@ -132,7 +132,7 @@ config 키 추가 표준 5지점 모두 반영:
 | 지점 | 파일·위치 | 비고 |
 |---|---|---|
 | 엔진 코어 | [`src/config/korean.rs`](../../../src/config/korean.rs) | `KoreanConfig.bidirectional_combine` / `.chord_window_ms` |
-| CLI | [`unim-cli/src/args.rs`](../../../unim-cli/src/args.rs), [`config_set.rs`](../../../unim-cli/src/config_set.rs) | `ConfigKey::KoreanBidirectionalCombine` / `KoreanChordWindowMs` show/set |
+| CLI | [`unim-cli/src/config/registry.rs`](../../../unim-cli/src/config/registry.rs) | `ConfigKey::KoreanBidirectionalCombine` / `KoreanChordWindowMs` show/set |
 | DBus | [`unim-dbus/src/config_kv.rs`](../../../unim-dbus/src/config_kv.rs) | get/set 라우팅 |
 | GTK GUI | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) | `MoachigiHandle` 그룹 |
 | Locales (ko/en) | `unim-settings-gtk/locales/{ko,en}.yml` | `row_moachigi_*` 키 |
@@ -312,7 +312,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 ### 7.3 사용자 가이드
 
 - 한국어: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md)
-- 영어: [`docs/user/keymaps/anmatae.en.md`](../../user/keymaps/anmatae.en.md)
+- 영어: [`docs/user/keymaps/anmatae-en.md`](../../user/keymaps/anmatae-en.md)
 
 ---
 
@@ -360,7 +360,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 | `EngineRequest::ChordIdleFlush` | [`service/types.rs`](../../../unim-dbus/src/service/types.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker) |
 | tokio::spawn idle 타이머 | [`service/input_context.rs`](../../../unim-dbus/src/service/input_context.rs) |
 | GTK Moachigi group | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) (`MoachigiHandle`) |
-| CLI ConfigKey (set/show) | [`unim-cli/src/args.rs`](../../../unim-cli/src/args.rs), [`config_set.rs`](../../../unim-cli/src/config_set.rs) |
+| CLI ConfigKey (set/show) | [`unim-cli/src/config/registry.rs`](../../../unim-cli/src/config/registry.rs) |
 | DBus get/set 라우팅 | [`unim-dbus/src/config_kv.rs`](../../../unim-dbus/src/config_kv.rs) |
 | 빌트인 안마태 자판 | [src/keystroke/keymap/ko_3bul_anmatae.json](../../../src/keystroke/keymap/ko_3bul_anmatae.json) |
 
@@ -440,7 +440,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 
 - v1 베이스: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md)
 - v2 베이스: [`docs/archive/plans/LAYOUT_PROFILE_V2.md`](../../archive/plans/LAYOUT_PROFILE_V2.md)
-- 사용자 가이드: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md) · [`anmatae.en.md`](../../user/keymaps/anmatae.en.md)
+- 사용자 가이드: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md) · [`anmatae-en.md`](../../user/keymaps/anmatae-en.md)
 - 자판 JSON: [`src/keystroke/keymap/ko_3bul_anmatae.json`](../../../src/keystroke/keymap/ko_3bul_anmatae.json)
 - 사전 조사: `docs/references/research/안마태 자판 조사.md`, `쿼티형 세벌식 초안.md` (옵시디언 vault)
 - 안마태 신부, 김진형 (2003), "모아치기 한글 입력 자판 설계"

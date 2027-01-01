@@ -46,6 +46,14 @@ const DBUS_SETUP_TIMEOUT_MS = 2000;
 const RECONNECT_RETRY_MS = [300, 800, 2000, 4000];
 
 /**
+ * GetConfigJson 재시도 간격 (밀리초). 마지막 값은 성공할 때까지 되풀이한다.
+ *
+ * 데몬은 설정 파일을 읽지 못하는 동안 이 호출을 거절하고, 나중에 읽게 돼도
+ * 알려 주지 않는다. 그래서 횟수를 정해 두고 포기하지 않는다.
+ */
+const CONFIG_RETRY_MS = [1000, 3000, 10000, 30000];
+
+/**
  * UNIM DBus IME 클라이언트
  *
  * InputMethod 팩토리로 InputContext를 생성하고,
@@ -77,6 +85,12 @@ export class UnimDbusIME {
         this._rebuilding = false;
         /** @type {number} 재연결 재시도 타이머 소스 ID */
         this._retrySourceId = 0;
+        /** @type {number} GetConfigJson 재시도 타이머 소스 ID */
+        this._configRetryId = 0;
+        /** @type {number} 지금까지 한 GetConfigJson 재시도 횟수 */
+        this._configRetryCount = 0;
+        /** @type {Gio.Cancellable|null} 답을 기다리는 GetConfigJson 재시도 */
+        this._configRetryCall = null;
         /** @type {number} 연속 재시도 횟수 */
         this._retryCount = 0;
         /** @type {Function|null} 재연결 완료 콜백 */
@@ -240,6 +254,8 @@ export class UnimDbusIME {
                         const [jsonStr] = parameters.deep_unpack();
                         try {
                             const cfg = JSON.parse(jsonStr);
+                            // 이 값이 더 새것이다 — 남은 재시도의 답이 덮지 않게 한다.
+                            this._cancelConfigRetry();
                             this._configCache = cfg;
                             if (this._onConfigChanged) {
                                 this._onConfigChanged(cfg);
@@ -263,6 +279,7 @@ export class UnimDbusIME {
             return true;
         } catch (e) {
             unimError('DBUS_IME', `연결 실패: ${e.message}`);
+            this._cancelConfigRetry();
             this._connected = false;
             return false;
         }
@@ -401,6 +418,7 @@ export class UnimDbusIME {
      * @private
      */
     _teardownDaemonSession(notifyDaemon) {
+        this._cancelConfigRetry();
         if (this._popupSignalId > 0) {
             try {
                 const bus = Gio.bus_get_sync(Gio.BusType.SESSION, null);
@@ -484,34 +502,93 @@ export class UnimDbusIME {
     }
 
     /**
-     * 초기 Config 로드 — GetConfigJson 1회 호출하여 캐시 초기화
+     * 초기 Config 로드 — GetConfigJson 을 불러 캐시를 채운다.
      *
-     * 실패해도 확장 기동은 계속한다 (데몬 부팅 타이밍 이슈 등).
-     * 실패 시 ConfigChangedJson signal을 통해 지연 갱신될 수 있다.
+     * 실패해도 확장 기동은 계속하고, 성공할 때까지 물러서며 다시 묻는다.
      *
      * @private
      */
     _loadInitialConfig() {
+        this._cancelConfigRetry();
         try {
-            const result = this._imProxy.call_sync(
+            this._applyConfigReply(this._imProxy.call_sync(
                 'GetConfigJson',
                 null,
                 Gio.DBusCallFlags.NONE,
                 DBUS_TIMEOUT_MS,
                 null
-            );
-            if (!result) return;
-            const [jsonStr] = result.deep_unpack();
-            this._configCache = JSON.parse(jsonStr);
-            if (this._onConfigChanged) {
-                this._onConfigChanged(this._configCache);
-            }
-            unimLog('DBUS_IME',
-                `GetConfigJson 초기 로드 완료 (${jsonStr.length} bytes)`);
+            ));
         } catch (e) {
             unimError('DBUS_IME',
-                `GetConfigJson 실패 (무시하고 계속): ${e.message}`);
+                `GetConfigJson 실패 (나중에 다시 묻는다): ${e.message}`);
+            this._scheduleConfigRetry();
         }
+    }
+
+    /**
+     * GetConfigJson 답을 캐시에 넣고 콜백에 알린다.
+     *
+     * @param {GLib.Variant} result
+     * @private
+     */
+    _applyConfigReply(result) {
+        const [jsonStr] = result.deep_unpack();
+        this._configCache = JSON.parse(jsonStr);
+        try {
+            if (this._onConfigChanged) this._onConfigChanged(this._configCache);
+        } catch (e) {
+            // 설정은 받았다 — 콜백 오류로 다시 묻지 않는다.
+            unimError('DBUS_IME', `설정 변경 콜백 오류: ${e.message}`);
+        }
+        unimLog('DBUS_IME',
+            `GetConfigJson 로드 완료 (${jsonStr.length} bytes)`);
+    }
+
+    /**
+     * 다음 GetConfigJson 재시도를 예약한다. 셸이 멈추지 않게 비동기로 부른다.
+     * @private
+     */
+    _scheduleConfigRetry() {
+        const delay = CONFIG_RETRY_MS[
+            Math.min(this._configRetryCount, CONFIG_RETRY_MS.length - 1)];
+        this._configRetryCount++;
+        this._configRetryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+            this._configRetryId = 0;
+            const call = new Gio.Cancellable();
+            this._configRetryCall = call;
+            this._imProxy.call('GetConfigJson', null, Gio.DBusCallFlags.NONE,
+                DBUS_SETUP_TIMEOUT_MS, call, (proxy, res) => {
+                    // 취소됐으면 세션이 바뀌었거나 더 새 설정을 받은 것이다.
+                    if (this._configRetryCall !== call) return;
+                    this._configRetryCall = null;
+                    try {
+                        this._applyConfigReply(proxy.call_finish(res));
+                        this._configRetryCount = 0;
+                    } catch (e) {
+                        unimLog('DBUS_IME',
+                            `GetConfigJson 재시도 ${this._configRetryCount}회 실패: ${e.message}`);
+                        this._scheduleConfigRetry();
+                    }
+                });
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /**
+     * 예약됐거나 답을 기다리는 GetConfigJson 재시도를 취소한다.
+     * @private
+     */
+    _cancelConfigRetry() {
+        if (this._configRetryId > 0) {
+            GLib.source_remove(this._configRetryId);
+            this._configRetryId = 0;
+        }
+        if (this._configRetryCall) {
+            const call = this._configRetryCall;
+            this._configRetryCall = null;
+            call.cancel();
+        }
+        this._configRetryCount = 0;
     }
 
     /**
@@ -1303,6 +1380,7 @@ export class UnimDbusIME {
             this._nameWatcherId = 0;
         }
         this._cancelRetry();
+        this._cancelConfigRetry();
         this._onDaemonReady = null;
         this._onDaemonLost = null;
         this._onNotify = null;

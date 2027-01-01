@@ -55,6 +55,8 @@ pub struct RecognizeOptions<'a> {
     /// 켜 두면 실행 중에 멈출 수 있다. 멈추면 [`AsrError::Cancelled`].
     pub cancel: Option<&'a CancelToken>,
     pub timestamps: Timestamps,
+    /// 이번 구간만 [`RunPrefs::keywords`] 를 쓰지 않는다.
+    pub no_keywords: bool,
 }
 
 /// 실행 중 인식을 멈추는 표. 복제본끼리 같은 상태를 나눈다.
@@ -158,6 +160,8 @@ pub enum SegmentError {
     TooLong,
     /// 출력이 상한에 닿거나 되풀이로 멈췄는데 살릴 글이 없다.
     NoOutput,
+    /// 별도 프로그램인 엔진이 죽었거나 답하지 않아 끊었다. 다음 구간 때 다시 띄운다. 같은 구간을 다시 풀지 않는다.
+    Lost(String),
     /// 그 밖의 실행 실패.
     Other(String),
 }
@@ -179,7 +183,7 @@ impl std::fmt::Display for AsrError {
             AsrError::Segment(SegmentError::TooShort) => f.write_str("구간이 너무 짧다"),
             AsrError::Segment(SegmentError::TooLong) => f.write_str("구간이 너무 길다"),
             AsrError::Segment(SegmentError::NoOutput) => f.write_str("출력이 멈췄고 살릴 글이 없다"),
-            AsrError::Segment(SegmentError::Other(m)) => write!(f, "인식 실패: {m}"),
+            AsrError::Segment(SegmentError::Lost(m) | SegmentError::Other(m)) => write!(f, "인식 실패: {m}"),
             AsrError::Cancelled => f.write_str("멈춤"),
             AsrError::Fatal(m) => write!(f, "엔진 오류: {m}"),
         }
@@ -217,6 +221,9 @@ pub struct LoadRequest<'a> {
     /// 언어 힌트(ISO 639-1, 예 `ko`). 쓰지 않는 엔진은 무시한다.
     pub language: &'a str,
     pub device: DevicePref,
+    /// 서비스가 대신 읽어 준 모델 파일들(주 파일이 먼저). 파일을 열 권한 없이 도는 별도 프로그램 엔진만 받는다.
+    /// 그 밖에는 빈 목록이고 엔진이 `path` 를 읽는다.
+    pub data: &'a [Vec<u8>],
 }
 
 /// 올라간 모델이 할 수 있는 것. 모르는 엔진은 빈 값(아무것도 못 함)이다.
@@ -228,6 +235,8 @@ pub struct ModelCaps {
     pub lang_detect: bool,
     /// 알아듣는 언어(ISO 639-1). 비어 있으면 모른다.
     pub languages: Vec<String>,
+    /// 키워드([`RunPrefs::keywords`])를 받는다.
+    pub keywords: bool,
 }
 
 /// 실행마다 바꿀 수 있는 인식 옵션. 모델을 다시 올리지 않고 바꾼다.
@@ -237,11 +246,13 @@ pub struct RunPrefs {
     pub language: Option<String>,
     /// 숫자 변환. `None` 은 모델 기본값. 스위치가 없는 모델은 무시한다.
     pub itn: Option<bool>,
+    /// 미리 알려 줄 낱말(이름·전문 용어), 중요한 것부터. 못 받는 모델은 무시한다.
+    pub keywords: Vec<String>,
 }
 
 impl Default for RunPrefs {
     fn default() -> Self {
-        Self { language: Some("ko".to_string()), itn: None }
+        Self { language: Some("ko".to_string()), itn: None, keywords: Vec::new() }
     }
 }
 
@@ -297,6 +308,10 @@ pub trait Engine: Sync {
     fn gpu_devices(&self) -> Vec<GpuDevice> {
         Vec::new()
     }
+    /// 지금 이 기계에서 쓸 수 있는가. 별도 프로그램인 엔진은 그 프로그램이 설치돼 있을 때만 `true`.
+    fn available(&self) -> bool {
+        true
+    }
     /// 엔진 라이브러리의 진단 출력을 끈다.
     fn quiet_logs(&self) {}
 }
@@ -345,7 +360,7 @@ mod tests {
         assert!(find(&list, "other").is_none());
         assert!(claimant(&list, Path::new("/m/a.echo"), None).is_some());
         assert!(claimant(&list, Path::new("/m/a.gguf"), None).is_none());
-        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu };
+        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu, data: &[] };
         let mut m = ECHO.load(&req).unwrap();
         assert_eq!(m.recognize(&[0.0; 3]).unwrap().text, "3");
         assert_eq!(ECHO.gpu_devices(), [] as [GpuDevice; 0]);
@@ -354,7 +369,7 @@ mod tests {
     #[test]
     fn default_recognize_with_honours_cancel() {
         let list: [&dyn Engine; 1] = [&ECHO];
-        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu };
+        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu, data: &[] };
         let mut m = find(&list, "echo").unwrap().load(&req).unwrap();
         let o = RecognizeOptions::default();
         assert_eq!(m.recognize_with(&[0.0; 2], &o).unwrap().text, "2");

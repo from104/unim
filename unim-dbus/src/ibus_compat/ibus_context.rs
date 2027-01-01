@@ -149,6 +149,22 @@ impl IBusInputContextHandler {
             }
         }
 
+        // 키패드 자판의 숫자패드 `-`: 앱에 Backspace 글쇠를 보낸다.
+        if !response.snippet_replace
+            && matches!(&response.auto_typefix, Some((1, c, p)) if c.is_empty() && p.is_empty())
+        {
+            const BACKSPACE_KEYSYM: u32 = 0xff08;
+            const BACKSPACE_EVDEV: u32 = 14;
+            const IBUS_RELEASE_MASK: u32 = 1 << 30;
+            for state in [0, IBUS_RELEASE_MASK] {
+                if let Err(e) =
+                    Self::forward_key_event(signal_ctx, BACKSPACE_KEYSYM, BACKSPACE_EVDEV, state).await
+                {
+                    unim_log!("DAEMON", "[IBus Compat] ForwardKeyEvent 시그널 실패: {}", e);
+                }
+            }
+        }
+
         // CommitText
         if let Some(ref commit) = response.commit
             && !commit.is_empty() {

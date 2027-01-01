@@ -1,6 +1,8 @@
 //! UI 와 무관한 표시·검증 규칙. Slint 화면 코드(app.rs)가 호출한다.
 
-use unim::keystroke::profile::{ContextCondition, KeyMeta, LayoutProfile, LocalizedText};
+use unim::keystroke::profile::{
+    ContextCondition, GalmaAlt, KeyMeta, LayoutProfile, LocalizedText, ProfileRegistry,
+};
 
 use crate::helpers::jamo_catalog::{self, Scope};
 use crate::state::editor_state::{validate_key_id, KeyIdError};
@@ -95,6 +97,50 @@ pub fn when_label(c: &ContextCondition) -> String {
     rust_i18n::t!(WHEN_KEYS[when_index(c)]).to_string()
 }
 
+/// 갈마들이 칸에 적은 글 → 명세 표기(모음은 호환 자모, 받침은 첫가끝). 빈 칸은 `Ok(None)`.
+fn galma_cell(scope: Scope, text: &str) -> Result<Option<String>, ()> {
+    let mut it = text.trim().chars();
+    let Some(c) = it.next() else { return Ok(None) };
+    if it.next().is_some() {
+        return Err(());
+    }
+    let i = jamo_catalog::index_of_combo_char(scope, c).ok_or(())?;
+    let e = jamo_catalog::entry_at(scope, i).ok_or(())?;
+    Ok(Some(jamo_catalog::combo_char(scope, e).to_string()))
+}
+
+/// 키 메타 대화상자의 갈마들이 입력 → 저장할 값. 잘못 적었으면 첫 문제(i18n 키).
+///
+/// 받침은 `ㅎ` 처럼 호환 자모로 적어도 첫가끝 받침으로 바꾼다.
+pub fn parse_galma(
+    on: bool,
+    context_alt_on: bool,
+    [vowel_cell, final_cell, join_cell]: [&str; 3],
+) -> Result<Option<GalmaAlt>, &'static str> {
+    if !on {
+        return Ok(None);
+    }
+    let vowel = |t: &str| galma_cell(Scope::Jung, t).map_err(|()| "key_meta_err_galma_vowel");
+    let g = GalmaAlt {
+        jung: vowel(vowel_cell)?,
+        jong: galma_cell(Scope::Jong, final_cell).map_err(|()| "key_meta_err_galma_final")?,
+        jung_join: vowel(join_cell)?,
+    };
+    if context_alt_on && !g.is_empty() {
+        return Err("key_meta_err_galma_context");
+    }
+    Ok(Some(g))
+}
+
+/// 자모 한 글자를 화면에 보일 호환 자모로(`ᇂ` → `ㅎ`). 표에 없으면 그대로.
+pub fn compat_label(scope: Scope, text: &str) -> String {
+    text.chars()
+        .next()
+        .and_then(|c| jamo_catalog::index_of_combo_char(scope, c))
+        .and_then(|i| jamo_catalog::entry_at(scope, i))
+        .map_or_else(|| text.to_string(), |e| e.compat.to_string())
+}
+
 /// 키 메타 대화상자 입력의 첫 문제(i18n 키). 문제가 없으면 None.
 pub fn input_problem(
     key: &str,
@@ -132,6 +178,21 @@ pub fn meta_summary(meta: &KeyMeta) -> String {
             ca.fallback
         ));
     }
+    if let Some(g) = &meta.galma {
+        let cells: Vec<String> = [
+            ("key_meta_galma_jung", Scope::Jung, &g.jung),
+            ("key_meta_galma_jong", Scope::Jong, &g.jong),
+            ("key_meta_galma_join", Scope::Jung, &g.jung_join),
+        ]
+        .into_iter()
+        .filter_map(|(k, s, v)| Some(format!("{} {}", rust_i18n::t!(k), compat_label(s, v.as_ref()?))))
+        .collect();
+        parts.push(if cells.is_empty() {
+            rust_i18n::t!("key_meta_galma_off").to_string()
+        } else {
+            format!("{}({})", rust_i18n::t!("key_meta_galma_name"), cells.join(", "))
+        });
+    }
     parts.join("  ·  ")
 }
 
@@ -153,6 +214,59 @@ pub fn label_for_profile(profile: &LayoutProfile) -> String {
         Some(s) if !s.is_empty() => format!("{} ({})", s, profile.name),
         _ => profile.name.clone(),
     }
+}
+
+/// 사본의 표시 이름. 다른 자판이 이미 쓰는 이름이면 「사본」(영어 이름은 copy)과 번호를 붙여
+/// 목록에서 원본과 구별되게 한다. 아무도 안 쓰는 이름이면 그대로 둔다.
+pub fn copy_display_name(text: &LocalizedText, own_name: &str, registry: &ProfileRegistry) -> LocalizedText {
+    let taken: Vec<LocalizedText> = registry
+        .list_names()
+        .iter()
+        .filter(|n| *n != own_name)
+        .filter_map(|n| registry.find_raw(n)?.metadata.display_name)
+        .collect();
+    let clashes = |t: &LocalizedText| {
+        let mine = display_texts(t);
+        taken.iter().flat_map(display_texts).any(|s| mine.contains(&s))
+    };
+    if !clashes(text) {
+        return text.clone();
+    }
+    let numbered = |n: usize| match text {
+        LocalizedText::Single(s) => {
+            // 언어 표시가 없는 이름은 글자를 보고 고른다(`QWERTY` 에 한글이 붙지 않게).
+            let word = if s.chars().any(|c| ('가'..='힣').contains(&c)) { "사본" } else { "copy" };
+            LocalizedText::Single(with_copy_suffix(s, word, n))
+        }
+        LocalizedText::Map(m) => LocalizedText::Map(
+            m.iter()
+                .map(|(lang, s)| {
+                    let word = if lang == "ko" { "사본" } else { "copy" };
+                    (lang.clone(), with_copy_suffix(s, word, n))
+                })
+                .collect(),
+        ),
+    };
+    (1..100).map(numbered).find(|t| !clashes(t)).unwrap_or_else(|| text.clone())
+}
+
+fn display_texts(text: &LocalizedText) -> Vec<&str> {
+    let all: Vec<&str> = match text {
+        LocalizedText::Single(s) => vec![s],
+        LocalizedText::Map(m) => m.values().map(String::as_str).collect(),
+    };
+    all.into_iter().map(str::trim).filter(|s| !s.is_empty()).collect()
+}
+
+/// `이름 사본`, `이름 사본 2` … 이미 붙은 꼬리는 떼고 다시 붙인다.
+fn with_copy_suffix(s: &str, word: &str, n: usize) -> String {
+    let s = s.trim();
+    if s.is_empty() {
+        return String::new();
+    }
+    let head = s.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+    let base = head.strip_suffix(word).filter(|b| b.ends_with(' ')).map_or(s, str::trim_end);
+    if n == 1 { format!("{base} {word}") } else { format!("{base} {word} {n}") }
 }
 
 /// 새 자판의 빈 틀. 행 길이는 유지해 격자를 그대로 편집할 수 있게 한다.
@@ -271,6 +385,34 @@ mod tests {
     }
 
     #[test]
+    fn copies_get_a_display_name_of_their_own() {
+        let dir = std::env::temp_dir().join(format!("unim-studio-copy-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let put = |name: &str, shown: &str| {
+            let mut p = ProfileRegistry::builtin_only().find_raw("ko_3bul390").unwrap();
+            p.name = name.into();
+            p.metadata.display_name = Some(LocalizedText::Single(shown.into()));
+            let json = unim_keymap_common::serializable::to_pretty_json(&p).unwrap();
+            std::fs::write(dir.join(format!("{name}.json")), json).unwrap();
+        };
+        let named = |shown: &str, own: &str| {
+            let mut reg = ProfileRegistry::with_user_dir(dir.clone());
+            reg.scan();
+            copy_display_name(&LocalizedText::Single(shown.into()), own, &reg).resolve("ko").to_string()
+        };
+        assert_eq!(named("세벌식 390", "a"), "세벌식 390 사본");
+        put("a", "세벌식 390 사본");
+        assert_eq!(named("세벌식 390", "b"), "세벌식 390 사본 2");
+        assert_eq!(named("세벌식 390 사본", "b"), "세벌식 390 사본 2");
+        // 같은 파일에 다시 저장하거나 직접 지은 이름이면 건드리지 않는다.
+        assert_eq!(named("세벌식 390 사본", "a"), "세벌식 390 사본");
+        assert_eq!(named("내 390", "b"), "내 390");
+        put("q", "QWERTY-X");
+        assert_eq!(named("QWERTY-X", "b"), "QWERTY-X copy");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn type_choices_keep_unknown_current_as_custom() {
         let known: Vec<String> = ["3bul", "2bul", "3bul", ""].iter().map(std::string::ToString::to_string).collect();
         let (list, idx) = type_choices(&known, "2bul");
@@ -361,6 +503,19 @@ mod tests {
             Some("key_meta_err_context_empty")
         );
         assert_eq!(input_problem("b", &existing, None, true, "x", "y"), None);
+    }
+
+    #[test]
+    fn galma_input_is_normalized_and_checked() {
+        let g = parse_galma(true, false, ["", "ㅎ", "ㅣ"]).unwrap().unwrap();
+        assert_eq!((g.jung, g.jong.as_deref(), g.jung_join.as_deref()), (None, Some("\u{11C2}"), Some("ㅣ")));
+        assert_eq!(parse_galma(false, true, ["x", "x", "x"]), Ok(None));
+        // 모두 비우면 끄는 표시라 `context_alt` 와 함께 있어도 된다.
+        assert_eq!(parse_galma(true, true, ["", "", ""]), Ok(Some(GalmaAlt::default())));
+        assert_eq!(parse_galma(true, false, ["ㅎ", "", ""]), Err("key_meta_err_galma_vowel"));
+        assert_eq!(parse_galma(true, false, ["", "ㅏ", ""]), Err("key_meta_err_galma_final"));
+        assert_eq!(parse_galma(true, true, ["", "ㅎ", ""]), Err("key_meta_err_galma_context"));
+        assert_eq!(compat_label(Scope::Jong, "\u{11C2}"), "ㅎ");
     }
 
     #[test]

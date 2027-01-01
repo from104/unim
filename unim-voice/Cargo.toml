@@ -16,11 +16,13 @@ path = "src/main.rs"
 # 인식 엔진·빌드 방식은 unim-asr 의 같은 이름 기능으로 넘긴다(설명은 unim-asr/Cargo.toml).
 # 기본은 transcribe.cpp 엔진의 CPU 빌드 — glslc 가 없는 CI·배포판 컨테이너에서도 빌드된다.
 # 엔진 하나만 넣으려면 `--no-default-features --features sherpa` 처럼 고른다.
-default = ["transcribe-cpp"]
+default = ["transcribe-cpp", "tinyasr"]
 transcribe-cpp = ["unim-asr/transcribe-cpp"]
 vulkan = ["unim-asr/vulkan"]
 dynamic-backends = ["unim-asr/dynamic-backends"]
 sherpa = ["unim-asr/sherpa"]
+# 별도 프로그램(GPL)이라 여기서는 띄우는 코드만 들어간다.
+tinyasr = ["unim-asr/tinyasr"]
 
 [dependencies]
 unim-num.workspace = true
@@ -39,6 +41,7 @@ zbus = { workspace = true, features = ["tokio"] }
 
 # Windows: 단축키(RegisterHotKey)·WASAPI 캡처·신호음(PlaySoundW)·허브 파이프. popup-win 과 같은 windows 0.62.
 [target.'cfg(windows)'.dependencies]
+unim-windows-common = { path = "../unim-windows-common" }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",

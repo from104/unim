@@ -1,179 +1,188 @@
-# UNIM User Manual (English)
+# UNIM 사용자 매뉴얼 (한국어)
 
-> UNIM 0.4.0 — Universal Next-generation Input Method
-> A Rust-based input method engine for fluid Korean/English typing.
-> Goal of this document: get a first-time user to type one Korean syllable within five minutes.
-
----
-
-## 1. What is UNIM (30-second pitch)
-
-<!-- @platform:linux -->
-- **IME** (Input Method Editor): the system component that translates alphabet keystrokes into Korean syllables and shows them in your application. Other examples: ibus-hangul, fcitx-hangul, kime, nimf.
-<!-- @endplatform -->
-<!-- @platform:windows -->
-- **IME** (Input Method Editor): the system component that translates alphabet keystrokes into Korean syllables and shows them in your application. The Microsoft IME bundled with Windows is the obvious example; UNIM is an alternative you can use in its place.
-<!-- @endplatform -->
-<!-- @platform:linux -->
-- **🐧 What sets UNIM apart on Linux**: a single Rust core plugged into five environments — GTK, Qt, XIM, Wayland, and the GNOME Shell. The exact same composition rules, hanja popup, and AutoTypeFix run regardless of whether you are typing in a terminal, a browser, a text editor, or an IDE.
-<!-- @endplatform -->
-<!-- @platform:windows -->
-- **🪟 What sets UNIM apart on Windows**: the very same Rust core, plugged into Windows through **TSF**. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same `config.json` format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.
-<!-- @endplatform -->
-- **30-second summary**: "Toggle Korean mode → type Korean → Hanja key for Chinese characters → ㄱㄴㄷ for special characters → automatic recovery when you accidentally typed in the wrong mode." That is the entire user-facing value proposition.
-
-<!-- @platform:linux -->
-> Acronyms expanded: **IM Module** (Input Method Module) — toolkit-specific adapter (one per GTK/Qt/etc) that lets an app delegate keystrokes to the IME. **DBus** (Desktop Bus) — the Linux desktop's inter-process communication bus; UNIM uses it to talk between the daemon and the frontends. **XIM** (X Input Method) — the oldest IME protocol, dating back to X11. **Wayland** — modern display protocol; IM handling differs from X11.
-<!-- @endplatform -->
-<!-- @platform:windows -->
-> Acronyms expanded: **TSF** (Text Services Framework) — the standard input-method framework on Windows since XP. An input method is built as a COM component called a **TIP** (Text Input Processor) and registered with the OS; UNIM ships two of them, `unim_tsf.dll` for 64-bit apps and `unim_tsf32.dll` for 32-bit apps. **IMM32** (Input Method Manager 32) — the older, pre-TSF input API. Console-style apps (WezTerm, for instance) and apps that do their own input handling still go through it. **CUAS** (Cicero Unaware Application Support) — the Windows compatibility layer that relays those IMM32 calls to TSF. UNIM honors that contract, which is why Korean composition stays intact in apps like WezTerm and Telegram.
-<!-- @endplatform -->
+> UNIM 0.5.3 — Universal Next-generation Input Method
+> 한국어와 영어를 자유롭게 오가며 타이핑하기 위한 Rust 기반 입력기.
+> 이 문서는 처음 쓰는 사람도 5분 안에 한글 한 글자를 칠 수 있게 만드는 것이 목표다.
 
 ---
 
-## 2. Quick Start (5 minutes)
-
-### 2.1 Install
+## 1. UNIM이 무엇인가 (30초 설명)
 
 <!-- @platform:linux -->
-> **🐧 Linux** — supported: **Ubuntu 24.04 (noble) or newer / equivalent Debian, amd64.** The release `.deb`s are built on noble.
+- **IME** (Input Method Editor, 입력기): 키보드의 알파벳 키 두드림을 한글 음절로 바꿔서 앱 화면에 보여주는 시스템 컴포넌트. 다른 IME 예시: ibus-hangul, fcitx-hangul, kime, nimf.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- **IME** (Input Method Editor, 입력기): 키보드의 알파벳 키 두드림을 한글 음절로 바꿔서 앱 화면에 보여주는 시스템 컴포넌트. Windows 에 기본 내장된 「Microsoft 입력기」가 대표적인 예이고, UNIM 은 그것을 대신할 수 있는 또 하나의 선택지다.
+<!-- @endplatform -->
+<!-- @platform:linux -->
+- **🐧 리눅스에서의 차별점**: Rust로 작성된 단일 코어를 GTK·Qt·XIM·Wayland·GNOME Shell 다섯 환경 모두에 그대로 꽂는다. 즉 어떤 앱(터미널, 브라우저, 메모장, IDE)에서 한글을 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작한다.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- **🪟 Windows에서의 차별점**: 리눅스판과 **똑같은 Rust 코어**가 Windows에서는 **TSF** 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 `config.json` 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.
+<!-- @endplatform -->
+- **30초 요약**: "한/영 키로 모드 전환 → 한글 입력 → 한자키로 한자 변환 → ㄱㄴㄷ로 특수문자 변환 → 영타가 한글로 잘못 나가도 자동 복구". 이게 UNIM이 사용자에게 제공하는 가치 전부다.
 
-#### Method 1 — automatic install script (recommended)
+<!-- @platform:linux -->
+> 약어 풀이: **IM 모듈** (Input Method Module) — 앱이 키 입력을 IME에 위임할 수 있게 해 주는 툴킷별 어댑터(GTK용, Qt용 등). **DBus** (Desktop Bus) — 리눅스 데스크톱의 프로세스 간 통신 버스. UNIM은 DBus 위에서 데몬↔프론트엔드 통신을 한다. **XIM** (X Input Method) — X11 시절부터 쓰인 가장 오래된 IME 프로토콜. **Wayland** — 차세대 디스플레이 프로토콜로, X11과 IM 처리 방식이 다르다.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+> 약어 풀이: **TSF** (Text Services Framework) — Windows XP 이후의 표준 입력기 프레임워크. 입력기를 **TIP**(Text Input Processor)라는 COM 부품으로 만들어 OS에 등록하는 방식이며, UNIM의 TIP은 `unim_tsf.dll`(64비트 앱용)과 `unim_tsf32.dll`(32비트 앱용) 두 벌이다. **IMM32** (Input Method Manager 32) — TSF 이전의 옛 입력기 API. 지금도 콘솔 계열 앱(예: WezTerm)이나 자체 입력 처리를 하는 앱이 이 경로를 쓴다. **CUAS** (Cicero Unaware Application Support) — 그런 옛 앱의 IMM32 호출을 Windows가 TSF로 중계해 주는 호환 계층. UNIM은 이 계약을 지켜서 WezTerm·텔레그램 같은 앱에서도 한글 조합이 깨지지 않는다.
+<!-- @endplatform -->
 
-A single line downloads every UNIM `.deb` from GitHub Releases and installs them via `apt`. Every `.deb` is **SHA256-verified**, isolated in a `mktemp` working directory, and external runtime dependencies are resolved automatically. On any checksum mismatch it aborts without installing anything (no partial install).
+---
+
+## 2. 빠른 시작 (5분)
+
+### 2.1 설치
+
+<!-- @platform:linux -->
+> **🐧 리눅스** 지원 환경: **Ubuntu 24.04 (noble) 이상 / 동급 Debian, amd64.** 릴리스 `.deb` 는 noble 기준으로 빌드된다.
+
+#### 방법 1 — 자동 설치 스크립트 (권장)
+
+한 줄이면 GitHub Releases 의 `.deb` 전체를 내려받아 `apt` 로 설치한다. 모든 `.deb` 를 **SHA256 체크섬으로 검증**하고, `mktemp` 임시 디렉토리에 격리하며, 외부 런타임 의존성을 자동 해결한다. 검증 실패 시 아무것도 설치하지 않고 중단한다(부분 설치 없음).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 ```
 
-To pin a specific version:
+특정 버전을 고정하려면:
 
 ```bash
-UNIM_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=v0.5.3 bash
 ```
 
-If you don't trust `curl | bash`, download the script first, read it, then run it:
+`curl | bash` 를 신뢰하지 않는다면 스크립트를 먼저 받아 읽고 실행할 수 있다:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh -o install.sh
 less install.sh && bash install.sh
 ```
 
-#### Method 2 — manual download from Releases
+#### 방법 2 — Releases 수동 다운로드
 
-Grab every `unim*_<version>-1_{amd64,all}.deb` plus `SHA256SUMS` from [Releases](https://github.com/from104/unim/releases) into the same directory, verify, and install.
+[Releases](https://github.com/from104/unim/releases) 에서 `unim*_<버전>-1_{amd64,all}.deb` 전부와 `SHA256SUMS` 를 같은 디렉토리에 받아 검증 후 설치한다.
 
 ```bash
-# Verify checksums (11 packages; 12 with the optional voice input package unim-voice)
-# --ignore-missing: skip packages you did not download (e.g. unim-voice)
+# 체크섬 검증 (12개 패키지, 선택 설치인 음성 입력 unim-voice 까지 13개)
+# --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
 sha256sum -c --ignore-missing SHA256SUMS
 
-# Install (apt resolves dependencies automatically)
+# 패키지 설치 (apt 가 의존성을 자동 해결)
 sudo apt install ./unim*.deb
 
-# Remove IBus (avoids conflict on GNOME)
+# IBus 제거 (GNOME 환경에서 충돌 방지)
 sudo apt remove ibus
 
-# Register UNIM as the system IME (Debian/Ubuntu standard tool)
+# 시스템 입력기로 UNIM 등록 (Debian/Ubuntu 표준 도구)
 im-config -n unim
 ```
 
-Log out and back in once so the new environment variables propagate to your shell.
+설치 직후 한 번 **로그아웃하고 다시 로그인**하면 환경변수가 새 셸에 적용된다. 재로그인한 첫 세션에서 **첫 실행 마법사(unim-settings)가 자동으로 뜨며**, 기본 입력기 지정까지 GUI로 안내한다. 마법사를 도중에 닫으면 다음 로그인에 다시 나타나고, 수동으로 다시 열려면 `unim-settings --first-run` 을 실행한다.
 
-#### Method 3 — from source (Arch/Fedora/others)
+#### 방법 3 — 소스 빌드 (Arch/Fedora/그 외)
 
 ```bash
 git clone https://github.com/from104/unim.git
 cd unim
-make build           # Builds Rust workspace + GTK3/4 + Qt5/6 IM modules in one shot
+make build           # Rust workspace + GTK3/4·Qt5/6 IM 모듈 한 번에 빌드
 sudo make install PREFIX=/usr
 sudo make install-systemd PREFIX=/usr
 systemctl --user daemon-reload
 systemctl --user enable --now unim-daemon.service
 ```
 
-Source builds need `cargo` 1.95+, GTK4/libadwaita headers, and Qt5/Qt6 dev packages. Package names vary by distro; see [troubleshooting/build-failure](../troubleshooting/README.md#build-failure).
+소스 빌드는 `cargo` 1.95 이상, GTK4/libadwaita 헤더, Qt5/Qt6 개발 패키지가 필요하다. 패키지명은 배포판마다 다르니 빌드 실패 시 [`docs/user/troubleshooting/README.md`](../troubleshooting/README.md#빌드-실패) 참고.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-> **🪟 Windows** — supported: **Windows 10 / 11 (64-bit x64/AMD64 only; Windows on ARM and 32-bit Windows are not supported).** A single administrator (UAC) approval is needed at install time (a second one if you also install voice input with `UNIM_VOICE`).
+> **🪟 Windows** 지원 환경: **Windows 10 / 11 (64비트 x64/AMD64 전용, ARM 용 Windows 와 32비트 Windows 는 지원하지 않는다).** 설치 시 관리자 권한(UAC) 승인이 한 번 필요하다(`UNIM_VOICE` 로 음성 입력까지 함께 설치하면 한 번 더).
 >
-> Windows support grew substantially in 0.4.0 on top of TSF, and it is used daily on the maintainer's own machine. It has not, however, been through the same breadth of hardware and application combinations as the Linux side. Please report anything you run into on [GitHub Issues](https://github.com/from104/unim/issues).
+> Windows 지원은 0.4.0에서 TSF 기반으로 크게 확장됐고, 개발자 상용 환경에서 매일 쓰이며 다듬어지고 있다. 다만 리눅스만큼 다양한 하드웨어·앱 조합을 거치지는 못했다. 문제를 겪으면 [GitHub Issues](https://github.com/from104/unim/issues)로 제보해 주기 바란다.
 
-#### Method A — install script (recommended)
+#### 방법 A — 설치 스크립트 (권장)
 
-One line in PowerShell (or Windows Terminal):
+PowerShell(또는 Windows Terminal)에서 한 줄이면 끝난다.
 
 ```powershell
 irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 ```
 
-This downloads the latest MSI (`unim-<version>-x64.msi`) from GitHub Releases, **SHA256-verifies it against `SHA256SUMS-msi`** (re-checked once more inside the elevated process, which substantially narrows the verify→install tamper window), and installs it via `msiexec`. On any checksum mismatch it aborts without installing anything.
+GitHub Releases 의 최신 MSI(`unim-<버전>-x64.msi`)를 내려받아 **`SHA256SUMS-msi` 로 SHA256 검증**(승격된 프로세스 안에서 한 번 더 재검증해 검증↔설치 사이 변조 차단)하고 `msiexec` 로 설치한다. 체크섬이 어긋나면 아무것도 설치하지 않고 중단한다.
 
 ```powershell
-# Update (skips the download if already up to date)
+# 업데이트 (이미 최신이면 내려받지도 않는다)
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/from104/unim/main/install.ps1))) -Update
 
-# Check install state / latest version only (changes nothing)
+# 설치 여부·최신 버전만 확인 (아무것도 바꾸지 않는다)
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/from104/unim/main/install.ps1))) -Check
 
-# Pin a specific version (that release must ship SHA256SUMS-msi)
-$env:UNIM_VERSION='v0.4.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+# 특정 버전 고정 (해당 버전 릴리스에 SHA256SUMS-msi 가 첨부돼 있어야 한다)
+$env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 ```
 
-#### Method B — run the MSI yourself
+#### 방법 B — MSI 직접 실행
 
-Download `unim-<version>-x64.msi` from [Releases](https://github.com/from104/unim/releases) and double-click it. To check the download by hand, compare it against `SHA256SUMS-msi` from the same release.
+[Releases](https://github.com/from104/unim/releases) 에서 `unim-<버전>-x64.msi` 를 내려받아 더블클릭한다. 체크섬을 손으로 확인하려면 같은 릴리스의 `SHA256SUMS-msi` 와 대조한다.
 
 ```powershell
-# Hash the downloaded MSI (must match the value in SHA256SUMS-msi)
-Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
+# 내려받은 MSI 의 해시 확인 (SHA256SUMS-msi 의 값과 같아야 한다)
+Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 ```
 
-> **SmartScreen warning**: the MSI is not code-signed yet, so you may see "Windows protected your PC". Choose **More info → Run anyway**.
+> **SmartScreen 경고**: MSI 는 아직 코드 서명이 없어 "Windows에서 PC를 보호했습니다" 경고가 뜰 수 있다. **추가 정보 → 실행**으로 진행한다.
 
-#### What gets installed, and what to do next
+#### 설치되는 것 / 설치 후 해야 할 일
 
-Everything lands in `C:\Program Files\UNIM\`:
+설치 위치는 `C:\Program Files\UNIM\` 이고, 다음이 들어간다.
 
-| File | Role |
+| 파일 | 역할 |
 |------|------|
-| `unim_tsf.dll` | The input method itself, for 64-bit apps (TSF TIP) |
-| `unim_tsf32.dll` | The same, for 32-bit apps — KakaoTalk, Hancom Office, etc. |
-| `unim-settings.exe` | The settings window (see §5) |
-| `unim-popup-win.exe` | Renderer for the hanja / special-character / emoji popups (starts at login) |
-| `help\unim-help-en.html`, `help\unim-help-ko.html` | This offline manual |
-| `register-tsf.bat`, `unregister-tsf.bat` | Helpers for re-registering the input method by hand |
-| `LICENSE.txt`, `NOTICE.txt`, `LICENSES\` | License notices |
+| `unim_tsf.dll` | 64비트 앱용 입력기 본체 (TSF TIP) |
+| `unim_tsf32.dll` | 32비트 앱용 입력기 본체 — 카카오톡·한컴 등 |
+| `unim-settings.exe` | 설정 창 (§5 참고) |
+| `unim-osk.exe` | 화면 키보드와 숫자패드 배열 창 (§5.13, §4.8) |
+| `unim-keymap-studio.exe` | 키맵 스튜디오 (자판 편집) |
+| `unim-typing-practice.exe` | 타자 연습 |
+| `unim-cli.exe` | 명령줄 도구 |
+| `unim-popup-win.exe` | 한자·특수문자·이모지 팝업 렌더러 (로그인 시 자동 시작) |
+| `voice\` | 음성 입력 프로그램과 인식 엔진 |
+| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` | Visual C++ 런타임 |
+| `help\unim-help-ko.html`, `help\unim-help-en.html` | 지금 읽고 있는 이 오프라인 매뉴얼 |
+| `register-tsf.bat`, `unregister-tsf.bat` | 입력기 등록/해제를 손으로 다시 하기 위한 보조 스크립트 |
+| `LICENSE.txt`, `NOTICE.txt`, `LICENSES\` | 라이선스 고지 |
 
-**Reboot (or log out and back in)** once the install finishes — apps that were already running need it to pick up the new input method. On that first login the **first-run wizard (`unim-settings`) opens automatically** and walks you through setting UNIM as your default input method. If you close it early it reappears at the next login; to reopen it by hand, launch **UNIM → UNIM Settings** from the Start menu, or run `"C:\Program Files\UNIM\unim-settings.exe" --first-run`.
+설치가 끝나면 **재부팅(또는 로그아웃 후 재로그인)** 한다. 그래야 실행 중이던 앱들이 새 입력기를 인식한다. 재로그인 후 **첫 실행 마법사(`unim-settings`)가 자동으로 뜨며** 기본 입력기 지정까지 안내한다. 마법사를 도중에 닫으면 다음 로그인에 다시 나타나고, 수동으로 다시 열려면 시작 메뉴의 **UNIM → UNIM Settings** 를 실행한 뒤 안내에 따르거나 `"C:\Program Files\UNIM\unim-settings.exe" --first-run` 을 실행한다.
 
-The Start menu gains a **UNIM** folder with two entries:
+시작 메뉴에는 **UNIM** 폴더가 생기고 그 안에 다섯 항목이 놓인다.
 
-- **UNIM Settings** — the settings window
-- **Uninstall UNIM** — removal
+- **UNIM Settings** — 설정 창
+- **UNIM Keymap Studio** — 자판 보기·편집
+- **UNIM Typing Practice** — 타자 연습
+- **UNIM Screen Keyboard** — 화면 키보드
+- **Uninstall UNIM** — 제거
 
-#### Updating
+#### 업데이트
 
-The `-Update` one-liner above is the easiest route. Running a newer MSI directly works too — it is the same product, so **you do not need to uninstall the old version first** (it upgrades in place).
+위 `-Update` 한 줄이 가장 간단하다. MSI 를 직접 받아 실행해도 되며, 같은 제품이므로 **이전 버전을 먼저 지울 필요는 없다**(업그레이드 설치).
 
-#### Uninstalling
+#### 제거
 
-Any of these three works; each removes the files, the Start-menu entries, and the input-method registration together.
+세 가지 중 아무거나 쓴다. 어느 쪽이든 파일·시작 메뉴 항목·입력기 등록이 함께 지워진다.
 
-- **Settings → Apps → Installed apps**, then remove UNIM
-- Start menu → **UNIM → Uninstall UNIM**
-- `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
+- **설정 → 앱 → 설치된 앱** 목록에서 UNIM 제거
+- 시작 메뉴 → **UNIM → Uninstall UNIM**
+- 관리자 PowerShell 에서 `msiexec /x` (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)
 
-> **Voice input is removed together with UNIM** (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
+> **음성 입력도 함께 지워진다**(0.5.2 부터 UNIM 에 들어 있다). 다만 받아 둔 인식 모델(40MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
 
-> `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
+> `unregister-tsf.bat` 은 **제거 도구가 아니다.** 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-### 2.2 Environment variables (any desktop without GNOME extension)
+### 2.2 환경 변수 (GNOME 확장을 안 쓰는 모든 데스크톱)
 
-For KDE Plasma, XFCE, Sway, Hyprland, etc., add three lines to `~/.xprofile` or `/etc/environment`:
+KDE Plasma·XFCE·Sway·Hyprland 등에서는 `~/.xprofile` 혹은 `/etc/environment`에 다음 세 줄을 직접 추가한다.
 
 ```bash
 export GTK_IM_MODULE=unim
@@ -181,732 +190,749 @@ export QT_IM_MODULE=unim
 export XMODIFIERS="@im=unim"
 ```
 
-Log out and back in. On Debian-family distros, `im-config -n unim` does the same in one command.
+추가 후 로그아웃 → 다시 로그인. `im-config -n unim` 한 줄로도 같은 효과를 본다 (Debian 계열 한정).
 
-### 2.3 GNOME + Wayland users
+### 2.3 GNOME + Wayland 사용자
 
-On GNOME Shell, the `unim-gnome-extension` is responsible for key interception and popup rendering. You enable the extension instead of setting environment variables.
+GNOME Shell 위에서는 `unim-gnome-extension`이 키 가로채기·팝업을 책임진다. 환경변수가 아니라 **GNOME Extension**을 활성화한다.
 
 ```bash
 gnome-extensions enable unim-gnome@from104.github.io
 ```
 
-Disable or remove IBus to avoid conflicts:
+그리고 IBus와 충돌하지 않게 IBus는 비활성화 또는 제거한다.
 
 ```bash
 sudo apt remove ibus
 ```
 
-The extension's `enable-ime` option (the extension handles Korean input itself) is on by default since 0.5.2. If you turned it off yourself, it stays off.
+확장의 `enable-ime`(확장이 한글 입력을 직접 처리)은 0.5.2 부터 기본으로 켜져 있다. 확장 설정에서 직접 끈 적이 있으면 꺼진 채로 남는다.
 
-#### Updating on GNOME
+#### GNOME 에서 업데이트
 
-- **From 0.5.1 or older to 0.5.2**: log out and back in once after installing.
-- **From 0.5.2 on**: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.
-- When an update replaces the daemon and an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a **"Switch now"** notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.
+- **0.5.1 이하에서 올릴 때**: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.
+- **0.5.2 이상에서 올릴 때**: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.
+- 데몬이 바뀌는 업데이트에서 X11 앱이나 UNIM 의 GTK·Qt 모듈을 쓰는 앱이 열려 있으면 저절로 바꾸지 않고 **「지금 바꾸기」** 알림으로 묻는다. 바꾸면 그 앱들은 다시 켤 때까지 한글이 입력되지 않으므로, 하던 일을 마친 뒤에 누른다.
+- 알림을 놓쳤으면 패널의 UNIM 메뉴에서 **UNIM 다시 시작 (새 판으로 바꾸기)** 를 누른다.
+
+#### UNIM 다시 시작
+
+한글이 입력되지 않거나 팝업·음성 입력이 멈춘 것 같으면 패널(GNOME)이나 트레이(KDE·Xfce 등)의 UNIM 메뉴에서 **UNIM 다시 시작**을 누른다. 로그아웃하지 않아도 데몬·팝업·음성 서비스가 새로 뜨고, GNOME 에서는 확장도 함께 다시 시작한다. 새 판이 설치돼 있으면 새 판으로 뜬다.
+
+다시 시작한 뒤에는 X11 앱과 UNIM 의 GTK·Qt 모듈을 쓰는 앱을 다시 켜야 한글이 입력된다. 그런 앱이 있을 수 있으면 누르기 전에 확인 창이 먼저 묻는다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-### 2.2 Windows — picking UNIM from the input-method list
+### 2.2 Windows — 입력기 목록에서 UNIM 고르기
 
-Unlike Linux, Windows needs no environment variables. The MSI registers the input method with the OS, so after a reboot **UNIM shows up in your Korean input-method list.**
+리눅스와 달리 Windows 에는 환경 변수 설정이 필요 없다. MSI 가 입력기를 OS 에 등록해 두므로, 재부팅 뒤에는 **한국어 입력기 목록에 UNIM 이 나타난다.**
 
-1. Click the language indicator near the clock (`한` / `A`, or `KOR`), or press **`Windows` + `Space`**.
-2. Pick **UNIM** from the list.
-3. If UNIM is not listed, open **Settings → Time & language → Language & region** and confirm **Korean** is installed. Add it if it is missing, then log out and back in.
+1. 작업 표시줄 오른쪽 아래 언어 표시(`한`/`A` 또는 `KOR`)를 클릭하거나 **`Windows` + `Space`** 를 누른다.
+2. 목록에서 **UNIM** 을 고른다.
+3. 목록에 UNIM 이 없으면 **설정 → 시간 및 언어 → 언어 및 지역** 에서 **한국어**가 설치돼 있는지 확인한다. 한국어가 없으면 먼저 추가한 뒤 재로그인한다.
 
-> **Making UNIM your default**: if picking it every time gets old, use **Set as Default Input Method** — either in the first-run wizard (§5) or from the language-bar right-click menu.
+> **UNIM 을 기본 입력기로**: 매번 고르는 게 번거로우면 설정 창(§5)의 첫 실행 마법사에서 **기본 입력기로 설정**을 누르거나, 언어바 우클릭 메뉴의 **기본 입력기로 설정**을 쓴다.
 
-### 2.3 Windows — the language bar (tray indicator)
+### 2.3 Windows — 언어바(트레이 인디케이터)
 
-Your current mode is shown as a letter near the clock — **`한`** in Korean mode, **`A`** in English mode.
+작업 표시줄 시계 옆에 현재 모드가 글자로 표시된다 — 한글 모드면 **`한`**, 영문 모드면 **`A`**.
 
-- **Left-click** → toggle Korean/English
-- **Right-click** → menu: **Switch Korean/English** · **Set as Default Input Method** · **Settings** · **Help** · **About**
+- **왼쪽 클릭** → 한/영 전환
+- **오른쪽 클릭** → 메뉴: **한글 자판** · **영문 자판** · **음성 모델**(받아 둔 모델이 있을 때) · **한/영 전환** · **기본 입력기로 설정** · **설정** · **도움말** · **정보** · **UNIM 다시 시작**
+- **UNIM 다시 시작** → 후보 팝업·알림·음성 입력·화면 키보드 단축키를 맡은 프로그램을 새로 띄운다. 팝업이 안 뜨거나 음성 입력이 멈췄을 때 쓴다. 앱 안에서 도는 입력기 자체는 그 앱을 다시 켜야 새로 시작한다.
 
-> ⚠️ Easy to trip over: the settings window is on **right-click → Settings**. Left-click toggles the mode, it does not open settings.
+> ⚠️ 헷갈리기 쉬운 지점: 설정 창은 **오른쪽 클릭 → 설정**이다. 왼쪽 클릭은 한/영 전환이라 설정 창이 열리지 않는다.
 
-> On Windows 11 the language bar appears as a tray icon, which may be tucked into the overflow area (the `^` button). To keep it visible, turn it on under **Settings → Personalization → Taskbar → Other system tray icons**.
+> Windows 11 에서는 언어바가 트레이 아이콘 형태로 나오고, 트레이 아이콘이 넘침 영역(`^` 버튼)에 숨어 있을 수 있다. 항상 보이게 하려면 **설정 → 개인 설정 → 작업 표시줄 → 기타 시스템 트레이 아이콘**에서 켜 둔다.
 <!-- @endplatform -->
 
-### 2.4 First Korean keystroke (60 seconds)
+### 2.4 첫 한글 입력 (60초)
 
 <!-- @platform:linux -->
-1. Open a text editor (e.g. GNOME Text Editor, Kate).
-2. Press **Hangul** (or `Shift+Space`, depending on your keyboard) — the tray icon switches to "한".
-3. Type `dkssud` → "안녕" appears.
-4. Press **Hanja** (or F9) — a popup with `安寧` candidates appears. Pick with digits 1–9.
-5. Press Hangul again to switch back to English mode.
+1. 텍스트 에디터(예: GNOME Text Editor, Kate)를 연다.
+2. **한/영 키**(한/영 키가 없으면 오른쪽 `Alt`)를 누른다 — 트레이 아이콘이 「한」으로 바뀐다.
+3. `dkssud` 입력 → 화면에 `안녕`이 뜬다.
+4. 한자 키(또는 F9)를 누르면 `安寧` 후보가 팝업으로 뜬다. 숫자 1~9로 선택.
+5. 한 번 더 한/영 키 → 영문 모드.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-1. Open Notepad.
-2. Press **Hangul** (or **right Alt**) — the language bar switches from `A` to "한".
-3. Type `dkssud` → "안녕" appears.
-4. Press **Hanja** (or F9) — a popup with `安寧` candidates appears. Pick with digits 1–9.
-5. Press Hangul again to switch back to English mode.
+1. 메모장을 연다.
+2. **한/영 키**(또는 **오른쪽 Alt**)를 누른다 — 언어바 표시가 `A` 에서 「한」으로 바뀐다.
+3. `dkssud` 입력 → 화면에 `안녕`이 뜬다.
+4. 한자 키(또는 F9)를 누르면 `安寧` 후보가 팝업으로 뜬다. 숫자 1~9로 선택.
+5. 한 번 더 한/영 키 → 영문 모드.
 <!-- @endplatform -->
 
-If all five steps work, you are done. If not, head to [troubleshooting](../troubleshooting/README.md).
+여기까지 동작하면 설치는 끝났다. 동작이 안 되면 [트러블슈팅](../troubleshooting/README.md)으로.
 
 ---
 
-## 2.5 Popup behavior overview
+## 2.5 팝업 동작 개요
 
 <!-- @platform:linux -->
-**🐧 Linux** — since UNIM 0.3.0, hanja, special-character, and emoji popups are rendered by a single service: **`unim-popup-service`**.
+**🐧 리눅스** — UNIM 0.3.0부터 한자·특수문자·이모지 팝업은 **`unim-popup-service`** 가 단일 렌더러로 처리한다.
 
-| Environment | Popup renderer | Notes |
-|-------------|---------------|-------|
-| GNOME Wayland | GNOME Extension `popup_view.js` (St widget) | Mutter does not support wlr-layer-shell; extension renders directly |
-| GNOME X11 / KDE / Xfce / X11 WM | `unim-popup-service` GTK4 window | Auto-launched via D-Bus activation |
-| Wayland (KDE Plasma 6 / Sway / Hyprland) | `unim-popup-service` GTK4 window (wayland-backend) | Requires `libgtk4-layer-shell` |
+| 환경 | 팝업 렌더 주체 | 비고 |
+|------|--------------|------|
+| GNOME Wayland | GNOME Extension `popup_view.js` (St 위젯) | Mutter가 wlr-layer-shell 미지원이므로 extension 자체 렌더 |
+| GNOME X11 / KDE / Xfce / WM (X11) | `unim-popup-service` GTK4 윈도우 | D-Bus auto-activation으로 자동 기동 |
+| Wayland (KDE Plasma 6 / Sway / labwc / Hyprland) | 아직 쓸 수 없음 | 배포 꾸러미에 `gtk4-layer-shell` 기능이 없다 |
 
-**Single source of truth**: regardless of environment, the daemon's `PopupRender` payload (cells, header, footer, tabs, highlight) is the single view-model delivered to all renderers. Only the rendering implementation differs.
+**공통 SoT**: 환경과 무관하게 daemon의 `PopupRender` payload(셀·헤더·푸터·탭·하이라이트)가 단일 view-model로 모든 렌더러에 전달된다. 렌더 구현만 다를 뿐 동작은 동일하다.
 
-**Outside-click dismiss**: clicking outside the popup closes it, and the click event is passed through to the window below. If a popup closes unexpectedly, this is intended behavior — see [troubleshooting](../troubleshooting/README.md).
+**외부 클릭 dismiss**: 팝업 바깥 좌클릭 시 팝업이 닫히며, 클릭 이벤트는 아래 창에 그대로 전달된다. 팝업이 예상치 않게 닫혔다면 의도된 동작이다 — [트러블슈팅 §popup-dismiss](../troubleshooting/README.md) 참고.
 
-**KDE Plasma 5.x Wayland — unsupported**: `gtk4-layer-shell` is not available in the Ubuntu 24.04 standard repository, so popups do not appear. Workaround: use an X11 session or switch to GNOME.
-
-**KDE Plasma 6 Wayland / Sway / Hyprland / river — experimental, undertested**: builds with the `wayland-backend` cargo feature and `libgtk4-layer-shell` installed are theoretically functional, but this experimental status has **not changed since the 0.3.0 QA cycle** — no additional verification was done for v0.4.0. Expect possible regressions in popup placement, IME focus handover, and layer-shell coordinate translation. For the full per-environment support matrix, see [troubleshooting §G environment matrix](../troubleshooting/README.md#g-environment-matrix-reconfirmed-for-040--originally-written-for-030).
+**GNOME 이 아닌 Wayland**: 한글 입력은 되지만 한자·특수문자·이모지 팝업과 음성 막대는 아직 믿고 쓸 수 없다. 포커스를 빼앗지 않고 창을 제자리에 띄우는 데 필요한 `gtk4-layer-shell` 기능이 배포 꾸러미에 들어 있지 않기 때문이다. Sway 에서는 팝업이 뜨자마자 닫힌다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다. 환경별 현황은 [트러블슈팅 §G 환경 매트릭스](../troubleshooting/README.md#g-환경-매트릭스)를 본다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — the input method itself (`unim_tsf.dll`) does not draw the hanja, special-character, or emoji popups. A **separate process, `unim-popup-win.exe`**, does. The input method only says *what* to show (candidates, header, footer, tabs, highlight) and the renderer draws it, which is why the popup looks and behaves the same no matter which app you summon it from.
+**🪟 Windows** — 한자·특수문자·이모지 팝업은 입력기 본체(`unim_tsf.dll`)가 직접 그리지 않고, **별도 프로세스인 `unim-popup-win.exe`** 가 그린다. 입력기는 "무엇을 보여줄지"(후보 목록·헤더·푸터·탭·하이라이트)만 넘기고 그리기는 이 프로세스가 맡는 구조라, 어떤 앱에서 팝업을 띄우든 모양과 동작이 같다.
 
-- The renderer **starts automatically when you log in** (an autostart entry named `UnimPopupRenderer` is registered at install time). Seeing `unim-popup-win.exe` resident in Task Manager is normal.
-- If it is not running for any reason, the input method relaunches it the moment a popup is first needed. So killing the process is recoverable — the next Hanja keypress brings it back.
-- Stopping it only removes the popups; **Korean composition itself keeps working.**
+- 이 렌더러는 **로그인할 때 자동으로 함께 시작**된다(설치 시 등록되는 자동 실행 항목 `UnimPopupRenderer`). 작업 관리자에 `unim-popup-win.exe` 가 상주하는 것이 정상이다.
+- 어떤 이유로 꺼져 있어도 팝업이 처음 필요해지는 순간 입력기가 다시 띄운다. 그래서 이 프로세스를 강제 종료해도 다음 한자 키 입력에서 복구된다.
+- 이 프로세스를 끄면 팝업만 사라질 뿐 **한글 조합 자체는 계속 동작한다.**
 
-> **Can I disable it in Task Manager?** Removing it from startup does no harm to typing, but the first Hanja keypress then has a short delay while the renderer launches. Leaving it alone is recommended.
+> **작업 관리자에서 이걸 꺼도 되나?** 시작 프로그램에서 빼도 입력에는 지장이 없지만, 한자 키를 처음 누를 때 팝업이 뜨기까지 잠깐 지연이 생긴다. 그대로 두는 쪽을 권한다.
 <!-- @endplatform -->
 
 ---
 
-## 3. Per-environment setup
+## 3. 환경별 설정 가이드
 
 <!-- @platform:linux -->
-**🐧 Linux** — which path UNIM takes depends on your desktop environment and the app's toolkit.
+**🐧 리눅스** — 데스크톱 환경과 앱 툴킷 조합에 따라 진입 경로가 갈린다.
 
-| Environment | Install method | IM module | Popup owner | Watch out for |
+| 환경 | 설치 방법 | IM 모듈 | 팝업 주체 | 주의점 |
 |------|----------|---------|----------|--------|
-| **X11 + GTK apps** | `GTK_IM_MODULE=unim` | gtk3/gtk4 IM module | `unim-popup-service` (GTK4, D-Bus auto-activation) | — |
-| **X11 + Qt apps** | `QT_IM_MODULE=unim` | qt5/qt6 IM plugin | Same | On Plasma, prefer Qt mode |
-| **X11 + legacy (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim frontend | XIM's own Xft popup | over-the-spot mode |
-| **GNOME + Wayland** | Enable GNOME extension | (apps speak text-input-v3 directly) | GNOME Extension | IBus removal mandatory |
-| **KDE Plasma 6 + Wayland** | System Settings → Keyboard → Virtual Keyboard → **UNIM** | wayland (input-method-v1) | `unim-popup-service` (wayland-backend) | KWin starts the input method itself and grants the protocol only to that process |
-| **Sway/Hyprland (Wayland)** | env vars + Wayland frontend | wayland | `unim-popup-service` (wayland-backend) | Compositor must support input-method-v2 |
+| **X11 + GTK 앱** | `GTK_IM_MODULE=unim` | gtk3/gtk4 IM 모듈 | `unim-popup-service`(GTK4, D-Bus auto-activation) | — |
+| **X11 + Qt 앱** | `QT_IM_MODULE=unim` | qt5/qt6 IM 플러그인 | 동상 | Plasma는 Qt 모드로 통일 권장 |
+| **X11 + 레거시 (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim 프론트엔드 | `unim-popup-service` | 조합 글자는 XIM 프런트엔드가 작은 창에 직접 그린다(over-the-spot) |
+| **GNOME + Wayland** | GNOME Extension 활성화 | (앱은 텍스트-인풋-v3 직접) | GNOME Extension | IBus 제거 필수 |
+| **KDE Plasma 6 + Wayland** | 시스템 설정 → 키보드 → 가상 키보드에서 **UNIM** 선택 | wayland (input-method-v1) | 아직 쓸 수 없음 (§2.5) | KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다 |
+| **Sway/Hyprland (Wayland)** | 환경변수 + Wayland 프론트엔드 | wayland | 아직 쓸 수 없음 (§2.5) | 컴포지터의 input-method-v2 지원 필요 |
 
-> Detect your environment: `echo $XDG_SESSION_TYPE` (x11/wayland), `echo $XDG_CURRENT_DESKTOP` (GNOME/KDE/sway).
+> 환경 판별: `echo $XDG_SESSION_TYPE`(x11/wayland), `echo $XDG_CURRENT_DESKTOP`(GNOME/KDE/sway).
 
-### 3.1 Flatpak/Snap apps that fail to type Korean
+### 3.1 Flatpak/Snap 앱에서 한글이 안 나올 때
 
-In a Wayland session, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. If the host's `QT_IM_MODULE=unim` reaches them, Qt apps find no input method (Qt older than 6.7, or `QT_IM_MODULES` unset).
+Wayland 세션에서 Telegram, VS Code 같은 Flatpak/Snap 앱은 샌드박스 안에 UNIM IM 모듈이 없다. 호스트의 `QT_IM_MODULE=unim`이 넘어가면 Qt 앱은 입력기를 찾지 못한다(Qt 6.7 미만이거나 `QT_IM_MODULES`가 없을 때).
 
-**Automatic handling**: when `unim-daemon` detects a Wayland session, it sets a Flatpak global override once at startup that empties the IM environment variables. Flatpak apps then use the Wayland text-input path to the compositor's input method (the GNOME extension, or `unim-wayland` on KDE and Sway).
+**자동 처리**: `unim-daemon`이 Wayland 세션을 감지하면 시작 시 Flatpak 전역 override를 한 번 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input 경로로 컴포지터의 입력기(GNOME 확장, KDE·Sway 의 `unim-wayland`)를 쓴다.
 
-**Manual override** (if the auto setup did not run):
+**수동 설정**(자동 설정이 동작하지 않을 때):
 
 ```bash
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 ```
 
-**Flatpak apps in an X11 session**: the daemon sets no override in an X11 session.
+**X11 세션의 Flatpak 앱**: 데몬은 X11 세션에서 override 를 설정하지 않는다.
 
-- GTK apps (GTK3, GTK4) type Korean with `GTK_IM_MODULE` set to `unim`, `ibus` or empty.
-- Qt apps type Korean only with `QT_IM_MODULE=ibus`. The sandbox has no UNIM Qt plugin, so `unim` finds no input method, and an empty value leaves Qt with no input method on X11. With `ibus`, Qt's IBus plugin reaches `unim-daemon` through the IBus portal. Apply it to one app:
+- GTK 앱(GTK3·GTK4)은 `GTK_IM_MODULE` 값이 `unim`·`ibus`·빈 값 어느 것이어도 입력된다.
+- Qt 앱은 `QT_IM_MODULE=ibus` 일 때만 입력된다. 샌드박스 안에는 UNIM Qt 플러그인이 없어서 `unim` 으로는 입력기를 찾지 못하고 빈 값이면 X11 에서 쓸 입력기가 없다. `ibus` 값을 주면 Qt 의 IBus 플러그인이 IBus 포털을 거쳐 `unim-daemon` 에 연결된다. 앱 하나에만 적용한다:
 
 ```bash
-flatpak override --user --env=QT_IM_MODULE=ibus <app ID>
+flatpak override --user --env=QT_IM_MODULE=ibus <앱 ID>
 ```
 
-List app IDs with `flatpak list --app --columns=application`. A per-app override takes precedence over the global one and also works in a Wayland session. To undo it, run `flatpak override --user --unset-env=QT_IM_MODULE <app ID>`. If the host sets `QT_IM_MODULES`, Qt 6.7 and later read it first, so add `--env=QT_IM_MODULES=ibus` to the same command.
+`<앱 ID>`는 `flatpak list --app --columns=application` 으로 확인한다. 이 앱 단위 설정은 전역 override 보다 우선하며 Wayland 세션에서도 그대로 동작한다. 되돌리려면 `flatpak override --user --unset-env=QT_IM_MODULE <앱 ID>` 를 실행한다. 호스트에 `QT_IM_MODULES` 가 설정돼 있으면 Qt 6.7 이상은 그 값을 먼저 쓰므로, 같은 명령에 `--env=QT_IM_MODULES=ibus` 도 넣는다.
 
-> If a real `ibus-daemon` is running, it owns the IBus portal and this path bypasses UNIM. The setting above applies only when UNIM is the only input method.
+> 시스템에서 진짜 `ibus-daemon` 이 돌고 있으면 IBus 포털을 그쪽이 차지해 이 경로가 UNIM 을 거치지 않는다. 입력기를 UNIM 하나로 쓸 때만 위 설정이 맞다.
 
-Snap has no global override mechanism. Add a conditional snippet to `~/.profile` that empties the IM vars on GNOME+Wayland — see [README §1.7](../../../README.md).
+Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건부로 환경변수를 비우는 스크립트를 추가한다 — [트러블슈팅 §13](../troubleshooting/README.md#13-snap-앱에서-한글-안-됨) 참고.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — there are no environment variables and no per-desktop setup. What varies is **which input API the app uses**, and that decides which part of UNIM handles it. All three cases are automatic; there is nothing for you to choose.
+**🪟 Windows** — 환경 변수나 데스크톱 환경별 설정이 없다. 대신 **앱이 어떤 입력 방식을 쓰는가**에 따라 UNIM 안에서 담당하는 부품이 갈린다. 세 경우 모두 자동이라 사용자가 고를 일은 없다.
 
-| App type | Examples | Handled by |
-|----------|----------|-----------|
-| **64-bit apps** (most of them) | Notepad, Chrome, Word, Windows Terminal | `unim_tsf.dll` (TSF) |
-| **32-bit apps** | KakaoTalk, Hancom Office | `unim_tsf32.dll` (32-bit TSF) |
-| **Console / IMM32-style apps** | WezTerm, Telegram | TSF via the CUAS compatibility layer |
+| 앱 종류 | 예 | 담당 부품 |
+|---------|-----|----------|
+| **64비트 앱** (대부분) | 메모장, 크롬, 워드, Windows Terminal | `unim_tsf.dll` (TSF) |
+| **32비트 앱** | 카카오톡, 한컴오피스 | `unim_tsf32.dll` (32비트 TSF) |
+| **콘솔·IMM32 계열 앱** | WezTerm, 텔레그램 | TSF + CUAS 호환 계층 |
 
-> **Why two copies?** Windows loads a different input-method component for 64-bit and 32-bit applications. Getting Korean to work in 32-bit-only programs (KakaoTalk, Hancom, …) therefore requires registering a separate 32-bit input method. UNIM registers both at install time, so this is invisible to you.
+> **왜 두 벌인가?** Windows 는 64비트 앱과 32비트 앱이 서로 다른 입력기 부품을 로드한다. 그래서 32비트 전용 앱(카카오톡·한컴 등)에서도 한글이 되게 하려면 32비트용 입력기를 따로 등록해야 한다. UNIM 은 설치할 때 두 벌을 모두 등록하므로 사용자가 신경 쓸 것은 없다.
 
-> **The IMM32 `.ime` route is not used**: registering an input method the very old way (as an `.ime` file) became meaningless on Windows 11, so it was dropped in 0.4.0. Apps that still call the old IMM32 API reach UNIM through the third row above — the compatibility layer (CUAS) that Windows provides.
+> **IMM32 `.ime` 방식은 안 쓴다**: 아주 오래된 방식의 입력기 등록(`.ime` 파일)은 Windows 11 에서 의미가 없어졌기 때문에 0.4.0 에서 폐기했다. 옛 IMM32 API 를 쓰는 앱은 위 표의 세 번째 줄, 즉 Windows 가 제공하는 호환 계층(CUAS)을 통해 TSF 로 연결된다.
 
-### 3.1 When Korean fails in one particular app
+### 3.1 특정 앱에서만 한글이 안 될 때
 
-Apps handle input differently, so a problem can show up in just one of them. Narrow it down in this order.
+앱마다 입력 처리 방식이 달라, 일부 앱에서만 증상이 나타날 수 있다. 아래 순서로 좁힌다.
 
-1. **Does it work in Notepad?** If it does, UNIM itself is fine and the issue is with that specific app.
-2. **Is the app 32-bit?** Open Task Manager → **Details** tab and look for a `(32 bit)` suffix on the process name. If it is 32-bit and not working, the 32-bit registration may have come undone — run `C:\Program Files\UNIM\register-tsf.bat` from an elevated command prompt, then log out and back in.
-3. **Still stuck?** Check [troubleshooting](../troubleshooting/README.md), and if that does not help, report the app name and version on [GitHub Issues](https://github.com/from104/unim/issues). On Windows, compatibility varies from app to app, so per-app reports are especially useful.
+1. **메모장에서는 되는가?** 메모장에서 정상이면 UNIM 자체는 살아 있는 것이고, 문제는 그 앱과의 궁합이다.
+2. **그 앱이 32비트인가?** 작업 관리자 → 세부 정보 탭에서 프로세스 이름 끝에 `(32비트)` 표시가 있는지 본다. 32비트인데 안 된다면 32비트 입력기 등록이 풀린 경우일 수 있다 — 관리자 권한 명령 프롬프트에서 `C:\Program Files\UNIM\register-tsf.bat` 을 한 번 실행한 뒤 재로그인한다.
+3. **그래도 안 되면** 앱 이름·버전과 함께 [트러블슈팅](../troubleshooting/README.md) 을 확인하고, 해결되지 않으면 [GitHub Issues](https://github.com/from104/unim/issues) 로 제보한다. Windows 쪽은 앱별로 궁합이 갈리는 경우가 있어 앱 단위 제보가 특히 도움이 된다.
 <!-- @endplatform -->
 
 ---
 
-## 4. Daily use
+## 4. 일상 사용
 
-### 4.1 Korean/English mode toggle
+### 4.1 한/영 모드 전환
 
 <!-- @platform:linux -->
-| Key | Action | Note |
+| 키 | 동작 | 비고 |
 |----|------|------|
-| Hangul key | Toggle mode | Key code varies by keyboard |
-| `Shift+Space` | Toggle (fallback) | Works on any keyboard |
-| Right Alt (RightAlt) | Toggle mode (when added to `toggle_keys`) | Now works on every environment, including GTK/Qt/GNOME |
-| Tray icon click | Toggle (mouse) | `unim-indicator` lives in the tray |
+| 한/영 키 (Hangul) | 모드 토글 | 키보드에 따라 키 코드가 다름 |
+| 오른쪽 Alt (RightAlt) | 모드 토글 | 기본값. 한/영 키가 없는 키보드에서 유용. GTK·Qt·GNOME 포함 모든 환경에서 동작 |
+| 트레이 아이콘 클릭 | 모드 토글 (마우스) | `unim-indicator`가 트레이에 |
+
+> **자판·음성 모델 빠르게 바꾸기**: 트레이 아이콘이나 GNOME 패널의 UNIM 메뉴에서 「한글 자판」·「영문 자판」·「숫자패드」·「음성 모델」을 펼쳐 고르면 바로 저장된다. 음성 모델은 받아 둔 것만 나오며, 음성 입력을 다음에 켤 때부터 쓴다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-| Key | Action | Note |
+| 키 | 동작 | 비고 |
 |----|------|------|
-| Hangul key | Toggle mode | Key code varies by keyboard |
-| Right Alt (RightAlt) | Toggle mode | On by default; handy on keyboards with no Hangul key |
-| Language-bar left-click | Toggle (mouse) | The `한` / `A` indicator near the clock |
+| 한/영 키 (Hangul) | 모드 토글 | 키보드에 따라 키 코드가 다름 |
+| 오른쪽 Alt (RightAlt) | 모드 토글 | 기본값. 한/영 키가 없는 키보드에서 유용 |
+| 언어바 왼쪽 클릭 | 모드 토글 (마우스) | 작업 표시줄 시계 옆 `한`/`A` 표시 |
 <!-- @endplatform -->
 
-> **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Share globally" or "Separate per app". **Share globally is the default** — switching mode in one window instantly syncs every window. Switch to "Separate per app" if you want your terminal to stay in English while your text editor stays in Korean.
+> **모드 공유 방식**(`mode_sharing` 설정, CLI 키 `mode-sharing`): 「전역 공유」/「앱별 분리」 중 선택. **「전역 공유」가 기본값**이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 분리」으로 바꾼다.
 
 <!-- @platform:windows -->
-> On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.
+> Windows 는 앱마다 별도 프로세스라서, 로그인 세션 안의 작은 공유 저장소로 모드를 나눈다. 마지막 한/영 전환(키·언어 표시줄·자동 영문·자동 교정)이 다른 창으로 포커스를 옮길 때와 새 앱을 열 때 적용된다(조합 중이거나 비밀번호 칸이면 건너뛴다). 샌드박스로 도는 Microsoft Store(UWP) 앱은 이 저장소에 접근할 수 없어 자기 모드를 따로 유지한다. 관리자 권한으로 띄운 앱은 그대로 공유된다.
 <!-- @endplatform -->
 
-> **Per-app forced mode** (`app_rules` setting, CLI key `app-rules`): makes certain apps always start in Korean or English. Add one line per app (pattern and mode) on the "Per-app Forced Mode" card in the settings app. A rule is applied once, the first time UNIM sees the app; with "Share globally" a later switch in another window carries over to the app again, so it works best together with "Separate per app". From the CLI, pass a JSON list: `unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'` (`default_category` is `Korean` or `English`).
+> **앱별 강제 모드**(`app_rules` 설정, CLI 키 `app-rules`): 특정 앱은 늘 한글 또는 영문으로 시작하게 한다. 설정 앱 「앱별 강제 모드」 카드에서 앱 패턴과 모드를 한 줄씩 넣는다. 규칙은 그 앱을 처음 볼 때 한 번 적용되고, 「전역 공유」에서는 그 뒤 다른 창에서 바꾼 모드가 다시 따라온다. 그래서 「앱별 분리」와 함께 쓸 때 효과가 크다. CLI 로는 `unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'` 처럼 JSON 목록을 넣는다(`default_category` 는 `Korean` 또는 `English`).
 
 <!-- @platform:linux -->
-> The app pattern is a case-sensitive substring match against the window ID (window_id) or client name, e.g. `firefox`, `org.gnome`.
+> 앱 패턴은 창 식별자(window_id)나 클라이언트 이름에 대한 부분 일치다(대소문자 구분). 예: `firefox`, `org.gnome`.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-> The app pattern is a case-insensitive substring match against the executable name, e.g. `kakaotalk`, `hwp.exe`, `wezterm`. It is applied the first time you enter a text field after the app starts. If you are composing or the field is a password field, it waits for the next text field. After you change the rules, they apply to apps started afterwards. On Windows the command-line tool is `C:\Program Files\UNIM\unim-cli.exe` (added to PATH at install; run `unim-cli` from a new terminal); in Windows PowerShell put `\` before each double quote in the JSON: `'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'`.
+> 앱 패턴은 실행 파일 이름에 대한 부분 일치다(대소문자 무시). 예: `kakaotalk`, `hwp.exe`, `wezterm`. 앱을 켠 뒤 처음 입력란에 들어갈 때 적용된다. 조합 중이거나 비밀번호 칸이면 다음 입력란으로 미룬다. 규칙을 고치면 그 뒤 새로 켠 앱부터 적용된다. Windows 에서 명령줄 도구는 `C:\Program Files\UNIM\unim-cli.exe` 이고(설치 때 PATH 에 등록, 새 터미널부터 `unim-cli` 로 실행), Windows PowerShell 에서는 JSON 의 큰따옴표 앞에 `\` 를 붙인다: `'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'`.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-> **Accessibility — turn on the toggle beep if you type without watching the screen**: Linux has no screen-reader announcement for mode switches, and the toggle beep itself **defaults to off** (a deliberate choice to avoid false positives). If you type without watching the screen, we recommend turning it on:
+> **접근성 — 비시각 사용 시 한/영 전환 비프를 켜라**: 리눅스에는 화면 낭독기로 모드 전환을 능동 통지하는 기능이 없고, 전환 비프도 **기본은 꺼짐**이다(오탐지 방지를 위한 의도된 기본값). 화면을 보지 않고 입력한다면 다음 명령으로 켜 두는 것을 권장한다.
 > ```bash
 > unim-cli config set toggle-announce-beep true
 > ```
-> On and off are announced with different pitches.
+> 켜짐/꺼짐을 서로 다른 음높이로 구분해 알려 준다.
 >
-> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
+> **단, 모드 공유 방식에 따라 이 비프가 안 들릴 수 있다**: 트레이 아이콘·GNOME 확장에서 모드를 바꿀 때 비프가 울리는 경로는 「전역 공유」에서만 동작한다(`unim-dbus/src/engine_worker.rs:1766-1772`). 「앱별 분리」으로 바꾸면 트레이 토글로는 현재 포커스 창의 모드가 실제로 안 바뀌므로(의도된 동작 — 잘못된 신호 방지) 이 경로의 비프가 무음 처리된다. 청각 신호에 의존해 한/영 전환을 확인한다면, 「앱별 분리」으로 바꾸는 순간 트레이 조작으로 나는 비프 신호를 잃는다는 점을 감안한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-> **Accessibility — screen readers and the toggle sound**: on Windows, a Korean/English switch **is announced to screen readers (NVDA, Narrator)**, and the text you are composing along with the candidate window are exposed so a screen reader can read them.
+> **접근성 — 화면 낭독기와 전환음**: Windows 에서는 한/영 전환이 **화면 낭독기(NVDA·내레이터)에 통지**되고, 조합 중인 글자와 후보 창도 낭독기가 읽을 수 있게 노출된다.
 >
-> On top of that you can enable a **mode-switch sound** — two high beeps for Korean, one low beep for English. It **defaults to off** (a deliberate choice to avoid false positives); turn it on on the **Accessibility** page of the settings window (§5). If you type without watching the screen, turning it on is recommended.
+> 여기에 더해 **한/영 전환 소리 알림**을 켤 수 있다 — 한글은 높은 음 2번, 영문은 낮은 음 1번으로 구분된다. **기본값은 꺼짐**이며(오탐지 방지를 위한 의도된 기본값), 설정 창(§5)의 「접근성」 페이지에서 켠다. 화면을 보지 않고 입력한다면 켜 두는 쪽을 권한다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-> **Toggling with Right Alt**: Add `RightAlt` to the `toggle_keys` setting to switch Korean/English with the right Alt key. GTK, Qt, and the GNOME extension used to filter Right Alt themselves, so it did nothing there (XIM and pure Wayland already worked); the toggle decision is now unified in the daemon, so it behaves the same everywhere. AltGr layouts (right Alt used as AltGr) are unaffected. Note that at the moment of toggling the application may also receive the Alt input (e.g. menu-bar focus in some apps); if you don't want that side effect, remove `RightAlt` from `toggle_keys`.
+> **오른쪽 Alt로 토글**: `toggle_keys` 설정에 `RightAlt`를 넣으면 오른쪽 Alt 키로 한/영을 전환할 수 있다. 예전에는 GTK·Qt·GNOME 확장이 오른쪽 Alt를 자체적으로 걸러내 이 환경들에서는 동작하지 않았지만(XIM·순수 Wayland는 원래 동작), 이제 토글 판정이 데몬으로 일원화되어 어디서나 똑같이 동작한다. AltGr(오른쪽 Alt를 AltGr로 쓰는 레이아웃)에는 영향이 없다. 단, 토글하는 순간 앱도 Alt 입력을 함께 받을 수 있어(예: 일부 앱의 메뉴바 포커스) 이 부작용이 싫으면 `toggle_keys`에서 `RightAlt`를 빼면 된다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-> **Toggling with Right Alt**: on keyboards without a Hangul key (many US-layout laptops), **right Alt** switches Korean/English. AltGr layouts (right Alt used as AltGr) are unaffected. Note that at the moment of toggling the application may also receive the Alt input (e.g. menu-bar focus in some apps); if you don't want that side effect, remove `RightAlt` from the `toggle_keys` list in your settings.
+> **오른쪽 Alt로 토글**: 한/영 키가 없는 키보드(영문 배열 노트북 등)에서는 **오른쪽 Alt** 로 한/영을 전환할 수 있다. AltGr(오른쪽 Alt를 AltGr로 쓰는 레이아웃)에는 영향이 없다. 단, 토글하는 순간 앱도 Alt 입력을 함께 받을 수 있어(예: 일부 앱의 메뉴바 포커스) 이 부작용이 싫으면 설정의 `toggle_keys` 목록에서 `RightAlt` 를 빼면 된다.
 <!-- @endplatform -->
 
-> **Key-name spelling**: `toggle_keys` takes key names UNIM knows, **one name per entry** (defaults: `Korean`, `RightAlt`). Unlike the AutoTypeFix hotkeys (§4.4), the toggle key does not accept modifier combinations (`Ctrl+X`). The CLI and the settings app warn about names they cannot parse when saving, and the daemon logs the parse failure — the value is still stored, but the dead key no longer disappears silently.
+> **키 이름 표기**: `toggle_keys` 에는 UNIM 이 아는 키 이름을 **단독으로** 적는다(기본값 `Korean`, `RightAlt`). 오타 교정 단축키(4.4)와 달리 한/영 전환키는 수정자 조합 표기(`Ctrl+X`)를 받지 않는다. 잘못 적으면 CLI 와 설정 앱이 저장 시 경고를 띄우고, 데몬 로그에도 파싱 실패가 기록된다 — 값 자체는 저장되지만 그 키는 조용히 죽지 않고 눈에 보인다.
 
-### 4.2 Hanja conversion
+### 4.2 한자 변환 (Hanja)
 
-1. Type the Korean to convert (e.g. `한국`).
-2. Press **Hanja** (or F9).
-3. A 9-cell grid popup appears: `韓國`, `漢國`, …
-4. Pick with digits 1–9, navigate with arrow keys, Enter to commit, ESC to cancel.
-5. With more than nine single-character candidates, press **`.` (period)** to toggle to a 9×9=81-cell expanded grid. The ⊞/⊟ icon in the corner reflects the current mode. (Candidates for words of two or more characters are fixed at a nine-item list, so `.` does nothing there.)
+1. 한자로 바꿀 한글을 입력 (예: `한국`).
+2. **한자 키**(또는 F9)를 누른다.
+3. 9칸 그리드 팝업이 뜬다 — `韓國`, `漢國` 등.
+4. 숫자 1~9로 직접 선택, 화살표로 이동, Enter로 확정, ESC로 취소.
+5. 한 글자 후보가 9개 이상이면 **마침표(.)** 키로 9×9=81칸 확장 그리드로 토글. 화면 우상단에 ⊞/⊟ 아이콘으로 현재 모드 표시. (두 글자 이상 단어 후보는 한 화면 9개짜리 목록으로 고정이라 `.` 이 동작하지 않는다.)
 
-This is the basic flow for "the characters you just typed". The full usage — **words you already wrote** (just put the cursor on them) and **selected ranges** — follows right below in "Hanja conversion at a glance" and "Step-by-step tutorial".
+이 흐름은 "방금 친 글자"에 쓰는 가장 기본형이다. **이미 쓴 단어**(커서만 두면 된다)와 **선택한 범위**까지 포함한 전체 사용법은 바로 아래 "한자 변환 한눈에"와 "단계별 튜토리얼"에 있다.
 
-> **Choosing the Hanja key**: `hanja_keys` defaults to `Hanja`, `F9`. Like the toggle key (§4.1) it takes single key names only — no modifier combinations. The CLI and the settings app warn about names they cannot parse when saving, and the daemon logs the parse failure.
+> **한자 키 지정**: `hanja_keys` 기본값은 `Hanja`, `F9` 다. 한/영 전환키(4.1)와 마찬가지로 단일 키 이름만 받고 수정자 조합 표기는 쓸 수 없다. 잘못 적으면 CLI 와 설정 앱이 저장 시 경고를 띄우고 데몬 로그에도 파싱 실패가 기록된다.
 
-<!-- DRAFT: based on docs/dev/specs/HANJA_WORD_SPEC.md v1.6 (design confirmed 2026-10-12). Not implemented or measured yet (spec §6.5); finalize the per-app table after measurement. -->
+<!-- 초안: docs/dev/specs/HANJA_WORD_SPEC.md v1.6 (2026-10-12 기현님 확정 설계) 기준. 구현·실측(§6.5) 전이므로 앱별 표는 실측 뒤 확정할 것. -->
 
-#### Hanja conversion at a glance
+#### 한자 변환 한눈에
 
-One key (`Hanja` or `F9`) handles **three situations**. Which one you get depends on **the state at the moment you press it**. You never pick a mode.
+한자 키(`한자` 또는 `F9`) 하나로 **세 가지 상황**을 모두 처리한다. 어느 쪽이 되는지는 **한자 키를 누른 순간의 상태**가 정한다. 따로 모드를 고를 필요가 없다.
 
-| Situation | State before you press the key | What the key does | Key sequence |
+| 상황 | 한자 키를 누르기 전 상태 | 한자 키를 누르면 | 키 순서 |
 |---|---|---|---|
-| **Word being typed** | You are typing Hangul. The last syllable is still composing | Hanja candidates for the word you just typed | type → `Hanja` → digit |
-| **Word at the cursor** | You finished typing and nothing is selected. The cursor is at the end of, inside, or at the start of a Hangul word | Hanja candidates for the word the cursor touches | place cursor → `Hanja` → digit |
-| **Selected range** | A Hangul word is selected | Hanja candidates for the selected word | select → `Hanja` → digit |
+| **입력 중인 단어** | 한글을 치는 중이다. 마지막 글자가 아직 조합 중이다 | 방금 친 단어의 한자 후보 | 글자 입력 → `한자` → 숫자 |
+| **커서가 걸친 단어** | 입력을 마쳤고 선택한 것이 없다. 커서가 한글 단어의 끝·안·앞에 있다 | 커서가 걸친 단어의 한자 후보 | 커서 놓기 → `한자` → 숫자 |
+| **선택한 범위** | 한글 단어를 선택해 두었다 | 선택한 단어의 한자 후보 | 선택 → `한자` → 숫자 |
 
-**Diagram description**: in all three situations "대한민국" becomes "大韓民國". `|` marks the cursor and `[ ]` marks the selection.
-
-```text
-Situation 1  Word being typed   대한민국|    -> Hanja -> digit 1 -> 大韓民國|
-Situation 2  Word at the cursor 대한|민국    -> Hanja -> digit 1 -> 大韓民國|
-Situation 3  Selected range     [대한민국]   -> Hanja -> digit 1 -> 大韓民國|
-```
-
-The key checks the situation in this order and does the first one that matches.
-
-1. You are composing a syllable → **word being typed**. (If only one consonant is composing you get the special-character popup — see [4.3](#43-special-characters).)
-2. You are not composing and a Hangul word is selected → **selected range**.
-3. You are not composing, nothing is selected, and the cursor touches a Hangul word → **word at the cursor**.
-4. None of the above → **emoji popup**. (See [When the emoji popup appears](#when-the-emoji-popup-appears). A selection that does not match a dictionary word also goes straight to emoji; it does not fall through to 3.)
-
-> **Saving keystrokes**: to convert a word you already wrote, the "selection" approach needs several `Shift`+`←` presses per word. The "word at the cursor" approach only needs the cursor on the word, so it saves those presses: once the cursor is in place, one `Hanja` and one digit per word.
-
-#### Step-by-step tutorial
-
-##### 1. Convert the word you just typed
-
-This is the fastest way. Press the key **right after finishing the word, before a space or a particle**.
-
-1. Type the whole word, e.g. `대한민국` — the last syllable "국" must still be composing.
-2. Press `Hanja`. If the word is in the dictionary, the whole word appears as a candidate.
-3. Press a digit `1`–`9`. It commits immediately. (You can also move with the arrow keys and press `Enter`.)
-
-**Diagram description**: type the word, then press the Hanja key and digit 1 straight away; the Hangul becomes hanja.
+**도식 설명**: 세 상황 모두 "대한민국"이 "大韓民國"으로 바뀐다. `|` 는 커서 위치이고, `[ ]` 는 선택 범위다.
 
 ```text
-Type      대한민국|                  last syllable "국" is composing
-Hanja     대한민국|   popup: 「대한민국」 → 한자   1 大韓民國  2 …
-Digit 1   大韓民國|
+상황 1  입력 중인 단어      대한민국|        → 한자 → 숫자 1 → 大韓民國|
+상황 2  커서가 걸친 단어    대한|민국        → 한자 → 숫자 1 → 大韓民國|
+상황 3  선택한 범위         [대한민국]       → 한자 → 숫자 1 → 大韓民國|
 ```
 
-- The popup header `「대한민국」` is the text about to be replaced. Check it is what you intended.
-- Press `Hanja` again while the popup is open and the target **shrinks from the front** to the next shorter dictionary word, e.g. `대한민국` → `민국` → `국`.
-- If you already typed the space, this method no longer applies. Go to the next step.
+한자 키는 아래 순서로 상황을 살펴서, 먼저 맞는 것을 한다.
 
-##### 2. Go back to a word you already wrote (start, middle or end)
+1. 글자를 조합 중이다 → **입력 중인 단어**. (자음 하나만 조합 중이면 특수문자 팝업이다 — [4.3](#43-특수문자-입력))
+2. 조합 중이 아니고, 한글 단어가 선택되어 있다 → **선택한 범위**.
+3. 조합 중이 아니고, 선택도 없고, 커서가 한글 단어에 걸쳐 있다 → **커서가 걸친 단어**.
+4. 위에 모두 해당하지 않는다 → **이모지 팝업**. (선택이 있는데 사전의 한글 단어와 맞지 않을 때도 3번으로 넘어가지 않고 곧바로 이모지다.) ([이모지 팝업이 뜨는 경우](#이모지-팝업이-뜨는-경우))
 
-You do not need to select anything. **Put the cursor on the word** and press `Hanja`. The cursor can be at the end, in the middle or at the start of the word.
+> **키를 아끼는 방법**: 이미 쓴 단어를 바꿀 때 "선택" 방식은 단어마다 `Shift`+`←` 를 여러 번 눌러야 한다. "커서가 걸친 단어" 방식은 커서만 단어 위에 두면 되므로 그만큼 키 입력이 줄어든다. 커서를 옮긴 뒤에는 단어 하나를 바꾸는 데 `한자` 한 번 + 숫자 한 번이면 된다.
 
-1. Place the cursor on the word with the mouse or arrow keys. (`Ctrl`+`←`/`→` moves by word and takes fewer presses.)
-2. Press `Hanja`. The **longest word** that the cursor touches appears as a candidate.
-3. Press a digit `1`–`9`. The whole word becomes hanja and the cursor lands after it.
+#### 단계별 튜토리얼
 
-| Cursor position | Document (`\|` is the cursor) | After pressing `Hanja` |
+##### 1. 방금 입력한 단어 바꾸기
+
+가장 빠른 방법이다. **글자를 다 친 직후, 공백이나 조사를 치기 전에** 누른다.
+
+1. 단어를 끝까지 친다. 예: `대한민국` — 마지막 글자 "국"이 아직 조합 중이어야 한다.
+2. `한자` 를 누른다. 사전에 있는 단어면 단어 전체가 후보로 뜬다.
+3. 숫자 `1`~`9` 를 누른다. 누르는 즉시 확정된다. (화살표로 옮기고 `Enter` 로 확정해도 된다.)
+
+**도식 설명**: 단어를 치고 바로 한자 키와 숫자 1을 누르면 한글이 한자로 바뀐다.
+
+```text
+치기      대한민국|                  마지막 글자 "국" 은 조합 중
+한자      대한민국|   팝업: 「대한민국」 → 한자   1 大韓民國  2 …
+숫자 1    大韓民國|
+```
+
+- 팝업 머리글의 `「대한민국」` 이 지금 바꿀 글자다. 의도한 글자인지 먼저 눈으로 확인한다.
+- 팝업이 뜬 채로 `한자` 를 한 번 더 누르면 대상이 **앞 글자부터 줄어** 사전에 있는 더 짧은 단어가 된다. 예: `대한민국` → `민국` → `국`.
+- 단어를 이미 치고 공백까지 눌렀다면 이 방법은 쓸 수 없다. 다음 단계로 간다.
+
+##### 2. 이미 쓴 단어로 돌아가 바꾸기 (단어의 처음·중간·끝)
+
+글자를 선택할 필요가 없다. **커서를 단어에 걸쳐 두고** `한자` 를 누르면 된다. 커서는 단어의 끝·가운데·처음 어디에 있어도 된다.
+
+1. 마우스나 방향키로 커서를 단어 위에 놓는다. (`Ctrl`+`←`/`→` 로 단어 단위로 움직이면 키가 적게 든다.)
+2. `한자` 를 누른다. 커서가 걸친 단어 가운데 **가장 긴 단어**가 후보로 뜬다.
+3. 숫자 `1`~`9` 로 확정한다. 단어 전체가 한자로 바뀌고 커서는 바뀐 글자 뒤에 놓인다.
+
+| 커서 위치 | 문서 (`\|` 가 커서) | 한자 키를 누르면 |
 |---|---|---|
-| End of word | `만세 대한민국\|` | candidates for 「대한민국」 |
-| Middle of word | `만세 대한\|민국` | candidates for 「대한민국」 (2 syllables before and 2 after the cursor are replaced together) |
-| Start of word | `만세 \|대한민국` | candidates for 「대한민국」 |
+| 단어 끝 | `만세 대한민국\|` | 「대한민국」 후보 |
+| 단어 가운데 | `만세 대한\|민국` | 「대한민국」 후보 (커서 앞 2글자, 뒤 2글자가 함께 바뀐다) |
+| 단어 처음 | `만세 \|대한민국` | 「대한민국」 후보 |
 
-**Diagram description**: all three documents become "만세 大韓民國" after the Hanja key and digit 1.
+**도식 설명**: 위 세 문서 모두 한자 키와 숫자 1을 누르면 "만세 大韓民國" 이 된다.
 
 ```text
-End of word     만세 대한민국|   -> Hanja -> digit 1 -> 만세 大韓民國|
-Middle of word  만세 대한|민국   -> Hanja -> digit 1 -> 만세 大韓民國|
-Start of word   만세 |대한민국   -> Hanja -> digit 1 -> 만세 大韓民國|
+단어 끝      만세 대한민국|   → 한자 → 숫자 1 → 만세 大韓民國|
+단어 가운데  만세 대한|민국   → 한자 → 숫자 1 → 만세 大韓民國|
+단어 처음    만세 |대한민국   → 한자 → 숫자 1 → 만세 大韓民國|
 ```
 
-Good to know:
+알아 둘 것:
 
-- **If neither side of the cursor is Hangul, this method is not used.** Example: `대한민국 |` (a space before the cursor). The emoji popup opens instead. Press `←` once to put the cursor at the end of the word, then press the key again.
-- **At the very start of an input field or paragraph (before the first character) this method does not work.** It is a safety rule that prevents losing text to a selection the app did not report. Move the cursor to the end of the word instead.
-- Words break at spaces, punctuation, digits, Latin letters, hanja, lone jamo (ㄱ, ㅏ, …), emoji and line breaks. Only the **run of Hangul** around the cursor is searched.
-- On confirm, UNIM deletes the matching characters around the cursor and inserts the hanja. It does not use the app's selection.
+- **커서 양옆이 한글이 아니면 이 방식은 쓰지 않는다.** 예: `대한민국 |` (커서 앞이 공백). 이때는 이모지 팝업이 뜬다. 커서를 `←` 로 한 칸 옮겨 단어 끝에 놓고 다시 누른다.
+- **입력란이나 문단의 맨 앞(첫 글자 앞)에서는 이 방식이 동작하지 않는다.** 앱이 알리지 않은 선택 때문에 글자를 잃는 사고를 막는 안전 장치다. 커서를 단어 끝으로 옮기면 된다.
+- 공백, 문장부호, 숫자, 영문, 한자, 낱자모(ㄱ·ㅏ 등), 이모지, 줄바꿈에서 단어가 끊긴다. 커서 양옆으로 **이어진 한글**만 단어 후보를 찾는 범위가 된다.
+- 확정하면 UNIM이 커서 앞뒤의 해당 글자를 지우고 한자를 넣는다. 앱의 선택 기능은 쓰지 않는다.
 
-##### 3. Pick the length you want in a compound word
+##### 3. 합성어에서 원하는 길이 고르기
 
-The dictionary holds long words and the shorter words inside them. For example `국어교육` also splits into `국어` and `교육`. The first popup shows the **longest word**. If that is not the length you want, press `Hanja` **again for the next candidate**.
+사전에는 긴 단어와 그 안의 짧은 단어가 함께 들어 있다. 예를 들어 `국어교육` 은 `국어`·`교육` 으로도 쪼개진다. 첫 팝업은 **가장 긴 단어**부터 보여 주고, 원하는 길이가 아니면 `한자` 를 **다시 눌러 다음 후보**로 넘긴다.
 
-**Order rules**
+**순서 규칙**
 
-1. Longer words come first.
-2. At equal length: the word that **ends** right at the cursor, then the word that **starts** right at the cursor, then a word that **straddles** the cursor (the one starting further left first).
-3. Pressing `Hanja` once more after the last candidate closes the hanja popup and opens the **emoji popup**. It does not loop back to the first one.
-4. While the popup is open the candidate list does not change.
+1. 긴 단어가 먼저 나온다.
+2. 길이가 같으면 커서 바로 앞에서 **끝나는** 단어 → 커서 바로 뒤에서 **시작하는** 단어 → 커서를 **가로지르는** 단어(왼쪽에서 시작하는 것 먼저) 순이다.
+3. 마지막 후보에서 `한자` 를 한 번 더 누르면 한자 팝업이 닫히고 **이모지 팝업**이 열린다. 처음으로 돌아가지 않는다.
+4. 팝업이 열려 있는 동안 후보 목록은 바뀌지 않는다.
 
-**Diagram description**: the table lists what each press of `Hanja` targets, in order, using UNIM's built-in dictionary. The dictionary also contains less familiar words such as `어교` (魚膠) and `한민` (韓民), so words like these that straddle the cursor show up in the middle of the order.
+**도식 설명**: 아래 표는 `한자` 를 누를 때마다 바뀌는 대상을 순서대로 적은 것이다. UNIM 기본 사전 기준이다. 사전에는 `어교`(魚膠)·`한민`(韓民) 같은 낯선 단어도 들어 있어서, 커서를 가로지르는 이런 단어가 중간에 끼어든다.
 
-| Document (`\|` is the cursor) | Target on press 1, 2, 3 … | Characters replaced |
+| 문서 (`\|` 가 커서) | 한자 키를 1번, 2번, 3번… 누를 때 대상 | 바뀌는 글자 |
 |---|---|---|
-| `국어교육\|` | 국어교육 → 교육 → 육 → (emoji) | 4, then 2, then 1 characters before the cursor |
-| `국어\|교육` | 국어교육 → 국어 → 교육 → 어교 → 어 → 교 → (emoji) | 2 before + 2 after → 2 before → 2 after → 1 before + 1 after → 1 before → 1 after |
-| `대한\|민국` | 대한민국 → 대한 → 민국 → 한민 → 한 → 민 → (emoji) | 2 before + 2 after → 2 before → 2 after → 1 before + 1 after → 1 before → 1 after |
+| `국어교육\|` | 국어교육 → 교육 → 육 → (이모지) | 커서 앞 4글자 → 2글자 → 1글자 |
+| `국어\|교육` | 국어교육 → 국어 → 교육 → 어교 → 어 → 교 → (이모지) | 앞뒤 4글자 → 앞 2글자 → 뒤 2글자 → 앞뒤 1글자씩 → 앞 1글자 → 뒤 1글자 |
+| `대한\|민국` | 대한민국 → 대한 → 민국 → 한민 → 한 → 민 → (이모지) | 앞뒤 4글자 → 앞 2글자 → 뒤 2글자 → 앞뒤 1글자씩 → 앞 1글자 → 뒤 1글자 |
 
-Example: to convert only "국어" in `국어|교육`, press `Hanja` twice, then a digit. The popup header shows the current target as `「국어」`.
+예: `국어|교육` 에서 "국어"만 한자로 바꾸고 싶으면 `한자` 두 번 → 숫자 한 번이다. 팝업 머리글에 지금 대상이 `「국어」` 로 보인다.
 
-> **Re-pressing while typing behaves differently.** In a popup opened while you were still typing, pressing `Hanja` again does not cycle as above; the target **shrinks from the front** (`대한민국` → `민국` → `국`). The word at the cursor follows the cycle rule above. A selected range is converted as a whole, so pressing again keeps the same popup.
+> **입력 중인 단어의 재타는 다르게 움직인다.** 글자를 치는 도중 연 팝업에서 `한자` 를 다시 누르면 위처럼 순환하지 않고 **앞 글자부터 줄어든다**(`대한민국` → `민국` → `국`). 커서가 걸친 단어는 위의 순환 규칙을 따른다. 선택한 범위는 선택 전체가 대상이라 다시 눌러도 같은 팝업이 그대로 있다.
 
-##### 4. Convert just one character
+##### 4. 한 글자만 바꾸기
 
-There are three ways.
+세 가지 길이 있다.
 
-- **While typing**: with the popup open, press `Hanja` repeatedly until the target shrinks to one character: `대한민국` → `민국` → `국`.
-- **Word at the cursor**: press `Hanja` repeatedly until a one-character candidate comes up. One-character candidates are near the end of the order (5th and 6th for `대한|민국` in the table above).
-- **By selection**: select only the one character with `Shift`+`←`, then press `Hanja`. This works only in apps that support selection conversion (see [Differences by app](#differences-by-app)).
+- **입력 중일 때**: 팝업이 뜬 채로 `한자` 를 거듭 눌러 대상을 한 글자까지 줄인다. `대한민국` → `민국` → `국`.
+- **커서가 걸친 단어일 때**: `한자` 를 거듭 눌러 한 글자 후보가 올 때까지 넘긴다. 한 글자 후보는 순서의 뒤쪽에 있다(위 표의 `대한|민국` 에서는 5번째, 6번째).
+- **선택으로**: 바꿀 글자 하나만 `Shift`+`←` 로 선택하고 `한자` 를 누른다. 선택 변환을 지원하는 앱에서만 된다([앱별 차이](#앱별-차이) 참고).
 
-In a one-character candidate popup you can press `.` (period) to open the 9×9=81-cell expanded grid when there are many candidates. Popups for words of two or more characters are fixed at a nine-item list, and `.` does nothing there.
+한 글자 후보 팝업에서는 후보가 많을 때 `.`(마침표)로 9×9=81칸 확장 격자를 쓸 수 있다. 두 글자 이상 단어 후보는 한 화면 9개짜리 목록으로 고정되어 있어 `.` 이 동작하지 않는다.
 
-##### 5. Choose the range by selecting (supported apps)
+##### 5. 선택으로 범위 지정하기 (지원 앱)
 
-Use this when you want to fix the range exactly by eye. Selecting costs one extra `Shift`+arrow press per character, so if the word you want is within the first two or three candidates of the cursor method, pressing `Hanja` again takes fewer key presses.
+바꿀 범위를 눈으로 정확히 정하고 싶을 때 쓴다. 다만 선택은 단어 길이만큼 `Shift`+방향키를 더 눌러야 한다. 원하는 단어가 커서 방식 순서의 2~3번째 안에 있으면 `한자` 를 거듭 누르는 쪽이 키가 적다.
 
-1. Select exactly the Hangul word with the mouse or `Shift`+arrow keys.
-2. Press `Hanja`.
-3. Confirm with a digit `1`–`9` (or arrows + `Enter`). The selected range becomes hanja as it is.
+1. 바꿀 한글 단어를 정확히 선택한다. 마우스로 끌거나 `Shift`+방향키를 쓴다.
+2. `한자` 를 누른다.
+3. 숫자 `1`~`9` (또는 화살표 + `Enter`)로 확정한다. 선택한 범위가 그대로 한자로 바뀐다.
 
-**Diagram description**: the selected "대한민국" becomes "大韓民國" with the Hanja key and digit 1.
+**도식 설명**: 선택한 "대한민국"이 한자 키와 숫자 1로 "大韓民國"이 된다.
 
 ```text
-Select    만세 [대한민국] 만만세
-Hanja     popup: 「대한민국」 → 한자
-Digit 1   만세 大韓民國| 만만세
+선택      만세 [대한민국] 만만세
+한자      팝업: 「대한민국」 → 한자
+숫자 1    만세 大韓民國| 만만세
 ```
 
-- The selection must **exactly match a Hangul dictionary word** to get the hanja popup. Otherwise (Latin letters or digits mixed in, only spaces, 19 or more characters, not in the dictionary) the emoji popup opens. Confirming an emoji replaces the selection with it; press `Esc` to keep the selection.
-- Spaces at the edges of the selection are left alone.
-- **Some apps do not support selection conversion.** In those apps use the **cursor-on-word method (step 2)** instead. The table in [Differences by app](#differences-by-app) shows which apps support what.
+- 선택한 글자가 **사전에 있는 한글 단어와 정확히 같아야** 한자 팝업이 뜬다. 그렇지 않으면(영문·숫자가 섞임, 공백뿐, 19글자 이상, 사전에 없음) 이모지 팝업이 뜬다. 이모지를 확정하면 선택한 글자가 이모지로 바뀐다. `Esc` 를 누르면 선택은 그대로 남는다.
+- 선택 앞뒤에 끼어 있는 공백은 바뀌지 않고 그대로 남는다.
+- **선택 변환이 되지 않는 앱이 있다.** 그런 앱에서는 선택 대신 **커서를 단어에 두는 방식(2단계)** 을 쓴다. 어느 앱이 되는지는 아래 [앱별 차이](#앱별-차이)에 있다.
 
-##### 6. Cancel
+##### 6. 취소하기
 
-- `Esc` closes the popup and **changes nothing**. If you were typing, your letters stay as they were. The selection and cursor position are untouched too.
-- Clicking outside the popup also closes it, and the click is passed through to the window underneath.
-- If you press a key the popup does not handle (an ordinary letter key, say), the popup closes and the key is typed as usual.
+- `Esc` 를 누르면 팝업이 닫히고 **아무것도 바뀌지 않는다.** 입력 중이었다면 치던 글자가 그대로 남는다. 선택이나 커서 위치도 그대로다.
+- 팝업 밖을 클릭해도 닫힌다. 그 클릭은 아래 창에 그대로 전달된다.
+- 팝업이 열려 있을 때 팝업이 처리하지 않는 키(예: 일반 글자 키)를 누르면 팝업이 닫히고 그 키는 평소처럼 입력된다.
 
-#### Differences by app
+#### 앱별 차이
 
-The same `Hanja` key does different things depending on whether the app tells the input method **the surrounding text and the cursor position**. Apps fall into three groups.
+같은 `한자` 키라도 앱이 입력기에 **주변 글자와 커서 위치를 알려 주는지**에 따라 되는 범위가 다르다. 세 부류로 나뉜다.
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-| Group | Typical environment / app | Word being typed | Word at the cursor | Selected range |
+| 부류 | 대표 환경·앱 | 입력 중인 단어 | 커서가 걸친 단어 | 선택한 범위 |
 |---|---|---|---|---|
-| **Everything works** | Apps connected through the UNIM input-method modules (X11 sessions etc. — see [3. Per-environment setup](#3-per-environment-setup)): GTK4 apps, Qt5/Qt6 apps (including the KDE build of LibreOffice), ordinary text fields and text areas of GTK3 apps | yes | yes | yes |
-| **Apps going through the GNOME (Wayland) extension** | GTK4, Qt6, Chromium-based | yes | yes (right after moving the cursor, the emoji popup may appear until the app reports the new position) | only right after selecting |
-| | GTK3 apps, LibreOffice | yes | yes (emoji while a selection may still exist) | no — use the cursor method |
-| | Firefox | yes | no (emoji — Firefox reports the cursor position late, so this is blocked to avoid replacing the wrong word) | no |
-| **Only the word just typed** | Terminals (GNOME Terminal etc.), XIM apps, Chromium/Electron apps running on X11 | yes | no (the key opens the emoji popup) | no |
-| | Pure Wayland (KDE Plasma, Sway, etc.) | yes | not yet | depends on the app |
+| **모두 된다** | UNIM 입력기 모듈로 연결된 앱(X11 세션 등 — [3. 환경별 설정 가이드](#3-환경별-설정-가이드)): GTK4 앱, Qt5·Qt6 앱(KDE 판 LibreOffice 포함), GTK3 앱의 일반 입력칸·텍스트 영역 | 됨 | 됨 | 됨 |
+| **GNOME(Wayland)에서 확장을 거치는 앱** | GTK4·Qt6·크롬 계열 | 됨 | 됨 (위치를 막 옮긴 직후에는 앱이 알려 줄 때까지 이모지가 뜰 수 있다) | 선택한 직후에만 됨 |
+| | GTK3 앱, LibreOffice | 됨 | 됨 (선택이 남아 있을 수 있는 동안에는 이모지) | 안 됨 — 커서 방식을 쓴다 |
+| | Firefox | 됨 | 안 됨 (이모지 — Firefox 가 알려 주는 커서 위치가 늦게 바뀌어, 엉뚱한 단어를 바꾸지 않도록 막아 두었다) | 안 됨 |
+| **방금 입력한 단어만 된다** | 터미널(GNOME 터미널 등), XIM 앱, X11에서 도는 크롬·Electron 앱 | 됨 | 안 됨 (한자 키를 누르면 이모지) | 안 됨 |
+| | 순수 Wayland(KDE Plasma·Sway 등) | 아직 안 됨 (팝업을 쓸 수 없음, §2.5) | 아직 안 됨 | 아직 안 됨 |
 
-- In **special widgets of GTK3 apps** (anything other than ordinary text fields and text areas) both selection and cursor methods rest and the emoji popup opens. The LibreOffice document window in an X11 session and web input fields in Firefox and Thunderbird belong here. In those places press `Hanja` right after typing the word (word being typed).
-- In any app, hanja conversion is **turned off in password fields**.
-- "no" in the table means "the key opens the emoji popup". No text is deleted or changed.
-- The "only the word just typed" group exists because the app, or its input method protocol (XIM etc.), does not tell the input method the surrounding text. No UNIM setting can change that. The reason and workarounds are in [FAQ Q37](../faq/README.md#q37-some-apps-cannot-convert-words-i-already-typed).
+- **GTK3 앱의 특수 위젯**(일반 입력칸·텍스트 영역이 아닌 것)에서는 선택과 커서 방식이 모두 쉬고 이모지가 뜬다. X11 세션의 LibreOffice 문서 창, Firefox·Thunderbird 의 웹 입력칸이 여기에 든다. 이런 곳에서는 단어를 친 직후(입력 중인 단어)에 `한자` 를 누른다.
+- 어떤 앱에서든 **비밀번호 칸**에서는 한자 변환이 꺼져 있다.
+- 표의 "안 됨"은 "한자 키를 누르면 이모지가 뜬다"는 뜻이다. 글자가 지워지거나 바뀌지 않는다.
+- "방금 입력한 단어만 된다" 부류는 앱이나 그 입력 방식(XIM 등)이 입력기에 주변 글자를 알려 주지 않아서다. UNIM 쪽 설정으로는 풀 수 없다. 이유와 우회 방법은 [FAQ Q37](../faq/README.md#q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다)에 있다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 **🪟 Windows**
 
-| Group | Typical environment / app | Word being typed | Word at the cursor | Selected range |
+| 부류 | 대표 환경·앱 | 입력 중인 단어 | 커서가 걸친 단어 | 선택한 범위 |
 |---|---|---|---|---|
-| **Everything works** | Notepad, WordPad, Word, Chrome and other apps connected through TSF | yes | yes | yes |
-| **Qt apps among old-input-method (IMM32) apps** | Telegram, etc. | yes | only when the whole space-separated chunk is a dictionary word | same |
-| **Only the word just typed** | Other old-input-method (IMM32) apps | yes | no (the key opens the emoji popup) | no |
+| **모두 된다** | 메모장·워드패드·Word·크롬 등 TSF 방식으로 연결되는 앱 | 됨 | 됨 | 됨 |
+| **옛 입력 방식(IMM32) 앱 가운데 Qt 앱** | 텔레그램 등 | 됨 | 띄어쓰기로 나뉜 덩어리 전체가 사전 단어일 때만 됨 | 같음 |
+| **방금 입력한 단어만 된다** | 그 밖의 옛 입력 방식(IMM32) 앱 | 됨 | 안 됨 (한자 키를 누르면 이모지) | 안 됨 |
 
-- **Old-input-method apps show the input method only the characters being composed.** The input method cannot see text you already wrote, so press `Hanja` right after typing the word, before adding a particle or a space. The reason is in [FAQ Q37](../faq/README.md#q37-some-apps-cannot-convert-words-i-already-typed).
-- In **Qt apps such as Telegram**, UNIM asks the app for "the word at the cursor", selects it and then replaces it. So:
-  - Only a whole space-separated chunk is converted. A chunk with a particle attached, such as `학교에서`, is not in the dictionary and is not converted.
-  - After converting or cancelling, the cursor is at the end of the word.
-  - To clear the selection UNIM types the word once more, so that input shows up in the app's undo (`Ctrl`+`Z`) history. Pressing `Hanja` after text to open the emoji popup also retypes the word once before the emoji popup opens.
-  - If you close the popup by clicking elsewhere, the word may stay selected. Typing then replaces the word, so clear the selection with an arrow key first.
-  - While the popup is open, `Delete` and `Ctrl`+`X` go to the app and delete the selected word.
-  - The retyped word takes the formatting the app gives new input (bold etc. may be lost).
-  - With the cursor after the space that follows a word, nothing is converted. Press `←` to the end of the word first.
-  - Of the Qt apps, only Telegram has been checked.
-- In a few old-input-method apps that do not draw the composing text themselves, even the word just typed may convert one character only.
-- In old-input-method apps, characters are committed per syllable even with [word-unit commit](#46-word-unit-commit-composition-commit-granularity) turned on. Hanja conversion of the word just typed still works.
-- 32-bit apps such as Hancom Office and KakaoTalk, Electron apps and consoles (Command Prompt, Windows Terminal) have not been checked yet. Please tell us how they behave ([README — Known limitations and help wanted](https://github.com/from104/unim#known-limitations-and-help-wanted)).
-- Where conversion does not work the emoji popup opens; no text is deleted or changed.
-- Hanja conversion is turned off in password fields.
+- **옛 입력 방식 앱은 입력기에 지금 조합 중인 글자만 보여 준다.** 이미 쓴 글자는 입력기가 볼 수 없으므로, 단어를 친 직후 조사나 공백을 붙이기 전에 `한자` 를 누른다. 이유는 [FAQ Q37](../faq/README.md#q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다)에 있다.
+- **텔레그램 같은 Qt 앱**에서는 UNIM 이 앱에 "커서가 있는 단어"를 물어 그 단어를 선택한 뒤 바꾼다. 그래서 다음처럼 동작한다.
+  - 띄어쓰기로 나뉜 덩어리를 통째로만 바꾼다. `학교에서`처럼 조사가 붙은 덩어리는 사전에 없어서 바뀌지 않는다.
+  - 바꾸거나 취소한 뒤에는 커서가 단어 끝에 있다.
+  - 선택을 풀려고 단어를 한 번 다시 쳐 넣으므로, 그 입력이 앱의 실행 취소(`Ctrl`+`Z`) 기록에 남는다. 이모지를 부르려고 글 뒤에서 `한자` 를 눌러도 단어를 한 번 다시 친 뒤 이모지가 뜬다.
+  - 팝업을 다른 곳 클릭으로 닫으면 단어가 선택된 채 남을 수 있다. 그 상태에서 글자를 치면 단어가 그 글자로 바뀌므로, 방향키로 선택을 먼저 푼다.
+  - 팝업이 떠 있는 동안 `Delete`·`Ctrl`+`X` 는 앱으로 가서 선택된 단어를 지운다.
+  - 다시 쳐 넣은 단어는 앱이 새 입력에 주는 서식을 따른다(굵게 등이 풀릴 수 있다).
+  - 커서가 단어 뒤 공백 다음에 있으면 바뀌지 않는다. `←` 로 단어 끝에 놓고 누른다.
+  - Qt 앱 가운데 확인한 것은 텔레그램뿐이다.
+- 조합 글자를 앱이 직접 그리지 않는 일부 옛 입력 방식 앱에서는 방금 입력한 단어도 한 글자만 바뀔 수 있다.
+- 옛 입력 방식 앱에서는 [단어 단위 입력](#46-단어-단위-입력-조합-확정-단위)을 켜 두어도 글자(음절) 단위로 확정한다. 방금 입력한 단어의 한자 변환은 그대로 된다.
+- 한컴오피스·카카오톡 같은 32비트 앱, Electron 앱, 콘솔(명령 프롬프트·Windows Terminal)에서는 아직 확인하지 못했다. 써 본 결과를 알려 주면 표에 반영한다([README — 알려진 한계와 도움 요청](https://github.com/from104/unim#알려진-한계와-도움-요청)).
+- 안 되는 곳에서는 이모지가 뜨고, 글자는 지워지거나 바뀌지 않는다.
+- 비밀번호 칸에서는 한자 변환이 꺼져 있다.
 <!-- @endplatform -->
 
-#### When the emoji popup appears
+#### 이모지 팝업이 뜨는 경우
 
-If you press `Hanja` and get the emoji popup instead of hanja, it is one of the cases below. **This is not an error.** UNIM skipped the hanja conversion on purpose to protect your text.
+`한자` 를 눌렀는데 한자 대신 이모지 팝업이 뜨면, 아래 가운데 하나다. **이모지가 뜨는 것은 오류가 아니다.** 글자를 지키려고 일부러 한자 변환을 건너뛴 것이다.
 
-| Situation | Reason | What to do |
+| 상황 | 이유 | 이렇게 한다 |
 |---|---|---|
-| Neither side of the cursor is Hangul (after a space, after punctuation, end of line, next to Latin letters or digits) | There is no word to convert | Press `←` to the end of the word and press the key again |
-| The cursor is at the very start of the field or paragraph | Safety rule (prevents losing text) | Move the cursor to the end of the word |
-| The word is not in the dictionary (proper nouns, new words) | No candidates | Convert one character at a time ([step 4](#4-convert-just-one-character)) |
-| A selection that mixes non-Hangul, only spaces, or is not in the dictionary | A selection must exactly match a Hangul dictionary word | Shrink or clear the selection and use the cursor method |
-| Right after `Shift`+arrows, `Ctrl`+`A`, `Shift`+click, dragging or double-click (apps going through the GNOME extension) | The app may hold a selection it did not report. Converting then could erase that selection too | Press an arrow key without `Shift`, or click, to clear the selection |
-| Right after switching windows or clicking (apps going through the GNOME extension) | The app has not reported the new cursor position yet | Press an arrow key once, then press the key again |
-| You kept pressing `Hanja` in the popup and passed the last candidate | By design, so the key alone can reach the emoji popup | If you still need hanja, close with `Esc` and start over |
-| You are not composing in a terminal, XIM app, or anywhere the surrounding text is not reported | The input method cannot see text you already wrote | Press the key right after typing the word (while composing) |
+| 커서 양옆이 한글이 아니다 (공백 뒤, 문장부호 뒤, 줄 끝, 영문·숫자 옆) | 바꿀 단어가 없다 | `←` 로 단어 끝에 놓고 다시 누른다 |
+| 입력란이나 문단의 맨 앞이다 | 안전 장치 (글자 유실 방지) | 커서를 단어 끝으로 옮긴다 |
+| 단어가 사전에 없다 (고유명사·신조어 등) | 후보가 없다 | 한 글자씩 끊어 바꾼다 ([4단계](#4-한-글자만-바꾸기)) |
+| 한글이 아닌 것이 섞인 선택, 공백뿐인 선택, 사전에 없는 선택 | 선택은 사전의 한글 단어와 정확히 같아야 한다 | 선택을 줄이거나 풀고 커서 방식을 쓴다 |
+| `Shift`+방향키·`Ctrl`+`A`·`Shift`+클릭·드래그·더블클릭 직후 (GNOME에서 확장을 거치는 앱) | 앱이 입력기에 알리지 않은 선택이 있을 수 있다. 이때 변환하면 그 선택까지 지워질 수 있다 | `Shift` 없이 방향키를 한 번 누르거나 클릭해서 선택을 푼다 |
+| 창을 바꾸거나 클릭한 직후 (GNOME에서 확장을 거치는 앱) | 앱이 새 커서 위치를 아직 알려 주지 않았다 | 방향키를 한 번 누른 뒤 다시 누른다 |
+| 팝업에서 `한자` 를 거듭 눌러 마지막 후보를 지났다 | 한자 키만으로 이모지에 닿게 한 의도된 동작이다 | 한자가 필요하면 `Esc` 로 닫고 다시 시작한다 |
+| 터미널·XIM 앱 등 주변 글자를 알려 주지 않는 곳에서 조합 중이 아니다 | 이미 쓴 글자를 입력기가 볼 수 없다 | 단어를 친 직후(조합 중)에 누른다 |
 
-> **Confirming an emoji can erase a selection.** If text is selected when the emoji popup opens, confirming an emoji replaces that selection with the emoji. Press `Esc` to close the popup and keep the selection.
+> **이모지를 확정하면 선택이 사라질 수 있다.** 선택한 글자가 있는 채로 이모지가 뜨면, 이모지를 확정하는 순간 그 선택이 이모지로 바뀐다. 선택을 지키려면 `Esc` 로 닫는다.
 
-#### If something goes wrong
+#### 문제가 생기면
 
-Common problems are collected in the [FAQ](../faq/README.md#q32-only-one-character-changes-instead-of-the-whole-word).
+자주 묻는 문제는 [FAQ](../faq/README.md#q32-단어가-아니라-한-글자만-바뀝니다)에 모아 두었다.
 
-- Only **one character** changes instead of the word
-- The **emoji** popup appears instead of hanja
-- Dragging a selection in **LibreOffice** does nothing
-- A word with a **particle** attached
-- The word of the length I want is not the first candidate
+- 단어가 아니라 **한 글자만** 바뀐다
+- 한자 대신 **이모지**가 뜬다
+- **LibreOffice** 에서 드래그로 선택한 뒤 안 된다
+- **조사가 붙은** 단어를 바꾸고 싶다
+- 원하는 **길이**의 단어가 첫 후보로 안 뜬다
 
-#### Page navigation (mouse / keyboard)
+#### 페이지 이동 (마우스/키보드)
 
-When candidates exceed one page (9 cells or 81 cells), the footer shows **◀ / ▶** buttons.
+후보가 한 페이지(9칸 또는 81칸)를 넘으면 푸터에 **◀ / ▶** 버튼이 나타난다.
 
 ```text
 [◀]  page 2 / 5  [▶]  ⊞
 ```
 
-- **Mouse left-click** ◀ : previous page, ▶ : next page. Pressing ▶ on the last page wraps to the first; ◀ on the first page wraps to the last.
-- **Keyboard** `←` / `Page Up` : previous page, `→` / `Page Down` : next page. Same wrap-around.
-- If all candidates fit on a single page, the ◀/▶ buttons are **hidden** (avoids the "controls visible but inactive" confusion).
-- The cursor's row/column is preserved across page changes — e.g. with the 81-cell grid, focusing cell (3, 4) and pressing ▶ lands you at cell (3, 4) of the next page.
+- **마우스 좌클릭** ◀ : 이전 페이지, ▶ : 다음 페이지. 마지막에서 ▶을 누르면 첫 페이지로 wrap, 첫에서 ◀ 누르면 마지막으로 wrap.
+- **키보드** `←` / `Page Up` : 이전 페이지, `→` / `Page Down` : 다음 페이지. 동일하게 wrap-around.
+- 후보가 한 페이지 안에 다 들어가면 ◀/▶ 버튼은 숨겨진다 (한 페이지짜리에 페이지 컨트롤이 보이는 혼란 방지).
+- 페이지를 옮겨도 cursor의 행/열 위치는 유지된다 — 예: 81칸 grid에서 (3, 4) 셀을 보다가 ▶ 누르면 다음 페이지의 (3, 4) 셀이 선택된 상태로 표시.
 
-> **Acronym**: *cursor* here means the highlighted cell currently holding keyboard focus (rendered as a background highlight).
+> **약어 풀이**: cursor란 현재 키보드 포커스가 가 있는 셀을 가리키는 시각 표시 (배경 하이라이트로 보인다).
 
-##### Right-click semantics — frontend differences
+##### 우클릭 동작
 
 <!-- @platform:linux -->
-The ◀ / ▶ page buttons behave identically across every frontend, but **right-clicking on the grid body itself** carries different meaning depending on the frontend you are using. If you want to use it as a mouse shortcut, learn your environment's mapping; otherwise stick to the keyboard shortcuts which are uniform.
+페이지 이동 ◀/▶ 버튼과 우클릭은 GNOME 확장과 팝업 서비스에서 똑같이 동작한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Here is everything the mouse can do in the popup.
+마우스로 할 수 있는 조작은 다음이 전부다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-- **GNOME Shell extension** (Wayland and X11): **toggle ★ bookmark** — equivalent to keyboard Space.
-- **GTK IM modules** (gtk3 / gtk4): **next page** (wrap-around) — equivalent to `→` / Page Down.
-- **Qt IM modules** (qt5 / qt6): **next page** (wrap-around).
-- **XIM** (hanja / special-character / emoji popups alike): **next page** (wrap-around).
-- **Other frontends** (`unim-popup-service` Standalone, raw Wayland): no action (undefined).
-
-> **Why is GNOME different?** GNOME Shell exposes each candidate cell as a `Clutter.Actor`, so per-cell right-click hit-testing is natural — mapping right-click to the bookmark toggle saves a hand move. GTK/Qt IM modules and XIM run in X11/Wayland override-redirect windows where per-cell hit-testing is more limited, so they keep the classical IME convention of right-click = next page.
->
-> **In short**: ◀ / ▶, keyboard `←` / `→`, and Space mean the same thing everywhere. Only the right-click on the grid body varies. If in doubt, the keyboard alone covers every action.
+- **한자 후보 위에서 우클릭**: 그 후보의 ★ 즐겨찾기를 켜고 끈다. 키보드 Space 와 같다.
+- ⚠️ GNOME Wayland 에서는 둘째 쪽부터 마우스로 누르면 첫 쪽의 같은 자리 후보가 선택되는 결함이 있다(0.5.3 기준). 둘째 쪽부터는 키보드로 고른다.
+- 특수문자·이모지 팝업에서는 우클릭에 기능이 없다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-On Windows a single process draws every popup (§2.5), so nothing varies from app to app.
+Windows 에서는 팝업을 그리는 프로세스가 하나뿐이라(§2.5) 앱마다 달라지는 일이 없다.
 
-- **Left-click**: clicking a cell commits that candidate. Clicking ◀ / ▶ in the footer changes page.
-- **Right-click**: **does nothing at all** — deliberately. Clicking it by accident will not close the popup or commit a candidate.
+- **좌클릭**: 셀을 누르면 그 후보가 확정된다. 푸터의 ◀ / ▶ 를 누르면 페이지가 넘어간다.
+- **우클릭**: **아무 동작도 하지 않는다** — 의도된 동작이며, 실수로 눌러도 팝업이 닫히거나 후보가 확정되지 않는다.
 
-> On Linux, right-clicking the grid means either "toggle bookmark" or "next page" depending on the desktop environment. Windows has no such split. Use **Space** to bookmark and **`←` / `→`** (or the ◀ / ▶ buttons) to change page.
+> 리눅스판 UNIM 에서는 한자 후보를 우클릭하면 즐겨찾기를 켜고 끄지만 Windows 에는 그 기능이 없다. 즐겨찾기는 **Space**, 페이지 이동은 **`←`/`→`** 또는 **◀/▶ 버튼**을 쓴다.
 <!-- @endplatform -->
 
-#### Bookmarks ☆/★
+#### 즐겨찾기 ☆/★
 
-You can star frequently used Hanja. With a candidate focused, **Space** toggles ☆ (unbookmarked) ↔ ★ (bookmarked).
+자주 쓰는 한자를 즐겨찾기에 등록할 수 있다. 후보에 포커스를 둔 상태에서 **Space** 키 → ☆(미등록) ↔ ★(등록) 토글.
 
 <!-- @platform:linux -->
-The `HanjaCandidatesReordered` DBus signal refreshes every open popup across GTK/Qt/XIM/Wayland/GNOME/Windows instantly.
+등록된 한자는 `HanjaCandidatesReordered` DBus 시그널로 모든 열린 팝업이 즉시 갱신된다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Every open popup refreshes instantly.
+등록하면 열려 있는 모든 팝업이 즉시 갱신된다.
 <!-- @endplatform -->
 
-When you toggle, the candidate list reorders and the cursor follows the affected hanja:
+토글하면 한자가 자동으로 재정렬되며 cursor가 그 한자를 따라간다.
 
-- **★ on**: the hanja is *promoted* to the top of page 1 (the ★-group), and the cursor moves to that position (page 1, row 1).
-- **☆ off**: the hanja is *demoted* back to its lexicographic home and the cursor jumps to that home position (often on a different page). The destination cell **flashes Catppuccin yellow `#f9e2af` for 140 ms** so you immediately notice "I unstarred this and it landed here".
+- **★ 등록 시**: 그 한자가 1페이지 상단(★ 그룹)으로 promote되고 cursor가 그 위치(page 1, row 1)로 이동.
+- **☆ 해제 시**: 그 한자가 사전순 원위치로 demote되며 cursor가 그 자리(다른 페이지일 수 있음)로 점프. 점프해 도착한 셀이 **140ms 동안 노란색(#f9e2af)으로 짧게 깜박인다(flash)** — "별을 끄니 한자가 여기로 돌아갔구나"를 즉시 인지하게 만드는 시각 단서.
 
-> **Why is there flash on un-bookmark but not on bookmark?** Bookmarking always lands on page 1 row 1, which is a predictable, eye-catching location — no extra hint needed. Un-bookmarking can jump to *any* page, so the flash is what tells you where the candidate went.
+> **왜 flash가 등록(★ ON) 때는 없고 해제(★ OFF) 때만 있나?** 등록은 cursor가 자연스럽게 1페이지 상단으로 따라가므로 시각 단서가 충분. 반면 해제는 다른 페이지로 점프할 때 사용자가 화면 변화를 놓치기 쉬워 flash로 위치를 찍어 준다.
 
-#### Hanja output format
+#### 한자 출력 형식
 
-You can change the string format inserted on confirm — go to [Settings] › [Hanja Output Format] and choose **漢字**, **한자(漢字)**, or **漢字(한자)**. The same format applies to both word conversion and single-syllable conversion.
+확정할 때 들어가는 문자열 형식을 바꿀 수 있다 — [설정] › [한자 출력 형식]에서 **漢字** / **한자(漢字)** / **漢字(한자)** 중 고른다. 단어 변환과 한 글자 변환 모두 같은 형식을 쓴다.
 
 <!-- @platform:linux -->
-From the CLI: `unim-cli config set hanja-output-format hangul-hanja`.
+CLI 로는 `unim-cli config set hanja-output-format hangul-hanja` 처럼 바꾼다.
 <!-- @endplatform -->
 
-#### Word bookmarks
+#### 단어 즐겨찾기
 
-Word candidates can be bookmarked the same way syllable candidates are — **Space** toggles ☆/★. Bookmarks are reused **only within the popup for the same word** — starring an order inside the "대한민국" popup only affects that word's popup, not any other word's.
+단어 후보도 음절 후보와 똑같이 **Space** 키로 ☆/★를 토글해 즐겨찾기에 등록할 수 있다. 다만 즐겨찾기는 **같은 단어의 팝업에서만** 재사용된다 — "대한민국"에서 등록한 순서는 "대한민국" 팝업에만 적용되고 다른 단어 팝업에는 영향이 없다.
 
-#### Hanja User Dictionary
+#### 한자 사용자 사전
 
-Register **names, organisations and technical terms** that are missing from the built-in hanja dictionary as `hangul → hanja (+ meaning)`. They then show up as candidates in every hanja conversion (single syllable, the word you just typed, a selection, the word around the cursor), exactly like built-in words. Example: `서기현 → 徐基鉉`.
+내장 한자 사전에 없는 **이름·기관명·전문용어**를 직접 `한글 → 한자(+뜻)` 로 등록해 두면, 내장 단어와 똑같이 모든 한자 변환(한 글자·방금 쓴 단어·선택·커서가 걸친 단어)에서 후보로 나온다. 예: `서기현 → 徐基鉉`.
 
-**Add / edit / delete — settings window**: use the "Hanja User Dictionary" page (§5.8). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.
+**등록·고치기·지우기 — 설정 창**: 「한자 사용자 사전」 페이지에서 한다(§5.8). 한글 칸에 쓰고 Enter, 한자 칸에 쓰고 Enter 하면 바로 저장된다. 한자는 한글을 쓴 뒤 한자키로 한 글자씩 바꿔 넣으면 편하다. 행을 누르면 고치기, 삭제는 한 번 누르면 되고 5초 안에 되돌릴 수 있다.
 
 <!-- @platform:linux -->
-**Add / edit / delete — `unim-cli`**:
+**등록·고치기·지우기 — `unim-cli`**:
 
 ```bash
-unim-cli dict hanja add 서기현 徐基鉉 --meaning "my name"   # add (meaning is optional)
-unim-cli dict hanja list                                   # show all (list 서기현 for one word)
-unim-cli dict hanja edit 서기현 徐基鉉 --meaning "me"        # edit (--hangul / --hanja too)
-unim-cli dict hanja remove 서기현 徐基鉉                    # remove one (omit the hanja for all of that hangul)
-unim-cli dict hanja clear                                  # empty it (asks first)
-unim-cli dict hanja path                                   # file location
+unim-cli dict hanja add 서기현 徐基鉉 --meaning "내 이름"   # 추가 (뜻은 선택)
+unim-cli dict hanja list                                   # 전체 보기 (list 서기현 으로 한 단어만)
+unim-cli dict hanja edit 서기현 徐基鉉 --meaning "본인"      # 고치기 (--hangul / --hanja 도 가능)
+unim-cli dict hanja remove 서기현 徐基鉉                    # 하나 지우기 (한자를 빼면 그 한글 전부)
+unim-cli dict hanja clear                                  # 전부 비우기 (확인을 묻는다)
+unim-cli dict hanja path                                   # 파일 위치
 ```
 <!-- @endplatform -->
 
-- **Candidate order**: bookmarks (★) → user dictionary → built-in dictionary. A hanja that appears in both is shown once, at the user-dictionary position. User entries can be bookmarked with ★ too.
-- **When it applies**: from the **next Hanja key press** after saving — no restart or re-login. A popup that is already open is left alone; the next one picks up the change.
-- **Meaning**: if left empty, the per-character meanings are joined automatically (`surname Seo · site gi · …`). Registering the same pair as a built-in entry moves that hanja to the front, and your meaning is used if you wrote one.
-- **Input rules**:
-  - Hangul: completed syllables only, 1–18 characters (no bare jamo, spaces, digits or Latin letters).
-  - Hanja: must have the **same number of characters** as the hangul (one-to-one), and every character must be a hanja. Hangul, Latin letters, `〇` and `々` are rejected.
-  - Meaning: up to 60 characters, no line breaks.
-  - The same `hangul → hanja` pair can only be registered once. One hangul may have several hanja.
-- **File**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.json`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.json`<!-- @endplatform --> — everything is stored only there, so **back it up** (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or `clear`) keeps the broken file as `.broken-<date>` and starts a new one.
+- **후보 순서**: 즐겨찾기(★) → 사용자 사전 → 내장 사전. 같은 한자는 한 번만 나오고, 사용자 사전 쪽 위치를 따른다. 사용자 항목도 ★ 로 즐겨찾기할 수 있다.
+- **적용 시점**: 저장한 뒤 **다음 한자키부터** 바로 적용된다. 재시작·재로그인이 필요 없다. 열려 있는 팝업은 그대로 두고 다음 팝업부터 바뀐다.
+- **뜻**: 비워 두면 글자별 뜻을 자동으로 이어 붙여 보여 준다(`성씨 서 · 터 기 · …`). 내장 사전에 있는 한자와 같은 쌍을 등록하면 그 한자가 맨 앞으로 오고, 뜻을 적었으면 그 뜻이 쓰인다.
+- **입력 규칙**:
+  - 한글은 완성된 음절만 1~18자 (자모·공백·숫자·영문 불가).
+  - 한자는 한글과 **글자 수가 같아야** 하고(1글자씩 대응), 모든 글자가 한자여야 한다. 한글·영문·`〇`·`々` 는 안 된다.
+  - 뜻은 60자 이하, 줄바꿈 없이.
+  - 같은 `한글 → 한자` 쌍은 한 번만 등록된다. 한글 하나에 한자를 여러 개 등록할 수는 있다.
+- **파일**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.json`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.json`<!-- @endplatform --> — 이 파일에만 저장되니 **백업 대상**이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 `clear` 를 쓰면 깨진 파일을 `.broken-날짜` 이름으로 남겨 둔 뒤 새로 시작한다.
 
-> This dictionary is for **hanja conversion**. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).
+> 이 사전은 **한자 변환용**이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.7)과는 다른 것이다.
 
-### 4.3 Special characters
+### 4.3 특수문자 입력
 
-In Korean mode, type a single jamo (consonant) and then press the Hanja key. The category depends on the consonant.
+한글 모드에서 자음(초성) 키 → 한자 키. 초성에 따라 카테고리가 달라진다.
 
-| Jamo | Category | Examples |
+| 초성 | 카테고리 | 예시 |
 |------|---------|------|
-| ㄱ | Symbols | `!`, `@`, `÷`, `≠`, `∞` |
-| ㄴ | Brackets | `「」`, `『』`, `≪≫` |
-| ㄷ | Math | `∂`, `∇`, `√`, `∫` |
-| ㄹ | Units | `＄`, `％`, `℃`, `Å` |
-| ㅁ | Shapes | `■`, `□`, `●`, `○` |
-| ㅂ | Lines | `─`, `│`, `┌`, `┐` |
-| ㅅ | Hangul jamo | `ㄱ`, `ㄴ`, `ㅏ` |
-| ㅇ | Circled | `①`, `ⓐ` |
-| ㅈ | Parenthesized Hangul | `㈀`, `㈁` |
-| ㅊ/ㅋ | Parenthesized digits | `⑴`, `⑵` |
-| ㅌ | Parenthesized letters | `⒜`, `⒝` |
-| ㅍ | Greek | `Α`, `β`, `γ` |
-| ㅎ | Misc | `●`, `♨`, `☏` |
+| ㄱ | 특수기호 | `!`, `@`, `÷`, `≠`, `∞` |
+| ㄴ | 괄호류 | `「」`, `『』`, `≪≫` |
+| ㄷ | 수학기호 | `∂`, `∇`, `√`, `∫` |
+| ㄹ | 단위기호 | `＄`, `％`, `℃`, `Å` |
+| ㅁ | 도형기호 | `■`, `□`, `●`, `○` |
+| ㅂ | 선문자 | `─`, `│`, `┌`, `┐` |
+| ㅅ | 한글 자모 | `ㄱ`, `ㄴ`, `ㅏ`, `ㅑ` |
+| ㅇ | 원문자 | `①`, `②`, `ⓐ` |
+| ㅈ | 괄호한글 | `㈀`, `㈁` |
+| ㅊ/ㅋ | 괄호숫자 | `⑴`, `⑵` |
+| ㅌ | 괄호영문 | `⒜`, `⒝` |
+| ㅍ | 그리스문자 | `Α`, `β`, `γ` |
+| ㅎ | 기타기호 | `●`, `♨`, `☏` |
 
-Example: type `ㅁ`, press Hanja, pick `2` from the shapes grid → `□` is committed.
+예: `ㅁ` 입력 → 한자 키 → 도형기호 그리드 → `2` 선택 → `□` 커밋.
 
-### 4.4 AutoTypeFix
+### 4.4 자동 오타 교정 (AutoTypeFix)
 
-Auto-recovers text typed in the wrong mode. Two directions:
+타자가 모드를 잘못 둔 채 친 글을 자동으로 되살리는 기능. 두 방향이 있다.
 
-- **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Complete English words such as `the` are never touched. Enter and Tab do not trigger a correction.
-- **Reverse (Korean→English)**: opposite — `ㅈㅁㅍㄷ` becomes `wave`.
+- **Forward (영→한)**: 한글 모드인 줄 알았는데 영문 모드라 `gksrmf`이 그대로 나가버린 경우 → 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 자동으로 `한글`로 교체. 영어 단어의 앞부분처럼도 보이는 입력(예: `thro` — throw 의 앞부분)은 다음 키를 기다리고, 이어서 스페이스를 누르면 그 시점에 교정한다(`thro␣` → `소개 `). `the` 같은 완전한 영어 단어는 건드리지 않는다. Enter·Tab 은 교정을 일으키지 않는다.
+- **Reverse (한→영)**: 반대로 `ㅗ디ㅣㅐ`처럼 한글로 영타를 친 경우 → `hello`로 교체.
 
-<!-- @platform:windows -->
-If you did not want a correction, press **`Ctrl+Z` right away, before any other key**, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app.
-<!-- @endplatform -->
-<!-- @platform:linux -->
-If you did not want a correction, delete the word and type it again. On Linux, `Ctrl+Z` right after an automatic correction is not reliable yet: on GNOME Wayland the app's own undo runs instead, and elsewhere the original text may not come back or the character before the word may be deleted too (known issue).
-<!-- @endplatform -->
+원하지 않는 교정이면 **다른 키를 치기 전에 바로 `Ctrl+Z`** 를 누른다. 친 글로 되돌아간다. 커서 앞이 교정된 낱말인지 확인할 수 없으면 `Ctrl+Z` 를 앱에 그대로 넘긴다.
 
-#### Suppression dictionary (Blacklist) — user learning
+#### 억제 사전 (Blacklist) — 사용자 학습
 
-When a particular word keeps getting corrected against your wishes:
+특정 단어가 매번 잘못 교정되면 UNIM이 알아서 학습한다.
 
-1. Press `BackSpace` to undo the correction and switch modes — UNIM marks the word as "Pending".
-2. The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as **Tentative**.
-3. In the GUI's "Suppressed Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.
+1. 교정 결과가 마음에 안 들어 `BackSpace`로 지우고 모드를 전환한다 → UNIM이 「의심 단어」로 표시(Pending).
+2. 같은 단어가 또 교정 시도되면 → **그 시도를 억제하고 동시에** 「승인 대기(Tentative)」로 등록.
+3. 설정 GUI 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성] 을 누르면 **Confirmed**(영구 억제), 기본 4시간 동안 재트리거가 없으면 **Inactive**(만료). 만료 시간은 1~12시간 사이로 조절할 수 있다. Inactive 항목은 마지막으로 걸린 지 30일이 지나면 목록에서 지워지고 같은 오타가 다시 나면 새로 학습된다.
 
 <!-- @platform:linux -->
-**Storage**: `~/.config/unim/typefix-blacklist.json`. The daemon hot-reloads on mtime change.
+**저장 위치**: `~/.config/unim/typefix-blacklist.json`. 데몬은 mtime 감시로 자동 리로드한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-**Storage**: `%APPDATA%\unim\typefix-blacklist.json`. Changes to the file are picked up automatically a moment later.
+**저장 위치**: `%APPDATA%\unim\typefix-blacklist.json`. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.
 <!-- @endplatform -->
 
-> **Auto-correction dictionary (reverse whitelist)** — new in 0.2.0. Select text and use a shortcut to call the `RegisterUserDictFromSelection` DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.
+> **자동 교정 사전 (역방향 화이트리스트)**: 0.2.0 신규. 텍스트 선택 후 단축키로 `RegisterUserDictFromSelection` DBus 메서드 호출 → 영어 사전 항목으로 등록. 설정 GUI 「자동 교정 사전」 페이지에서 추가/제거/수정.
 
-#### Toggle hotkeys — turn correction on/off with a single key
+#### 토글 단축키 — 지정한 키로 즉시 켜고 끄기
 
-A shortcut can turn AutoTypeFix on or off instantly. **The master toggle defaults to `Shift+F8`**; the forward- and reverse-only shortcuts are empty (assign them only if you want them). Three of them, set separately:
+키 하나로 자동 오타 교정을 바로 켜고 끌 수 있다. **전체 토글의 기본값은 `Shift+F8`** 이고, 순방향·역방향 전용 단축키는 비어 있다(필요한 사람만 지정). 세 가지를 각각 따로 둔다.
 
-- **Master toggle**: turns all of AutoTypeFix (the master switch) on/off.
-- **Forward toggle** (a.k.a. "정방향" in some Korean labels): turns only forward (English→Korean) correction on/off.
-- **Reverse toggle**: turns only reverse (Korean→English) correction on/off.
+- **전체 토글**: 자동 오타 교정 전체(마스터 스위치)를 켜고 끈다.
+- **순방향(=정방향) 토글**: 순방향(영→한) 교정만 켜고 끈다. (일부 GUI 라벨은 "정방향"으로 표기하지만 같은 뜻이다.)
+- **역방향 토글**: 역방향(한→영) 교정만 켜고 끈다.
 
 <!-- @platform:linux -->
-Set them from the CLI:
+CLI로 지정한다.
 
 ```bash
-# The default (master toggle = Shift+F8)
+# 기본값 (전체 토글 = Shift+F8)
 unim-cli config set auto-typefix-toggle-keys "Shift+F8"
 
-# Forward / reverse on F10 and F11 respectively
+# 순방향/역방향을 각각 F10, F11 로
 unim-cli config set auto-typefix-forward-toggle-keys F10
 unim-cli config set auto-typefix-reverse-toggle-keys F11
 
-# Multiple keys, comma-separated (any of them toggles)
+# 여러 키를 쉼표로 (그중 아무거나 누르면 토글)
 unim-cli config set auto-typefix-toggle-keys "Shift+F8,Ctrl+Left"
 
-# Clear — an empty value consumes no key
+# 해제 — 빈 값을 주면 어떤 키도 가로채지 않는다
 unim-cli config set auto-typefix-toggle-keys ""
 ```
-
-In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the **Master toggle** sits in the "Typo Correction" master group (next to the overall on/off switch), the **Forward toggle** in the "Forward" group, and the **Reverse toggle** in the "Reverse" group. Type a key name into each field; leave one empty to disable it.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Set them in the settings window — **Settings (§5) → Typo Correction → "Toggle hotkeys"**, which holds all three fields. Separate multiple keys with commas (`Shift+F8,Ctrl+Left`); leave a field empty to disable that shortcut.
+설정 창에서 지정한다 — **설정(§5) → 오타 교정 → 「토글 단축키」** 그룹의 세 칸에 원하는 키를 적는다. 여러 키를 쓰려면 쉼표로 구분하고(`Shift+F8,Ctrl+Left`), 쓰지 않으려면 칸을 비운다.
 <!-- @endplatform -->
 
-In the Slint settings app (`unim-settings`, including Windows) the three fields are gathered side by side in the **"Toggle hotkeys"** group on the **Type Correction** page (5.5).
+**설정 GUI(`unim-settings`, 5.5)** 에서는 세 칸이 **오타 교정** 페이지의 **「토글 단축키」** 그룹에 나란히 모여 있다.
 
-> - **Modifier combinations are supported** — write them as `Shift+F8`, `Ctrl+Left`, `Ctrl+Shift+F7` (`Ctrl`/`Control`, `Alt`, `Super`/`Win`/`Meta`, `Shift`; case- and order-insensitive). A bare name like `F10` fires on that key alone, as before. `+` is the canonical separator; when a spec contains no `+` at all, `-` is accepted too (`Ctrl-F8` = `Ctrl+F8`). Mixing them (`Ctrl+Shift-F8`) is invalid.
-> - **It fires only on an exact modifier match.** Combinations you did not configure (e.g. `Shift+F10` for the context menu) are not intercepted and reach the application unchanged.
-> - The default is `Shift+F8` — F9–F11 are avoided because some keyboards lose them to media functions or remapping (cut/copy/paste) before they reach the OS. It does not clash with the hanja/emoji key (bare `F9`), and an F9 combo like `Shift+F9` leaves the bare-`F9` popup intact.
-> - Key names must be ones UNIM knows, such as `F1`–`F12` (`ScrollLock`, `Pause`, `PrintScreen`, and `Menu` are not recognized). The CLI and the settings app warn about names they cannot parse when saving, and the daemon logs the parse failure — nothing is dropped silently.
-> - Clear the list (`""`) to disable a shortcut; it then consumes no key.
-> - On GNOME (Wayland), Ctrl/Alt/Super combinations such as `Ctrl+Left` work too — the UNIM extension forwards toggle combos to the engine (re-login after updating the extension).
-> - On Windows (TSF), combination specs behave exactly as on Linux — the default `Shift+F8` works as-is.
-> - Toggling only forward on while the master switch is off flips the flag but produces no correction until the master switch is on again (the master gates everything). The forward/reverse toggles change only each direction's flag.
-> - Accessibility note: with `toggle-announce-beep` enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — **on both Windows and Linux** (on Linux the daemon plays the tone via whichever of `paplay`/`pw-cat`/`aplay` it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in [4.1](#41-koreanenglish-mode-toggle).
+> - **수정자 조합을 쓸 수 있다** — `Shift+F8`, `Ctrl+Left`, `Ctrl+Shift+F7` 처럼 적는다(`Ctrl`/`Control`, `Alt`, `Super`/`Win`/`Meta`, `Shift`. 대소문자·순서 무관). 수정자 없이 `F10` 처럼 적으면 종전대로 그 키 단독으로만 발동한다. 구분자는 `+` 가 정식이고, `+` 가 하나도 없는 표기에서는 `-` 도 허용한다(`Ctrl-F8` = `Ctrl+F8`). 단, `Ctrl+Shift-F8` 처럼 혼용하면 무효다.
+> - **표기한 수정자가 정확히 눌렸을 때만** 발동한다. 그래서 지정하지 않은 조합(예: `Shift+F10` 컨텍스트 메뉴)은 UNIM 이 가로채지 않고 앱으로 그대로 간다.
+> - 기본값은 `Shift+F8` 이다 — F9~F11 은 미디어 키나 리매핑(잘라내기/복사/붙여넣기 등)으로 OS 에 도달하지 못하는 키보드가 있어 피했다. 한자/이모지 키(맨 `F9`)와는 키가 달라 충돌이 없고, `Shift+F9` 처럼 F9 조합을 지정해도 맨 `F9` 팝업은 그대로다.
+> - 키 이름은 `F1`~`F12` 처럼 UNIM 이 아는 이름이어야 한다(`ScrollLock`·`Pause`·`PrintScreen`·`Menu` 는 인식하지 않는다). 잘못 적으면 CLI 와 설정 앱이 저장 시 경고를 띄우고, 데몬 로그에도 파싱 실패가 기록된다 — 조용히 무시되지 않는다.
+> - 쓰지 않으려면 목록을 비운다(`""`). 그러면 그 단축키는 아무 키도 소비하지 않는다.
+> - GNOME(Wayland)에서는 `Ctrl+Left` 같은 Ctrl/Alt/Super 조합도 동작한다 — UNIM 확장이 토글 조합을 엔진으로 전달한다.
+> - Windows(TSF)에서도 조합 표기가 리눅스와 동일하게 동작한다 — 기본값 `Shift+F8` 그대로 쓰면 된다.
+> - 전체가 꺼진 상태에서 순방향만 토글로 켜도 실제 교정은 전체를 다시 켜야 발동한다(전체가 마스터 스위치). 순방향/역방향 토글은 각 방향의 플래그만 바꾼다.
+> - 접근성 참고: `toggle-announce-beep` 설정을 켜면 이 토글도 한/영 전환과 같은 차등 비프(켜짐=높은 음 2번/꺼짐=낮은 음 1번)로 상태를 알려 준다 — **Windows·Linux 공통**이다(리눅스는 daemon 이 `paplay`/`pw-cat`/`aplay` 중 PATH 에서 찾은 재생기로 소리를 낸다. 셋 다 없으면 무음 no-op). 기본값은 꺼짐 — [4.1 접근성 안내](#41-한영-모드-전환) 참고.
 
 <!-- @platform:linux -->
-##### Voice input toggle hotkey (Linux)
+##### 음성 입력 토글 단축키 (리눅스)
 
-Press **`Ctrl+Shift+Insert`** to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). Voice input needs the **`unim-voice` package, installed separately** (it is not part of the default install: `install.sh` asks once before installing whether to add it (`--with-voice` installs it without asking, `--no-voice` skips it without asking), or download `unim-voice_*.deb` / `unim-voice-*.rpm` from Releases and run `sudo apt install ./unim-voice_*.deb` / `sudo dnf install ./unim-voice-*.rpm`), and the speech model file is not in the package, so you download it once (see "Getting a recognition model" below). Also, the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with `unim-cli voice toggle` (`start` and `stop` also exist). While voice input is listening, pressing **`Esc`** also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.
+**`Ctrl+Shift+Insert`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh` 가 설치 직전에 함께 설치할지 한 번 묻고, `--with-voice` 는 묻지 않고 설치, `--no-voice` 는 묻지 않고 제외한다. 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 인식 모델 파일은 패키지에 들어 있지 않으니 처음 한 번 받아야 한다(아래 「인식 모델 받기」). 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
 
-**Typing a key stops voice input**: pressing a letter, number, symbol, Space, Backspace/Delete, Enter, Tab, an arrow key, Home/End, PageUp/PageDown, or a Ctrl/Alt/Super shortcut turns listening off. Text already entered stays, but the last part that has not been entered yet (speech still being recognised) is dropped. The key itself works as usual in the app and Korean composition is not interrupted. Moving to another input field or window also stops it. A lone Shift/Ctrl/Alt/Super, the Han/Eng and Hanja keys, F1-F12 and media/volume keys are ignored and it keeps listening. Mouse clicks: on GNOME (with the extension) a click inside the same field also stops it; on other setups only a click that moves to another field or window stops it (a click that merely moves the cursor inside the same field cannot be detected). To keep listening while you type, set "Voice Input -> When you type during voice input" to "Keep listening" in the settings app, or run `unim-cli config set voice-key-interrupt continue` (default `stop`).
+음성 입력 중에 **키를 치면 멈춘다**: 글자·숫자·기호, Space, Backspace/Delete, Enter, Tab, 방향키, Home/End, PageUp/PageDown, Ctrl/Alt/Super 와 함께 누르는 단축키를 치면 듣기를 끄고, 이미 입력된 글은 그대로 두되 아직 입력되지 않은 마지막 구간(인식 중인 말)은 버린다. 누른 키는 평소처럼 앱에 전달되고 한글 조합도 끊기지 않는다. 다른 입력칸이나 창으로 옮겨도 멈춘다. Shift·Ctrl·Alt·Super 단독, 한/영·한자 키, F1~F12, 미디어·볼륨 키는 무시하고 계속 듣는다. 마우스 클릭은 GNOME(확장)에서는 칸 안의 클릭도 멈추지만, 다른 환경에서는 다른 칸·창으로 옮기는 클릭만 멈춘다(같은 칸 안에서 커서만 옮기는 클릭은 감지하지 못한다). 키를 쳐도 계속 듣고 싶으면 설정 앱의 「음성 입력 → 음성 중 키를 치면」을 「계속 듣기」로 바꾸거나 `unim-cli config set voice-key-interrupt continue` 를 쓴다(기본 `stop`).
 
-The compute device that runs speech recognition is set in the settings app (Voice input, Compute device) or with `unim-cli config set voice-backend auto|gpu|cpu`. The default, `auto`, uses the GPU when there is a dedicated graphics card and the CPU otherwise, including on PCs with only integrated graphics (which are slower than the CPU; choose `gpu` to use them anyway). The CPU is just as accurate as the GPU but much slower (a few seconds for 10 seconds of speech). If the GPU cannot be used (no GPU, or the installed unim-voice was built without GPU support), the settings app locks this item and the CPU is used. A change takes effect the next time you turn voice input on.
+연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-The recognition engine and model are chosen in the settings app (Voice input, Recognition engine and Recognition model). The engine is the inference library that turns speech into text: `transcribe-cpp` (GGUF models) and `sherpa-onnx` (ONNX models, CPU only). The unim-voice in the release packages (deb, rpm and the Windows MSI) includes both. All downloadable models currently use `transcribe-cpp`, so `sherpa-onnx`, which has no model to choose, is left out of the engine lists in the settings app and the CLI (the engine stays so that models can be added later). Choosing an engine narrows the model list and the automatic choice to that engine's models, and choosing a model of another engine switches the engine to match. On the command line use `unim-cli config set voice-engine auto|transcribe-cpp` and `unim-cli config set voice-model <id>`; `unim-cli voice model list` shows the ids. A GGUF file placed in the model folder (below) can be chosen as the `local:<file name>` model. The default, `auto`, picks by the compute device actually used: Cohere Transcribe 2.0 on a dedicated graphics card, Qwen3-ASR 0.6B on a CPU (including PCs with only integrated graphics), and otherwise whichever downloaded model it finds. If the chosen model file is missing, automatic selection is used. A change takes effect the next time you turn voice input on.
+인식 엔진과 모델은 설정 앱의 「음성 입력 → 인식 엔진」「인식 모델」에서 고른다. 엔진은 음성을 글로 바꾸는 추론 라이브러리다. `transcribe-cpp`(GGUF 모델)와 `sherpa-onnx`(ONNX 모델, CPU 전용)가 있고, 배포 패키지(deb·rpm·Windows MSI)의 unim-voice 에는 둘 다 들어 있다. 지금 받을 수 있는 모델은 모두 `transcribe-cpp` 용이라, 고를 모델이 없는 `sherpa-onnx` 는 설정 앱과 CLI 의 엔진 목록에 나오지 않는다(엔진은 그대로 두어 앞으로 모델을 더할 수 있게 했다). 엔진을 고르면 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 그 모델의 엔진으로 맞춰진다. CLI 는 `unim-cli config set voice-engine auto|transcribe-cpp` 와 `unim-cli config set voice-model <id>` 다. 모델 id 는 `unim-cli voice model list` 로 본다. 모델 폴더(아래)에 GGUF 파일을 직접 넣으면 `local:<파일 이름>` 모델로 고를 수 있다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Qwen3-ASR 0.6B 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-A small **voice bar** (a microphone button and a gear button) stays on screen. The microphone button turns voice input on and off just like the hotkey; while listening, the bar grows into the big bar (sound level and recognized text) and shrinks back when done. You can drag the bar and it remembers its spot (pressing or dragging it never takes keyboard focus away from the field you are typing in). The gear button opens a small window where you can switch the **microphone**, the **microphone volume** (this changes the computer's input device volume itself), the **start/stop beep**, and the **compute device** right away. If you do not want the small bar, turn off the settings app's "Voice input, Show the voice bar on screen" (the big bar still appears while listening). The same items are available from the CLI: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false` (beep when voice input starts and stops), and `voice-microphone <device name>` (empty = system default; list names with `pactl list short sources`). If the chosen microphone is unplugged, the system default microphone is used. The microphone and beep settings are re-read every time voice input starts.
+화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
 ```bash
 unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 unim-cli voice toggle
 ```
 
-##### Getting a recognition model
+##### 인식 모델 받기
 
-Speech recognition runs **only on your computer**: neither your voice nor the recognized text leaves it. The internet is used once, to download the model file. If you turn voice input on with no model at all, the voice bar says "No voice model yet / Click to download in Settings", and clicking the bar opens the settings app.
+음성 인식은 **이 컴퓨터 안에서만** 돌아간다. 말소리도, 받아 적은 글도 밖으로 나가지 않는다. 인터넷은 모델 파일을 처음 받을 때 한 번만 쓴다. 모델이 하나도 없는 채로 음성 입력을 켜면 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜨고, 그 막대를 누르면 설정 앱이 열린다.
 
-| Model | Recommended for | Size | License |
+| 모델 | 이런 컴퓨터에 | 크기 | 라이선스 |
 |---|---|---|---|
-| **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | PCs with a dedicated graphics card (recommended; most accurate) | about 1.4 GB | Apache-2.0 |
-| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`, Q8_0) | CPU only, or integrated graphics only (recommended) | about 850 MB | Apache-2.0 |
-| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | Lightest and fastest | about 335 MB | Apache-2.0 |
-| **Qwen3-ASR 0.6B dysarthria** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | Tuned for dysarthric speech | about 690 MB | Apache-2.0 |
-| **Whisper large-v3-turbo dysarthria** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | Tuned for dysarthric speech | about 586 MB | MIT |
+| **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | 별도 그래픽카드가 있을 때 권장 · 정확도 우선 | 약 1.4GB | Apache-2.0 |
+| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`, Q8_0) | CPU 만 있거나 내장 그래픽뿐일 때 권장 | 약 850MB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | 가볍고 빠름 | 약 335MB | Apache-2.0 |
+| **Qwen3-ASR 0.6B 구음장애판** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | 구음장애 음성에 맞춤 | 약 690MB | Apache-2.0 |
+| **Whisper large-v3-turbo 구음장애판** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | 구음장애 음성에 맞춤 | 약 586MB | MIT |
+| **TinyASR** (`tinyasr-ko`) | 가장 작고 가벼움. 정확도는 Qwen3-ASR 0.6B 보다 낮음 | 약 40MB | GPL-3.0 이상 |
 
-The Cohere and Qwen3 models come from the `handy-computer` repositories on Hugging Face, and the dysarthria models from the official `PL-HFT` repositories. The automatic selection order is Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a graphics card, and Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU (Cohere 2.0 and Whisper dysarthria take more than ten times the speaking time on a CPU). The Qwen3 dysarthria model is not a candidate for `auto`; choose it in Recognition model. The two Qwen3 models and Whisper dysarthria accept at most 29.5 seconds at a time, so longer speech is split at pauses. The consent dialog shows the publisher's attribution notice (below) before the download. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
+Cohere·Qwen3 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소, TinyASR 은 GitHub 의 `dkaraush/tinyasr` 에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano, TinyASR 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, TinyASR, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
 
-The Cohere models write numbers as digits; the Qwen3 models sometimes write them as Korean words.
+Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은 「오 분」처럼 한글로 적을 때가 있다.
 
-- **Settings app**: under "Voice input", in "Recognition model files", press **"Download…"** next to a model. A consent dialog shows the model name, source, license, size and destination folder. Read it and press the "Download (size)" button to start. The model that suits this computer is marked "Recommended".
-- **CLI**: `unim-cli voice model list` shows the models and their state (not downloaded / interrupted / installed); `unim-cli voice model download <id>` downloads one. In a terminal it prints the same details and asks "download?"; where it cannot ask (scripts), add `--yes` to say you have read them.
-- **Folder**: `~/.local/share/unim/models/`. You may also drop a file with the same name in there yourself, and a model installed in a system folder shows as "installed (system)".
-- **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
-- **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
-- **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
-- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
+- **설정 앱**: 「음성 입력」 아래 「인식 모델 파일」에서 모델 옆 **「받기…」** 를 누른다. 동의창에 모델 이름·출처·라이선스·크기·저장 위치가 뜬다. 읽어 보고 「받기 (크기)」 를 누르면 시작한다. 이 컴퓨터에 알맞은 모델에는 「권장」 표시가 붙는다.
+- **CLI**: `unim-cli voice model list` 로 목록과 상태(받지 않음 / 받다 멈춤 / 설치됨)를 보고, `unim-cli voice model download <id>` 로 받는다. 터미널에서는 같은 내용을 보여 주고 「받을까요?」 하고 묻는다. 스크립트처럼 물어볼 수 없을 때는 내용을 확인했다는 뜻으로 `--yes` 를 붙인다.
+- **저장 위치**는 `~/.local/share/unim/models/` 다. 이 폴더에 같은 이름의 파일을 직접 넣어 둬도 되고, 시스템 폴더에 설치된 모델은 「설치됨 (시스템)」 으로 보인다.
+- **이어 받기**: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.
+- **지우기**: 설정 앱의 「지우기」, 또는 `unim-cli voice model remove <id>` (물어보지 않으려면 `--yes`). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.
+- **프록시**를 쓰는 환경이면 `HTTPS_PROXY` 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.
+- 데이터 요금제(모바일 핫스팟 등)라면 약 40MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
 
 ```bash
 unim-cli voice model list
-unim-cli voice model download cohere-transcribe-2.0-nano      # or cohere-transcribe-2.0
+unim-cli voice model download cohere-transcribe-2.0-nano      # 또는 cohere-transcribe-2.0
 unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
-If the download fails, see [Troubleshooting: voice model](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
 
-##### Per-model options
+##### 모델별 옵션
 
-In the settings app, pick a model under Voice input, Model options, and that model's options appear below it. Options the model does not support are hidden. Changes take effect the next time voice input starts.
+설정 앱 「음성 입력 → 모델 옵션」에서 모델을 고르면 그 모델의 옵션이 아래에 뜬다. 모델이 지원하지 않는 옵션은 보이지 않는다. 바꾼 값은 다음에 음성 입력을 켤 때부터 들어간다.
 
-| Option | Values | Default | Shown for |
+| 옵션 | 값 | 기본 | 보이는 모델 |
 |---|---|---|---|
-| Punctuation | Keep · Remove at sentence end · Remove all | Keep | All models |
-| Transcription language | Korean · English · Auto-detect | Korean | Cohere 2.0 · Nano · Qwen3 0.6B base (the dysarthria models are Korean only) |
-| Number conversion | Model default · On · Off | Model default | Models with a number conversion switch (none in the catalog today; shown for models you add yourself) |
+| 문장부호 | 그대로 · 문장 끝만 지우기 · 모두 지우기 | 그대로 | 모든 모델 |
+| 받아쓰기 언어 | 한국어 · 영어 · 자동 판별 | 한국어 | Cohere 2.0 · Nano · Qwen3 0.6B 기본판 (구음장애판은 한국어만) |
+| 숫자 변환 | 모델 기본 · 켬 · 끔 | 모델 기본 | 숫자 변환 스위치가 있는 모델(지금 카탈로그에는 없고 직접 넣은 모델에만 보인다) |
+| 키워드 쓰기 | 켬 · 끔 | 켬 | 키워드를 받는 모델(아래 [음성 키워드](#음성-키워드)) |
 
-If a period at the end of every pause gets in the way, choose Remove at sentence end. Commas and points between digits (`3,000`, `1.5`) are kept. From the CLI:
+말을 쉴 때마다 문장 끝에 마침표가 찍히는 것이 거슬리면 「문장 끝만 지우기」를 고른다. 숫자 사이의 쉼표·점(`3,000`, `1.5`)은 지우지 않는다. CLI 로는 다음처럼 정한다.
 
 ```bash
-unim-cli voice model option qwen3-asr-0.6b                          # current values and choices
+unim-cli voice model option qwen3-asr-0.6b                          # 지금 값과 고를 수 있는 값
 unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
 unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+unim-cli voice model option qwen3-asr-0.6b --keywords off           # on · off
 ```
 
-###### Attribution notice for the dysarthria models
+##### 음성 키워드
 
-The two dysarthria models are for dictation, transcription support and research. They are not to be used alone for clinical or diagnostic purposes. The publisher (PL-HFT) requires the following notice, reproduced verbatim in Korean (an English version is in section 7 of each model card).
+이름, 모임 이름, 전문 용어처럼 자주 잘못 알아듣는 낱말을 적어 두면 인식 모델에 미리 알려 준다. 설정 앱 「음성 입력 → 음성 키워드」에 넣고, 쉼표로 여러 개를 한 번에 넣을 수 있다. 바꾼 목록은 다음에 음성 입력을 켤 때부터 쓴다.
+
+| 모델 | 키워드 |
+|---|---|
+| Qwen3-ASR 0.6B, Qwen3 구음장애판, Whisper 구음장애판, TinyASR | 쓴다 |
+| Cohere Transcribe 2.0, 2.0 Nano | 쓰지 못한다(모델에 키워드를 받는 자리가 없다) |
+
+- 100개까지, 한 개는 40자까지 넣을 수 있다. 다만 Whisper 와 TinyASR 은 앞에서부터 일부만 쓰므로 중요한 낱말을 먼저 넣는다.
+- 키워드는 힌트일 뿐이라 넣어도 틀릴 수 있다. 평소 말하지 않는 낱말만 넣어 두면 오히려 조금 더 틀릴 수 있으니, 자주 말하는데 잘못 알아듣는 낱말만 넣는다.
+- 키워드는 `config.json` 에 저장되고 이 컴퓨터 안의 인식 모델에만 넘어간다.
+
+```bash
+unim-cli voice keyword add 가치이룸센터 "운영위원회, D-Bus"
+unim-cli voice keyword list
+unim-cli voice keyword remove D-Bus
+unim-cli voice keyword clear --yes
+```
+
+###### 구음장애판 모델 출처 고지
+
+구음장애판 두 모델은 받아쓰기·전사 보조·연구용이다. 임상·진단에 단독으로 쓰지 않는다. 배포처(PL-HFT)가 정한 고지 문구는 다음과 같다.
 
 > [음성인식 모델 및 학습 데이터 출처 고지]
 > - 사용 모델: PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF)
@@ -920,96 +946,95 @@ The two dysarthria models are for dictation, transcription support and research.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-##### Voice input (Windows)
+##### 음성 입력 (Windows)
 
-Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. Since 0.5.2 it is **installed together with UNIM** (up to 0.5.1 it was a separate installer). It is for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Use the settings app. `unim-cli` also ships on Windows since 0.5.1 and can download models and change settings, but `voice toggle/start/stop` do not work on Windows; use the hotkey or the voice bar.
+Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 0.5.2 부터 **UNIM 에 함께 설치된다**(0.5.1 까지는 별도 설치 파일이었다). **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. `unim-cli` 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(`voice toggle/start/stop`)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.
 
-1. Install UNIM. Voice input comes with it; the voice bar and hotkey do not appear until you download a recognition model. If the separate "UNIM Voice Input" of 0.5.1 or older is installed, upgrading UNIM removes it and installs the new version in its place. Downloaded models and settings are kept. **Do not install an old `unim-voice-<version>-x64.msi` again**; it can replace new files with old ones.
-2. **Restart apps that were already running** (or sign out and back in, or reboot). Apps that were running while you installed or updated UNIM keep the old input-method DLL until restarted, so they may not receive dictated text.
-3. In the settings app, on the Voice Input page, press **Download…** next to a model under **Recognition model files** to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in `%LOCALAPPDATA%\unim\models\`. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Qwen3-ASR 0.6B (Q8_0, about 850 MB) is used. The voice bar appears a few seconds after the download finishes. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).
+1. UNIM 을 설치한다. 음성 입력도 함께 들어가며, 인식 모델을 받기 전까지는 음성 막대와 단축키가 나타나지 않는다. 0.5.1 까지의 별도 「UNIM Voice Input」 이 깔려 있으면 UNIM 을 올릴 때 자동으로 지우고 새 것으로 바꾼다. 받아 둔 모델과 설정은 그대로다. **옛 `unim-voice-<버전>-x64.msi` 를 다시 설치하지 않는다** — 새 파일이 옛 파일로 바뀔 수 있다.
+2. **이미 켜져 있던 앱은 다시 켠다**(또는 로그아웃 후 다시 로그인하거나 재부팅한다). UNIM 을 설치하거나 업데이트했을 때 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 써서 음성 글자가 들어가지 않을 수 있다.
+3. 설정 앱의 「음성 입력」 페이지에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 받기가 끝나면 몇 초 안에 음성 막대가 나타난다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).
 
-**Using it**: toggle it with the default hotkey **`Ctrl+Shift+Insert`** (works in Korean and English mode). `Esc` also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").
+**쓰는 법**: 기본 단축키 **`Ctrl+Shift+Insert`** 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 `Esc` 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).
 
-- **Dictated text is not entered into password fields**, including Chromium password fields. This is intended.
-- Text is also not entered when no text field is focused, when the foreground window has changed, or when a single result is longer than 4096 characters.
-- If the microphone is blocked by Windows privacy settings, the voice bar shows a notice. Click it to open the Windows microphone privacy settings and allow microphone access.
-- If voice input does not work, see [Troubleshooting — Voice input (Windows)](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
+- **비밀번호 칸에는 넣지 않는다.** 크로미엄 계열 앱의 비밀번호 칸도 마찬가지이며, 의도된 동작이다.
+- 입력 중인 칸이 없거나 앞 창이 바뀐 경우, 한 번에 4096 글자를 넘는 경우에도 글을 넣지 않는다.
+- 마이크가 Windows 개인 정보 설정으로 막혀 있으면 음성 막대에 안내가 뜬다. 안내를 누르면 Windows 의 마이크 개인 정보 설정이 열리니 앱의 마이크 접근을 허용한다.
+- 음성 입력이 안 될 때는 [트러블슈팅 — 음성 입력(Windows)](../troubleshooting/README.md#15-2-windows--음성-입력이-안-된다)을 본다.
 <!-- @endplatform -->
 
-#### Password-field auto-protection
+#### 비밀번호 필드 자동 보호
 
-In password and PIN fields, AutoTypeFix **turns off automatically.** When the app reports "this field is a password" (`content_purpose`), UNIM stops both forward and reverse correction while you are in that field, and also clears any keystroke-observation buffer and undo history already accumulated. This keeps a password typed like `dkssud` from being auto-corrected into Korean and corrupted.
+비밀번호·PIN 입력 칸에서는 자동 오타 교정이 **자동으로 꺼진다.** 앱이 "이 칸은 비밀번호"라고 알려 주면(`content_purpose`) UNIM 은 그 칸에 머무는 동안 순방향·역방향 교정을 모두 멈추고, 이미 쌓인 키 관측 버퍼·되돌리기 기록도 지운다. 덕분에 `dkssud`처럼 친 비밀번호가 한글로 자동 교정돼 값이 깨지는 일이 없다.
 
-- It returns to normal the moment you leave the field. Any on/off state you set manually is preserved — password protection is only a temporary safety layer laid on top of it.
+- 칸을 벗어나면 즉시 원래대로 돌아온다. 수동으로 토글해 둔 켜짐/꺼짐 상태는 그대로 유지된다 — 비밀번호 보호는 그 위에 잠깐 덮이는 안전장치일 뿐이다.
 <!-- @platform:linux -->
-- This protection works when the app reports the field as a password. Some environments do not report it (legacy XIM apps, and some Wayland compositors/web forms that do not send content-purpose), so auto-detection may fail there → see [FAQ](../faq/README.md) Q9.
-- **Reports are wanted.** Which applications report password fields correctly, and which do not, is not yet well mapped — on Linux and Windows alike — so per-application handling is incomplete. If you find an app where correction fires inside a password field, report it with the **app name and version** on [GitHub Issues](https://github.com/from104/unim/issues) and it can be added to the handled list.
+- 이 보호는 앱이 비밀번호 칸임을 알려 줄 때 동작한다. 알려 주지 않는 일부 환경(XIM 레거시 앱, content-purpose 를 보내지 않는 일부 Wayland 컴포지터·웹폼)에서는 자동 감지가 안 될 수 있다 → [FAQ](../faq/README.md) Q9 참고.
+- **제보 바란다.** 어떤 앱이 비밀번호 칸을 제대로 알려 주고 어떤 앱이 안 알려 주는지, 아직 사례가 충분히 모이지 않았다. 리눅스·Windows 양쪽 다 마찬가지라 앱별 대응이 다 들어가 있지 못하다. 비밀번호 칸에서 교정이 발동하는 앱을 만나면 **앱 이름·버전**과 함께 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 주면 그 앱을 대응 목록에 넣을 수 있다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- This protection works when the app reports the field as a password. Some apps do not report it (programs that handle input themselves, and some web forms that do not mark the field as a password), so auto-detection may fail there → see [FAQ](../faq/README.md) Q9.
-- **Reports are wanted.** Which applications report password fields correctly, and which do not, is not yet well mapped — on Windows and Linux alike — so per-application handling is incomplete. If you find an app where correction fires inside a password field, report it with the **app name and version** on [GitHub Issues](https://github.com/from104/unim/issues) and it can be added to the handled list.
+- 이 보호는 앱이 비밀번호 칸임을 알려 줄 때 동작한다. 알려 주지 않는 앱(자체 입력 처리를 하는 일부 프로그램, 비밀번호임을 표시하지 않는 일부 웹 폼)에서는 자동 감지가 안 될 수 있다 → [FAQ](../faq/README.md) Q9 참고.
+- **제보 바란다.** 어떤 앱이 비밀번호 칸을 제대로 알려 주고 어떤 앱이 안 알려 주는지, 아직 사례가 충분히 모이지 않았다. 리눅스·Windows 양쪽 다 마찬가지라 앱별 대응이 다 들어가 있지 못하다. 비밀번호 칸에서 교정이 발동하는 앱을 만나면 **앱 이름·버전**과 함께 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 주면 그 앱을 대응 목록에 넣을 수 있다.
 <!-- @endplatform -->
 
-### 4.5 Auto-English-Mode
+### 4.5 자동 영문 모드 전환 (Auto-English-Mode)
 
-Opt-in feature for vim command mode (`Esc`), CLI slash commands (`/`), etc. Off by default.
+vim 명령 모드(`Esc`), CLI 슬래시 명령(`/`) 같은 비한글 컨텍스트에 들어갈 때 자동으로 영문으로 전환되게 하는 **opt-in** 기능. 기본 비활성.
 
-- Enable: GUI → "Keys & Switching" page → "Auto-English-Mode" card → toggle ON.
-- Trigger keys: defaults to `Escape`, `Slash`. Add virtual names like `ShiftSemicolon` (:) or `ShiftSlash` (?) if you need them.
-- Behavior: in Korean mode, pressing a trigger key (1) commits the current preedit, (2) permanently switches to English mode, (3) forwards the trigger key itself to the application.
+- 활성화: 설정 GUI → 「키·전환」 페이지 → 「자동 영문 전환」 카드 → `자동 영문 전환 사용` ON.
+- 트리거 키: 기본은 `Escape`, `Slash`. 필요 시 `ShiftSemicolon`(:), `ShiftSlash`(?) 같은 가상 이름을 추가.
+- 동작: 한글 모드에서 트리거 키를 누르면 (1) 조합 commit → (2) 영문 모드로 영구 전환 → (3) 트리거 키 자체는 그대로 앱에 전달.
 
-> If your toggle key collides with a trigger key, the toggle wins (its branch comes first in `press_key`). Password fields are unaffected (they force English already).
+> 한/영 토글 키와 트리거 키가 겹치면 토글 분기가 우선이라 자동 전환이 발동하지 않는다. 비밀번호 필드는 이미 강제 영문이라 영향 없음.
 
-> **Trigger spelling**: write triggers as `key:<key name>` or `char:<character>` (e.g. `key:Escape`, `char:/`). The older prefix-less form (`Escape`) is still recognized, and modifier combinations such as `key:Ctrl+B` are allowed. The CLI and the settings app warn about specs they cannot parse when saving, and the daemon logs the parse failure — nothing is dropped silently.
+> **트리거 표기**: `key:<키이름>` / `char:<문자>` 형식으로 적는다(예: `key:Escape`, `char:/`). 접두사 없는 옛 표기(`Escape`)도 그대로 인식하고, `key:Ctrl+B` 같은 수정자 조합도 쓸 수 있다. 잘못 적으면 CLI 와 설정 앱이 저장 시 경고를 띄우고, 데몬 로그에도 파싱 실패가 기록된다 — 조용히 무시되지 않는다.
 
-### 4.6 Word-unit commit (composition-commit granularity)
+### 4.6 단어 단위 입력 (조합 확정 단위)
 
-By default, UNIM commits **per syllable** — a syllable is finalized as soon as it is complete. Set this to **word unit** instead and composition accumulates as underlined preedit through a word boundary (space, punctuation) before committing all at once. `BackSpace` during composition still steps back one jamo at a time, and this meshes more naturally with AutoTypeFix's reverse correction (4.4).
+기본은 **음절 단위** 확정 — 한 글자가 완성되면 바로 확정된다. **단어 단위**로 두면 스페이스·구두점 같은 단어 경계까지 조합을 밑줄(preedit) 로 누적했다가 한 번에 확정한다. 조합 도중 `BackSpace` 는 자모 단위로 되돌아가고, 자동 오타 교정(4.4)의 역방향 교정과도 더 자연스럽게 맞물린다.
 
-There are three values.
+세 가지 값이 있다.
 
-- **Syllable**: always commit per syllable. Most predictable.
-- **Word**: accumulate per word in every target app.
-- **Smart (default)**: word-unit only in apps listed in `word-mode-apps`, syllable-unit everywhere else. The default list is just `winword.exe` (Windows), so on Linux, with nothing added, this is effectively **syllable-unit with no regression**.
+- **음절 (syllable)**: 항상 음절 단위 확정. 가장 예측 가능.
+- **단어 (word)**: 모든 대상 앱에서 단어 단위 누적.
+- **스마트 (smart, 기본)**: `word-mode-apps` 목록에 등록된 앱에서만 단어 단위, 그 외에는 음절 단위. 기본 목록은 `winword.exe`(Windows) 뿐이라 리눅스에서는 **아무것도 등록하지 않으면 사실상 음절 단위**로 동작한다(무회귀).
 
-> **This does not apply to English input — by design.** The commit unit governs **Hangul
-> composition** only. So when you mix the two, only the Hangul stretches are underlined and
-> English commits the moment you type it. Uneven underlining is that, not a broken setting.
+> **영문 입력에는 적용되지 않는다 — 의도된 동작이다.** 확정 단위는 **한글 조합**에만 걸린다.
+> 그래서 한영을 섞어 쓰면 한글 부분에만 밑줄이 생기고 영문은 친 즉시 확정된다. 밑줄이
+> 들쭉날쭉해 보이는 건 그 때문이지 설정이 잘못된 게 아니다.
 >
-> The underline under Hangul shows a **composition in progress** — `ㅎ+ㅏ+ㄴ` becoming `한`.
-> English has nothing to compose, since one key is already one letter, and so nothing to show.
-> Underlining English too would make the application treat those letters as "not yet committed",
-> which **stops autocomplete, spell check, and live search, and breaks single-letter shortcuts**
-> (keys like `j` or `t` in browsers and editors). It costs a lot and gains nothing, so it is not done.
+> 한글의 밑줄은 `ㅎ+ㅏ+ㄴ` 이 모여 `한` 이 되는 **조합 과정**을 보여주는 표시다. 영문은
+> 키 하나가 곧 글자 하나라 조합할 것이 없어 표시할 것도 없다. 영문까지 밑줄로 묶으면
+> 앱이 그 글자를 "아직 확정되지 않은 것"으로 취급해 **자동완성·맞춤법 검사·실시간 검색이
+> 멈추고, 한 글자짜리 단축키(브라우저·편집기의 `j`·`t` 같은 키)가 먹히지 않는다.** 얻는 것
+> 없이 잃는 것만 커서 적용하지 않는다.
 
-> **Legacy-input apps on Windows do not support word mode.** Apps that take input through IMM32,
-> such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
-> That path handles only one composing character, so a whole word left in composition breaks the
-> display or ends the composition. These apps draw the composing character themselves, so it may
-> appear as an inverted block instead of an underline.
+> **Windows 의 옛 입력 방식 앱은 단어 단위가 되지 않는다.** 카카오톡·한글(한컴)·텔레그램처럼
+> IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조합된다. 이 방식은 조합 중 글자를
+> 한 자만 다룰 수 있어 단어 전체를 조합 상태로 두면 표시가 깨지거나 조합이 끊긴다. 조합 중
+> 글자는 앱이 직접 그리므로 밑줄 대신 반전 블록으로 보일 수 있다.
 
-**Turning it on**
+**켜는 법**
 
 <!-- @platform:linux -->
 ```bash
-# Global word-unit
+# 전역 단어 단위
 unim-cli config set commit-unit word
 
-# Smart + specific apps only (e.g. LibreOffice)
+# 스마트 + 특정 앱만 단어 단위 (예: LibreOffice)
 unim-cli config set commit-unit smart
 unim-cli config set word-mode-apps "winword.exe,soffice"
 
 unim-cli config set hanja-output-format hangul-hanja
 ```
 
-In the settings GUI, pick it from the **Korean commit unit** combo on the Input Behavior page. `word-mode-apps` is edited under "Word-mode apps" on the same page or via CLI/`config.json` (exact match, case-insensitive). Example Linux app ID: LibreOffice is `soffice` — app IDs can be checked in the log when Mode share is set to Per-app.
+설정 GUI 에서는 「입력 동작」 페이지의 **한글 확정 단위** 콤보에서 고른다. `word-mode-apps` 는 같은 페이지의 「단어 모드 앱」 또는 CLI/`config.json` 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice `soffice`, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Pick it from the **Korean commit unit** combo on the **Input Behavior** page of the settings window (§5).
+설정 창(§5)의 「입력 동작」 페이지에서 **한글 확정 단위** 콤보로 고른다.
 
-With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`)** and every other app stays syllable-unit. To add another app, put its **executable name** in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → **Details** tab.
+**스마트**(기본)로 두면 **MS Word(`winword.exe`)에서만** 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 **실행 파일 이름**을 「단어 모드 앱」 목록에 추가한다(정확히 일치해야 하며 소문자로 적는다). 실행 파일 이름은 작업 관리자 → **세부 정보** 탭에서 확인할 수 있다.
 
-`%APPDATA%\unim\config.json` is safe to edit by hand; it is picked up shortly after saving. The relevant part (`commit_unit` is `Syllable` / `Word` / `Smart`, `hanja_output_format` is `Hanja` / `HangulHanja` / `HanjaHangul`, both capitalized):
+`%APPDATA%\unim\config.json` 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(`commit_unit` 은 `Syllable` / `Word` / `Smart`, `hanja_output_format` 은 `Hanja` / `HangulHanja` / `HanjaHangul`, 둘 다 대문자로 시작).
 
 ```json
 {
@@ -1024,484 +1049,620 @@ With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`
 ```
 <!-- @endplatform -->
 
-**When it doesn't apply (safety net)**
+**적용되지 않는 경우 (안전장치)**
 
 <!-- @platform:linux -->
-- **Terminals** (ghostty, kitty, wezterm, alacritty, foot, gnome-terminal, konsole, xterm, etc.): preedit is fragile there, so it's always syllable-unit.
-- **XIM** (legacy xterm-family apps): structurally cannot support word-unit — always syllable-unit.
-- **Pure Wayland / Flatpak/Snap (ibus)**: app identification isn't available yet, so these are currently excluded (syllable-unit).
-- **With moachigi (chord input) enabled**: incompatible with word-unit, so it always falls back to syllable-unit.
+- **터미널** (ghostty·kitty·wezterm·alacritty·foot·gnome-terminal·konsole·xterm 등): preedit 이 취약해 항상 음절 단위.
+- **XIM** (xterm 계열 레거시 앱): 구조적으로 단어 단위 불가 — 항상 음절 단위.
+- **순수 Wayland·Flatpak/Snap(ibus)**: 앱 식별이 안 돼 현재는 제외(음절 단위).
+- **모아치기(동시치기)** 를 켠 상태: 단어 단위와 양립하지 않아 항상 음절 단위로 동작한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- **Apps not in the "Word-mode apps" list** (while on Smart): syllable-unit. In other words, out of the box nothing but MS Word is affected.
-- **With moachigi (chord input) enabled**: incompatible with word-unit, so it always falls back to syllable-unit.
+- **「단어 모드 앱」 목록에 없는 앱**(스마트 모드일 때): 음절 단위로 동작한다. 즉 기본 상태에서는 MS Word 외에는 영향이 없다.
+- **모아치기(동시치기)와는 함께 쓰지 않는다**: Windows 에서는 저절로 음절 단위로 바뀌지 않으므로, 모아치기를 켰으면 확정 단위를 「음절」로 둔다.
+- **옛 입력 방식(IMM32)으로 입력받는 앱**(카카오톡·한글(한컴)·텔레그램 등): 확정 단위를 「단어」로 정해도 음절 단위로 동작한다.
 <!-- @endplatform -->
 
-> In word-unit mode, AutoTypeFix's reverse correction (Korean→English) only replaces the composition — it never touches already-committed text. In all of the excluded cases above, UNIM automatically falls back to syllable-unit, so it's safe to leave word-unit turned on without worrying about data loss.
+> 단어 단위에서 자동 오타 교정 역방향(한→영)은 조합만 교체하고 앞선 확정 텍스트는 건드리지 않는다. 위 비대상 경우에는 자동으로 음절 단위로 내려가므로 데이터 손실 걱정 없이 켜 두어도 된다.
 
 ---
 
-### 4.7 Text snippets (abbreviations)
+### 4.7 상용구 (약어로 긴 글 넣기)
 
-Register text you use often under a short abbreviation, then type the abbreviation followed by `..` to replace it with that text. For example, if `mail` holds your e-mail address, `mail..` becomes the address.
+자주 쓰는 글을 짧은 약어로 등록해 두고, 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다. 예: 약어 `메일` 에 이메일 주소를 등록했다면 `메일..` 이 주소로 바뀐다.
 
-| Task | How |
+| 하고 싶은 일 | 방법 |
 |------|------|
-| Add | Press `Ctrl+Shift+F8` to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too |
-| Use | `abbreviation..` — the abbreviation must follow a space, a line start or punctuation other than `_` |
-| Undo | `Shift+Backspace` right after the replacement. Once you type another key it can no longer be undone |
+| 등록 | `Ctrl+Shift+F8` 로 등록 창을 연다. 글을 선택하고 누르면 그 글이 약어 칸에 들어간다. 설정 앱 「상용구」 페이지에서도 된다 |
+| 쓰기 | `약어..` — 약어 앞은 공백·줄 시작·구두점(밑줄 `_` 제외)이어야 한다 |
+| 되돌리기 | 바뀐 직후 `Shift+Backspace`. 다른 키를 치고 나면 되돌릴 수 없다 |
 
-- With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.
-- They are off in password fields. Abbreviations and texts are never logged.
-- An abbreviation is 2 to 32 characters and cannot contain `.` or spaces. The text can be up to 10,000 characters and span several lines.
-- Command line: `unim-cli snippet add mail "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export file.tsv`.
+- 등록한 항목이 없으면 아무 일도 하지 않는다. 자동 오타 교정보다 먼저 적용된다.
+- 비밀번호 칸에서는 꺼진다. 약어와 내용은 로그에 남기지 않는다.
+- 약어는 2~32자이며 `.` 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.
+- 명령줄: `unim-cli snippet add 메일 "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export 파일.tsv`.
 <!-- @platform:windows -->
-- IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) never show committed text to the input method, so UNIM remembers what you just typed. In these apps type the two dots of `..` within 0.25 seconds of each other, and do not move or press the mouse while typing the abbreviation. Texts with line breaks or tabs, or longer than 500 characters, do not expand.
-- Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.
+- 카카오톡·한글(한컴)·텔레그램 같은 IMM32 앱은 확정된 글을 입력기에 보여 주지 않으므로, 방금 친 글을 기억해 바꾼다. 이런 앱에서는 `..` 의 두 점을 0.25초 안에 이어 치고, 약어를 치는 도중에 마우스를 움직이거나 누르지 않아야 한다. 줄바꿈·탭이 든 내용과 500자가 넘는 내용은 바뀌지 않는다.
+- WinForms 등 표준 옛 입력란에서는 바뀌지 않는다. 바뀌지 않을 때 친 글은 그대로 남는다.
 <!-- @endplatform -->
+
+### 4.8 숫자패드로 한글 입력 (천지인·나랏글·스카이)
+
+휴대폰 자판으로 숫자패드에서 한글을 친다. 설정 앱 「자판」의 「숫자패드 자판」에서 자판을 고르면 켜진다. 본 한글 자판은 그대로 쓸 수 있다.
+
+숫자패드의 7·8·9 가 휴대폰의 맨 윗줄(1·2·3)이다. 천지인에서 「한」은 `2` `2` `7` `8` `5` 다. 「글쇠 배치」를 「숫자 맞춤」으로 바꾸면 숫자가 휴대폰과 같아진다.
+
+| 숫자패드 글쇠 | 하는 일 |
+|------|------|
+| `0`~`9` `.` `*` | 자판의 열두 글쇠. 설정 화면의 그림에 각 글쇠의 글자가 나온다 |
+| `+` | 조합 중이면 확정, 아니면 공백. 같은 글쇠로 새 글자를 시작할 때 쓴다(천지인 「각」 뒤에 「가」) |
+| `-` | 한 번 누른 것을 되돌린다. 조합 중이 아니면 앞 글자를 지운다 |
+| `/` | 한/영 전환. 영문에서는 아래의 영문 배열로 친다 |
+| `Enter` | 줄 바꿈 |
+
+- `Ctrl+Shift+F11` 로 숫자패드 글자 입력을 켜고 끈다. 끄면 한글·영문 모두 숫자가 들어간다. 고른 자판은 꺼도 남고, 고르지 않았으면 천지인으로 켜진다. 트레이·GNOME 패널·Windows 언어 표시 메뉴의 「숫자패드」에서도 켜고 끄거나 자판을 고른다. 단축키는 설정 앱 「숫자패드 입력 단축키」에서 바꾸며 비우면 쓰지 않는다.
+- 치는 동안 화면 구석에 배열이 비치는 작은 창으로 뜬다. `Num Lock` 을 빠르게 두 번 누르거나 창의 「−」를 누르면 작은 단추로 접히고, 다시 하면 펴진다. 맨 윗줄에서 「−」를 뺀 곳을 끌면 자리가 옮겨진다. 창의 글쇠를 눌러 칠 수도 있다. 맨 윗줄의 자판 이름을 누르면 한글 자판(천지인·나랏글·스카이)을 고르는 목록이 펴진다. 띄우지 않으려면 설정 「배열을 작은 창으로 보기」를 끈다.
+- 실제 숫자패드에서 누른 글쇠가 이 창의 제자리에서 켜진다. 비밀번호 칸에서는 켜지지 않는다. 끄려면 화면 키보드 「설정」의 「실제로 누른 글쇠 비추기」를 끈다. 창이 비치는 정도는 설정 앱의 「작은 창의 투명도」(50~100%)로 정한다.
+<!-- @platform:linux -->
+- 이 창은 화면 키보드(`unim-osk`) 꾸러미에 들어 있다. Wayland 에서 `Num Lock` 두 번은 키보드에 Num Lock 표시등이 있어야 알아챈다.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- Windows 에서는 글을 넣을 칸이 없어도 숫자패드로 글자를 치는 모드이고 NumLock 이 켜져 있으면 이 창이 보인다.
+<!-- @endplatform -->
+- NumLock 이 켜져 있을 때만 동작한다. 비밀번호 칸에서는 숫자가 들어간다.
+- 한자·기호 후보가 열려 있으면 숫자는 후보 번호, `0` 은 다음 쪽, `/` 는 취소다.
+- 「쉬었다 치면 새 글자로」에서 시간을 정하면 그만큼 쉬었다 누를 때 같은 글쇠도 새 글자가 된다.
+- 자동 오타 교정은 숫자패드로 친 글을 고치지 않는다.
+<!-- @platform:windows -->
+- 카카오톡이나 콘솔처럼 두 글자를 함께 조합할 수 없는 앱에서는 받침이 되는 자음이 먼저 나온다.
+<!-- @endplatform -->
+
+#### 숫자패드로 영문 입력
+
+숫자패드 글자 입력을 켜 두면 영문 모드에서 숫자패드가 휴대폰 글쇠판이 된다. 따로 켤 것은 없다. 숫자를 치려면 숫자패드 글자 입력을 끄거나(`Ctrl+Shift+F11`) 본 자판의 숫자 줄을 쓴다.
+
+| 숫자패드 글쇠(자리 맞춤) | 하는 일 |
+|------|------|
+| `8` `9` `4` `5` `6` `1` `2` `3` | abc, def, ghi, jkl, mno, pqrs, tuv, wxyz. 거듭 누르면 다음 글자로 바뀌고 끝에 그 글쇠의 숫자가 나온다 |
+| `7` | `'` `-` `@` `/` `:` `_` `"` `(` `)` 와 숫자 |
+| `.` | `.` `,` `?` `!` |
+| `0` | 띄어쓰기. 한 번 더 누르면 숫자 0 |
+| `*` | 치는 중인 글자의 대소문자를 바꾼다. Caps Lock 이 켜져 있으면 처음부터 대문자다 |
+| `+` | 치는 중인 글자를 확정한다. 같은 글쇠의 글자를 이어 칠 때 쓴다(「cab」). 치는 글자가 없으면 공백 |
+| `-` | 치는 중인 글자나 앞 글자를 지운다 |
+| `/` | 한/영 전환 |
+
+「hello」는 `4` `4` `9` `9` `5` `5` `5` `+` `5` `5` `5` `6` `6` `6` 이다. 글쇠 배치, 쉬었다 치면 새 글자로, 배열을 보여 주는 작은 창은 한글과 함께 쓴다.
 
 ---
 
-## 5. Settings GUI Tour
+## 5. 설정 GUI 투어
 
-**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (eleven in builds with voice input, ten otherwise) are **identical on both operating systems** — only the way you open the window differs.
+**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 11개, 아니면 10개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
 
 <!-- @platform:linux -->
-**🐧 Opening it on Linux** — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.
+**🐧 리눅스에서 여는 법** — 앱 메뉴의 「UNIM 설정」 항목, 첫 실행 마법사, 트레이 메뉴가 모두 이 실행 파일을 띄운다. 터미널에서 직접 띄워도 된다.
 
 ```bash
 unim-settings &
 ```
 
-> **About the legacy GTK dialog**: the old GTK4+libadwaita settings window (`unim-settings-gtk`) was removed in 0.5.0 — `unim-settings` above is the only settings app. The Qt dialog (`unim-gui-qt`) has already been retired; the tray icon is now owned by `unim-indicator`, and the hanja/special-char/emoji popups are owned by `unim-popup-service`, each running as its own process (see §2.5).
+> **레거시 GTK 다이얼로그에 관해**: GTK4+libadwaita로 짠 예전 설정창(`unim-settings-gtk`)은 0.5.0에서 제거됐다 — 설정앱은 위 `unim-settings` 하나뿐이다. Qt 다이얼로그(`unim-gui-qt`)는 이미 폐기됐고, 트레이 아이콘은 `unim-indicator`, 한자·특수문자·이모지 팝업은 `unim-popup-service`가 각각 별도 프로세스로 담당한다(§2.5 참고).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Opening it on Windows** — three ways, whichever suits you.
+**🪟 Windows에서 여는 법** — 세 가지 중 편한 것을 쓴다.
 
-| Route | Steps |
-|-------|-------|
-| **A. Language bar** (recommended) | **Right-click** the `한` / `A` indicator near the clock → **Settings** |
-| **B. Start menu** | Start menu → **UNIM** folder → **UNIM Settings** |
-| **C. Windows language settings** | Settings → Time & language → Language & region → Korean → keyboard options → UNIM |
+| 방법 | 순서 |
+|------|------|
+| **A. 언어바** (추천) | 작업 표시줄 시계 옆의 `한`/`A` 표시를 **마우스 오른쪽 버튼**으로 클릭 → **설정** |
+| **B. 시작 메뉴** | 시작 메뉴 → **UNIM** 폴더 → **UNIM Settings** |
+| **C. Windows 언어 설정** | 설정 → 시간 및 언어 → 언어 및 지역 → 한국어 → 키보드에서 UNIM 옵션 진입 |
 
-> ⚠️ Left-clicking the language bar **toggles Korean/English**. Settings is on **right-click → Settings**.
+> ⚠️ 언어바를 **왼쪽 클릭하면 한/영 전환**이다. 설정은 **오른쪽 클릭 → 설정**.
 >
-> To launch it directly: `C:\Program Files\UNIM\unim-settings.exe`.
+> 직접 실행하려면 `C:\Program Files\UNIM\unim-settings.exe` 다.
 
-> **There is no Save button**: changes apply and are written to disk immediately. Just close the window when you're done.
+> **저장 버튼이 없다**: 바꾸는 즉시 적용되고 파일에도 저장된다. 창을 그냥 닫아도 된다.
 >
-> **One exception — if you are in the middle of composing a syllable when you switch layouts**: the new layout applies **after the current composition ends** (not one syllable but until the underline disappears — up to the word boundary in word-commit mode). This is deliberate, so the switch never breaks the character you are typing. To see the change right away, end the composition with Space or `Esc` first.
->
-> The **[Help]** button at the bottom of the sidebar opens this manual in your default browser. The **[About]** button next to it shows the app version.
+> 같은 창의 사이드바 아래쪽 **[도움말]** 버튼을 누르면 지금 읽고 있는 이 매뉴얼이 기본 브라우저로 열린다. 그 옆의 **[정보]** 버튼은 설정 앱의 버전을 보여 준다.
 <!-- @endplatform -->
 
-Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.
+창 오른쪽 위 「설정 검색」에 검색어를 넣으면 지금 보는 페이지와 상관없이 모든 설정 페이지에서 제목·설명이 맞는 항목만 모아 보여 준다. 억제 단어·자동 교정 사전·한자 사용자 사전의 단어 목록은 검색 대상이 아니다. 검색어를 지우면 보던 페이지로 돌아간다.
 
-Eleven pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
+페이지 구성 (좌측 내비게이션 11개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
 
-### 5.1 Page 1 — Layout
+### 5.1 페이지 1 — 자판 (Layout)
 
 <!-- screenshot: settings-layout -->
 
-| Card | Widget | Note |
-|------|------|---------|
-| **Layout** | Korean layout / English layout | e.g. `ko_2bulstd` (Dubeolsik standard) — see §7.1. The sun-arae layout carries a "recommended" badge |
-| **Layout options** | Per-layout rule set | Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here |
-| **Splitting double consonants** | Lone double consonant: follow layout / on / off | When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout) |
-| **Moachigi (chord input)** | Enable moachigi / Bidirectional jamo combine / chord-window slider | Shown only for layouts that support moachigi |
+| 카드 | 항목 | 비고 |
+|------|------|------|
+| **자판** | 한글 자판 / 영문 자판 | `ko_2bulstd`(두벌식 표준) 등 — §7.1 참고. 순아래 자판에 추천 배지가 표시된다 |
+| **자판** | 한글 자판 목록의 묶음 | 두벌식 / 세벌식 / 세벌식 갈마들이 / 세벌식 모아치기로 저절로 나뉜다. 제목 줄을 누르거나 ←·→ 키로 접고 편다. 직접 넣은 자판에는 「내 자판」이 붙는다 |
+| **자판** | 편집 | 고른 한글·영문 자판을 키맵 스튜디오에서 연다. 내장 자판은 고칠 수 없어 사본을 만든다. 저장하면 목록에 바로 나온다 |
+| **자판** | 파일에서 자판 추가 | 내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(`.json`)을 고르면 그 언어의 자판 목록에 바로 나온다. 같은 이름의 자판이 있으면 바꾸기 전에 묻는다 |
+| **자판 옵션** | 자판별 규칙 세트 | 선택한 자판에 옵션이 있을 때만 나타난다. 자판별 동적 옵션(예: 세벌식 390의 순아래받침)이 여기에 표시된다 |
+| **쌍자음 풀어쓰기** | 홀로 쌍자음 풀어쓰기: 자판 설정을 따름 / 켬 / 끔 | 같은 자음을 연타한 쌍자음 하나만 조합 중일 때 Space 가 낱자음 둘로 확정한다(ㄱㄱ). 쌍초성 규칙이 있는 자판(세벌식, 두벌식 순아래)에서만 나타난다. 기본 `자판 설정을 따름` 은 자판 명세 값(내장 자판은 모두 꺼짐)을 쓴다 |
+| **숫자패드 자판** | 숫자패드로 글자 입력 / 글쇠 배치 / 쉬었다 치면 새 글자로 / 배열을 작은 창으로 보기 | 천지인·나랏글·스카이로 숫자패드에서 한글을, 휴대폰 글쇠판으로 영문을 친다(§4.8). 기본 꺼짐 |
+| **모아치기 (모아 입력)** | 모아치기 사용 / 양방향 자모 결합 / 조합창 슬라이더 | 모아치기를 지원하는 자판에서만 나타난다 |
 
-### 5.2 Page 2 — Input Behavior
+### 5.2 페이지 2 — 입력 동작 (Input Behavior)
 
 <!-- screenshot: settings-input -->
 
-| Card | Widget | Note |
-|------|------|---------|
-| **Input behavior** | Korean commit unit | `Syllable` / `Word` / `Smart` — see [4.6](#46-word-unit-commit-composition-commit-granularity) |
-|  | Hanja output format | `漢字`/`한자(漢字)`/`漢字(한자)` — applies to both single-syllable and word conversion, see [4.2](#42-hanja-conversion) |
-|  | Word-mode apps | Apps that compose by word when "Korean commit unit" is Smart (comma-separated, exact match). Default `winword.exe` — see [4.6](#46-word-unit-commit-composition-commit-granularity) |
-|  | Initial mode | Korean or English when the daemon starts |
-|  | Mode share | `Share globally` (default) / `Separate per app` — see [4.1](#41-koreanenglish-mode-toggle) |
+| 카드 | 항목 | 비고 |
+|------|------|------|
+| **입력 동작** | 한글 확정 단위 | `음절`/`단어`/`스마트` — [4.6](#46-단어-단위-입력-조합-확정-단위) 참고 |
+|  | 한자 출력 형식 | `漢字`/`한자(漢字)`/`漢字(한자)` — 한 글자 변환과 단어 변환에 모두 적용, [4.2](#42-한자-변환-hanja) 참고 |
+|  | 단어 모드 앱 | 「한글 확정 단위」가 `스마트`일 때 단어 단위로 조합할 앱 목록(쉼표 구분, 정확일치). 기본값 `winword.exe` — [4.6](#46-단어-단위-입력-조합-확정-단위) 참고 |
+|  | 시작 입력 모드 | 데몬 시작 시 한글/영문 중 어느 쪽으로 켤지 |
+|  | 모드 공유 | `전역 공유`(기본) / `앱별 분리` — [4.1](#41-한영-모드-전환) 참고 |
 
-### 5.3 Page 3 — Keys & Switching
+### 5.3 페이지 3 — 키·전환 (Keys & Switching)
 
 <!-- screenshot: settings-keys -->
 
-| Card | Widget | Note |
-|------|------|---------|
-| **Key settings** | Korean/English toggle key / Hanja conversion key | — |
-| **Auto-English-Mode** | Enable switch + trigger keys | Off by default — see [4.5](#45-auto-english-mode) |
-| **Per-app forced mode** | Per-app rules | Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app |
+| 카드 | 항목 | 비고 |
+|------|------|------|
+| **키 설정** | 한/영 토글 키 / 한자 변환 키 | — |
+| **자동 영문 전환** | 사용 스위치 + 트리거 키 | 기본 OFF — [4.5](#45-자동-영문-모드-전환-auto-english-mode) 참고 |
+| **앱별 강제 모드** | 앱별 규칙 | 특정 앱(리눅스는 창 식별자·클라이언트 이름, Windows 는 실행 파일 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 분리」일 때 효과가 크다 |
 
-### 5.4 Page 4 — Accessibility
+### 5.4 페이지 4 — 접근성 (Accessibility)
 
 <!-- screenshot: settings-accessibility -->
 
-| Card | Widget | Note |
-|------|------|---------|
-| **Accessibility** | One-click presets ("One-hand use" / "Relaxed timing") + individual switches | See below |
+| 카드 | 항목 | 비고 |
+|------|------|------|
+| **접근성** | 원클릭 프리셋 (「한 손 사용」/「넉넉한 타이밍」) + 개별 스위치 | 아래 설명 참고 |
 
-> **Accessibility presets**: "One-hand use" applies the Sebeolsik-noshift layout + a non-modifier toggle key + moachigi off + auto-repeat suppression, all at once. "Relaxed timing" applies auto-repeat suppression + a wider typo-correction detection window + (on layouts that support it) a wider moachigi chord window. Either preset can still be fine-tuned afterward with the individual switches.
->
+> **접근성 프리셋**: 「한 손 사용」은 세벌식 순아래 자판 + 비수정자 토글키 + 모아치기 끔 + 자동반복 억제를 한 번에 적용한다. 「넉넉한 타이밍」은 자동반복 억제 + 오타 교정 판정 시간 확대 + (지원 자판이면) 모아치기 조합창을 넉넉하게 잡는다. 프리셋 적용 후에도 개별 스위치로 세부 조정할 수 있다.
 
 <!-- @platform:linux -->
-> **Suppress Composition Key Auto-repeat (accessibility)**: When you hold a key down, the OS re-fires it rapidly (auto-repeat); enabling this option makes the daemon ignore those repeats. It is meant for users with motor disabilities who tend to hold keys too long (e.g. tremor), and it is **now enforced by the daemon on both Windows and Linux** (Linux enforcement was previously missing; fixed in v0.4.0). Suppression applies to the **Korean/English toggle key and character keys in Korean mode**; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. Wayland, Qt5/6, and the GNOME extension detect repeats precisely; the GTK3/4, XIM, and ibus-compatible paths approximate with an 80 ms time window, so the first repeat may slip through and, if your system key-repeat interval is set longer than 80 ms, repeats may not be filtered (in either case it errs toward suppressing less, fail-safe). The default is off; you can also enable it with `unim-cli config set ignore-key-repeat true`. GNOME extension users: applies after re-login.
+> **조합키 자동반복 억제(접근성)**: 키를 계속 누르고 있으면 운영체제가 같은 키를 빠르게 반복 입력하는데(자동 반복), 이 옵션을 켜면 데몬이 그 반복을 무시한다. 손 떨림 등으로 키를 오래 누르게 되는 지체장애 사용자를 위한 기능이며, **Windows·Linux 공통으로 데몬이 집행**한다(과거 리눅스에서는 미집행이었으나 v0.4.0에서 정정). 억제 대상은 **한/영 토글 키와 한글 모드의 문자 키**이며, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. Wayland·Qt5/6·GNOME 확장에서는 반복 여부를 정확히 가려내고, GTK3/4·XIM·ibus 호환 경로에서는 80ms 시간창으로 근사 판정하므로 첫 반복 1회는 통과될 수 있고 시스템 키 반복 간격을 80ms보다 길게 잡았다면 걸러지지 않을 수 있다(어느 경우든 "덜 막는" 쪽으로 안전하게 동작). 기본값은 꺼짐이며, `unim-cli config set ignore-key-repeat true` 로도 켤 수 있다. GNOME 확장 사용자는 재로그인 후 적용된다.
 >
-> **Emoji input** has no separate switch — it shares the hanja-popup path and is always on; call it with `Super+.` (or whatever shortcut you registered) — see the [keyboard shortcuts guide](../keyboard-shortcuts/README.md#emoji-popup-shortcut-super).
+> **이모지 입력**은 별도 스위치가 없다 — 한자 팝업과 같은 경로로 항상 켜져 있으며, [키보드 단축키 가이드](../keyboard-shortcuts/README.md#이모지-팝업-단축키-직접-등록) 대로 데스크톱에 단축키를 등록해 부를 수도 있다(리눅스). 기본 단축키는 없다.
 >
-> **GNOME-extension-only settings** (whether the panel indicator is shown, the manual conversion shortcuts, etc.) live in `gnome-extensions prefs unim-gnome@from104.github.io`, not in this app — see the [keyboard shortcuts guide's GNOME section](../keyboard-shortcuts/README.md).
+> **GNOME 확장 전용 설정**(패널 인디케이터 표시 여부, 수동 변환 단축키 등)은 이 앱이 아니라 `gnome-extensions prefs unim-gnome@from104.github.io` 로 별도로 연다 — [키보드 단축키 가이드 GNOME 절](../keyboard-shortcuts/README.md) 참고.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-> **Suppress Composition Key Auto-repeat (accessibility)**: When you hold a key down, the OS re-fires it rapidly (auto-repeat); enabling this option makes the input method ignore those repeats. It is meant for users with motor disabilities who tend to hold keys too long (e.g. tremor), and it works **the same way as on Linux**. Suppression applies to the **Korean/English toggle key and character keys in Korean mode**; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.
+> **조합키 자동반복 억제(접근성)**: 키를 계속 누르고 있으면 운영체제가 같은 키를 빠르게 반복 입력하는데(자동 반복), 이 옵션을 켜면 입력기가 그 반복을 무시한다. 손 떨림 등으로 키를 오래 누르게 되는 지체장애 사용자를 위한 기능이며, 리눅스판과 **같은 방식으로 동작**한다. 억제 대상은 **한/영 토글 키와 한글 모드의 문자 키**이며, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이다.
 >
-> **Emoji input** has no separate switch — it shares the hanja-popup path and is always on. Press the **Hanja key (or F9)** while you are not composing, nothing is selected, and the cursor does not touch a Hangul word, and the emoji popup appears (in the other cases hanja conversion takes priority — see [4.2](#42-hanja-conversion)). The same key thus serves three purposes depending on context: **hanja, special characters, and emoji**.
+> **이모지 입력**은 별도 스위치가 없다 — 한자 팝업과 같은 경로로 항상 켜져 있다. 조합 중이 아니고, 선택한 단어도 없고, 커서가 한글 단어에 걸쳐 있지도 않은 상태에서 **한자 키(또는 F9)** 를 누르면 이모지 팝업이 뜬다(그 밖의 경우에는 한자 변환이 우선한다 — [4.2](#42-한자-변환-hanja) 참고). 즉 같은 키가 상황에 따라 **한자 · 특수문자 · 이모지** 세 용도로 자동 전환된다.
 <!-- @endplatform -->
 
-### 5.5 Page 5 — Typo Correction
+### 5.5 페이지 5 — 오타 교정
 
 <!-- screenshot: settings-typefix -->
 
-| Group | Widget | Note |
+| 그룹 | 항목 | 비고 |
 |------|------|------|
-| **Enable** | Enable AutoTypeFix | Master switch. OFF stops both forward and reverse |
-| **Correction strength** | Conservative / Standard / Aggressive presets | Tunes thresholds, minimum word length, and detection window all at once. The "Advanced settings" section below still lets you fine-tune individual values |
-| **Direction** | Enable forward / Enable reverse | Each can be toggled independently — see 4.4 |
-| **Toggle hotkeys** | Master on/off, Forward on/off, Reverse on/off (three fields, one group) | Toggle instantly with the assigned key. Leave empty to disable. Modifier combos like `Shift+F9` are allowed — see 4.4 |
-| **Advanced settings** (collapsible) | Korean-syllable threshold / English minimum word length / forward & reverse detection windows (ms) / Tentative expiry (hours) / Observation timeout (sec) — all sliders | The "Correction strength" presets above cover most cases |
-| **Options** (inside Advanced) | Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only | — |
-| — | Restore defaults | Resets AutoTypeFix settings to their initial values (undo within 5 seconds) |
+| **활성화** | 자동 오타 교정 사용 | 마스터 스위치. OFF면 순방향·역방향 둘 다 정지 |
+| **교정 강도** | 보수적 / 표준 / 적극적 프리셋 | 임계값·단어 길이·감지창을 한 번에 맞춘다. 세부값은 아래 「고급 설정」에서 직접 조정 가능 |
+| **교정 방향** | 정방향 사용 / 역방향 사용 | 각각 독립적으로 켜고 끌 수 있다 — 4.4 참고 |
+| **토글 단축키** | 전체 켜기·끄기 / 정방향 켜기·끄기 / 역방향 켜기·끄기 (세 칸 한 그룹) | 지정한 키로 즉시 토글. 비우면 사용 안 함. `Shift+F9`처럼 수정자 조합 가능 — 4.4 참고 |
+| **고급 설정**(펼침) | 한글 음절 임계값 / 영문 단어 최소 길이 / 정방향·역방향 감지창(ms) / 임시 항목 만료(시간) / 관찰 타임아웃(초) — 전부 슬라이더 | 대부분은 위 「교정 강도」 프리셋으로 충분하다 |
+| **옵션**(고급 설정 안) | 영어 단어는 교정 건너뛰기 / 완성된 음절은 교정 건너뛰기 / 되돌리기(롤백) 감지 / 자동 교정 사전 사용 | — |
+| — | 기본값으로 복원 | 오타 교정 설정을 초기값으로 되돌린다(5초 안에 취소 가능) |
 
-### 5.6 Page 6 — Suppressed Words
+### 5.6 페이지 6 — 억제 단어
 
 <!-- screenshot: settings-blacklist -->
 
-A single list shows **Tentative**, **Confirmed**, and **Inactive** suppressions together (distinguished by a status badge, unlike the old GTK dialog's three separate sections). Select an entry and choose **Confirm** (promotes to Confirmed) or **Delete**; **Clear all** empties the whole list (undo within 5 seconds).
+한 개의 목록에 **임시(Tentative)**·**확정(Confirmed)**·**비활성(Inactive)** 세 상태의 억제 단어가 함께 표시된다(상태별 표시로 구분, 예전 GTK 다이얼로그의 3개 섹션 구성과는 다르다). 선택한 항목을 「선택 영구 활성」(확정으로 승격) 또는 「선택 삭제」할 수 있고, 「모두 삭제」로 전체를 비울 수도 있다(5초 안에 되돌리기 가능).
 
-> Even if the daemon updates the file, the GUI refreshes immediately. No manual reload needed.
+> 데몬이 파일을 갱신해도 GUI가 즉시 반영한다. 따로 리로드 안 해도 된다.
 
-### 5.7 Page 7 — Auto-correction Dictionary (reverse whitelist)
+### 5.7 페이지 7 — 자동 교정 사전 (역방향 화이트리스트)
 
 <!-- screenshot: settings-userdict -->
 
-Enter a **word** and an optional **note**, then **Add**, to register an English ↔ Korean-jamo-sequence mapping. E.g. `wave` ↔ `ㅈㅁㅍㄷ`. Select an entry below and **Delete** to remove it. Reverse correction prefers auto-correction dictionary entries.
+「단어」+「메모(선택)」를 입력해 [추가]하면 영어 단어 ↔ 한글 시퀀스 매핑이 등록된다. 예: `wave` ↔ `ㅈㅁㅍㄷ`. 아래 목록에서 선택 후 [선택 삭제]로 제거한다. reverse 교정에서 우선 매칭.
 
-### 5.8 Page 8 — Hanja User Dictionary
+### 5.8 페이지 8 — 한자 사용자 사전
 
 <!-- screenshot: settings-hanja-userdict -->
 
-The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the eighth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; **Delete selected** can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with `unim-cli` show up in the list within a few seconds.
+한자 변환용 사전이다(§4.2 「한자 사용자 사전」). 사이드바에서 「자동 교정 사전」 바로 다음, 여덟 번째 항목이다. 한글·한자·뜻(선택)을 쓰고 Enter 로 추가하며, 입력하는 동안 규칙에 어긋난 곳은 칸 아래에 이유가 바로 나온다. 목록에서 행을 누르면 폼에 채워져 고칠 수 있고, [선택 삭제] 는 5초 안에 되돌릴 수 있다. 파일이 깨졌으면 목록 대신 오류와 경로가 보이고 [보관하고 새로 시작] 만 쓸 수 있다. `unim-cli` 로 바꾼 내용도 몇 초 안에 목록에 반영된다.
 
 ---
 
-### 5.9 Page 9 — Notifications (situation toasts)
+### 5.9 페이지 9 — 알림 (상황 알림)
 
-Short 1-2 second notifications for **input-method situations that are easy to miss**, such as auto-fix firing or the Korean/English toggle being blocked in a password field. They never take focus, disappear on their own and are not kept in the notification list (GNOME).
+자동 교정이 발동했을 때, 비밀번호 칸에서 한/영 전환이 막혔을 때처럼 **눈치채지 못하고 지나가기 쉬운 입력기 상황**을 1~2초짜리 짧은 알림으로 알려 준다. 포커스를 가져가지 않고 자동으로 사라지며, 알림 센터(GNOME 알림 목록)에는 남지 않는다.
 
-| Item | Description |
-|------|-------------|
-| Enable situation notifications | Master switch (on by default). When off, none of the events below produce a notification |
-| Display duration | 500-5000 ms (default 2000). **Not applied to GNOME notification banners** (GNOME shows them for a time set by the shell) |
-| Notification language | `Auto` (decided from the locale variables `LC_ALL` > `LC_MESSAGES` > `LANG`) / `Korean` / `English`. The variables may be empty depending on the session, so choosing explicitly is more reliable |
-| Position | Windows only - the screen corner for the toast (default bottom-right) |
-| Show text before/after correction | **Off** by default (only "Auto-fixed" is shown). When on, `{before} → {after}` and the word are shown |
-| Notification events | Auto-fixed, auto-fix skipped, temporary exclusion learned, entered password field, left password field, language toggle blocked, mode changed, auto-fix turned on/off, feature results (GNOME extension). The first seven (except left password field and mode changed) are on by default |
+| 항목 | 설명 |
+|------|------|
+| 상황 알림 사용 | 전체 스위치(기본 켜짐). 끄면 아래 이벤트가 모두 알림을 내지 않는다 |
+| 표시 시간 | 500~5000ms(기본 2000). **GNOME 알림 배너에는 적용되지 않는다**(GNOME 은 셸이 정한 시간 동안 표시) |
+| 알림 언어 | `자동`(로케일 환경변수 `LC_ALL` > `LC_MESSAGES` > `LANG` 로 판정) / `한국어` / `English`. 세션에 따라 환경변수가 비어 있을 수 있어 직접 고르는 편이 확실하다 |
+| 표시 위치 | Windows 전용 — 알림을 띄울 모서리(기본 우하단) |
+| 교정 전후 텍스트 표시 | 기본 **꺼짐**(「자동 교정됨」만 표시). 켜면 `{교정 전} → {교정 후}`·단어를 보여 준다 |
+| 알림 이벤트 | 자동 교정됨 · 자동 교정 건너뜀 · 임시 제외 학습 · 비밀번호 칸 진입 · 비밀번호 칸 벗어남 · 한/영 전환 막힘 · 한/영 모드 변경 · 자동 교정 켜짐/꺼짐 · 기능 결과(GNOME 확장). 앞의 7종(비밀번호 칸 벗어남·모드 변경 제외)이 기본 켜짐 |
 
-> ⚠️ **Turn on "Show text before/after correction" with care.** Where password fields cannot be detected, such as XIM, part of a password may appear on the notification, in the notification server and on the lock screen. In fields that are detected as password fields, no notification containing typed text is ever created, regardless of this switch.
+> ⚠️ **교정 전후 텍스트 표시는 신중하게 켠다.** XIM 처럼 비밀번호 칸을 감지하지 못하는 환경에서는 비밀번호 일부가 알림 화면·알림 서버·잠금 화면에 보일 수 있다. 비밀번호 칸으로 감지된 곳에서는 이 스위치와 무관하게 입력 텍스트를 담은 알림을 만들지 않는다.
 >
-> **The "entered password field" notification is shown once per field** and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.
+> **비밀번호 칸 진입 알림은 같은 칸에서 한 번만** 나가고 10분이 지나면 다시 나간다. 브라우저처럼 창 하나가 입력 칸 하나로 보이는 앱에서는 첫 알림 뒤 10분 안에 같은 창의 다른 사이트 비밀번호 칸으로 옮겨 가도 알리지 않는다.
 
-The CLI works too: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events` (comma-separated).
+CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events`(쉼표 구분).
 
-### 5.10 Page 10 — Snippets
+### 5.10 페이지 10 — 상용구 (Snippets)
 
 <!-- screenshot: settings-snippets -->
 
-Add, edit and delete abbreviations and their texts (§4.7). You can search, sort by column, and import or export a file. The on/off switch, the trigger (default `..`), the add and undo shortcuts and the apps where snippets stay off are set here too.
+약어와 내용을 등록·수정·삭제한다(§4.7). 검색과 열 정렬이 되고, 파일로 가져오기·내보내기를 할 수 있다. 상용구 켜기, 트리거(기본 `..`), 등록·되돌리기 단축키, 상용구를 쓰지 않을 앱도 여기서 정한다.
 
-### 5.11 Page 11 — Voice Input
+### 5.11 페이지 11 — 음성 입력 (Voice Input)
 
 <!-- screenshot: settings-voice -->
 
-The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in [4.4](#44-autotypefix).
+음성 입력을 지원하는 빌드에서만 사이드바에 나타나는 마지막 페이지다. 「음성 입력」 카드에서 인식 모델 파일을 받고 고른다. 단축키와 사용법은 [4.4](#44-자동-오타-교정-autotypefix)의 「음성 입력 토글 단축키 (리눅스)」·「음성 입력 (Windows)」 항목에 있다.
 
 <!-- @platform:windows -->
 
-## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
-**🪟 Included in the Windows installer (MSI) since 0.5.1.** Open **UNIM Keymap Studio** (view and edit layouts) and **UNIM Typing Practice** from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).
+**🪟 0.5.1 부터 Windows 설치본(MSI)에도 들어 있다.** 시작 메뉴의 **UNIM Keymap Studio**(자판을 눈으로 보며 편집)와 **UNIM Typing Practice**(타자 연습)로 연다. 화면과 기능은 리눅스판과 같다(아래 리눅스 절의 설명이 그대로 맞는다).
 
-- Layouts saved by Keymap Studio go to `%APPDATA%\unim\layouts\` and are chosen on the Layout page of the settings window. The import and export dialogs open in your Documents folder.
-- Typing Practice uses the layout named in the UNIM config file (there is no daemon on Windows). Corpus files are picked with the standard Windows open dialog.
+- Keymap Studio 가 저장한 사용자 자판은 `%APPDATA%\unim\layouts\` 에 놓이고, 설정 창의 「자판」 페이지에서 고른다. 가져오기·내보내기 창은 문서 폴더에서 열린다.
+- Typing Practice 는 데몬 대신 UNIM 설정 파일에 적힌 자판으로 연습한다. 지문 파일은 Windows 공용 열기 창으로 고른다.
 
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
-Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
-and practicing layouts. Each registers in the app list with its own icon
-(`io.github.from104.unim.KeymapStudio`, `io.github.from104.unim.TypingPractice`).
+설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 도구가 함께 설치된다. 각자
+고유 아이콘으로 앱 목록에 등록된다(`io.github.from104.unim.KeymapStudio`,
+`io.github.from104.unim.TypingPractice`).
 
 ```bash
-unim-keymap-studio &      # view / edit layouts
-unim-typing-practice &    # typing practice
+unim-keymap-studio &      # 자판 보기·편집
+unim-typing-practice &    # 타자 연습
 ```
 
-### 5.12.1 unim-keymap-studio — view / edit layouts
+### 5.12.1 unim-keymap-studio — 자판 보기·편집
 
 <!-- screenshot: keymap-studio -->
 
-See which jamo/characters each key produces for Korean/English layouts, and build your own.
+한국어/영문 자판이 키마다 어떤 자모·문자를 내는지 시각적으로 확인하고, 사용자 자판을 만든다.
 
-- **Three-stage header dropdown**: narrow down by "language > source > layout". E.g. Korean >
-  User > `my_3bul_variant`.
-- **Four tabs**: Basic (metadata) · Keymap (per-key mapping grid) · Combos (jamo-combination
-  rules) · Extended (rule_set toggles). The **Combos** and **Extended** tabs appear **only for
-  Korean layouts** (English layouts have no jamo-combination concept).
-- **Header-right buttons**: [Help] (F1) · [Settings] · [Menu]. The version is under [Menu] → "About".
-- **Save policy**: built-in layouts are read-only, so only "Save As" is offered. User layouts
-  support both "Save" and "Save As". A new user layout is written as JSON under
-  `~/.config/unim/layouts/`, which the daemon auto-scans so it shows up in the settings GUI's
-  layout list.
-  If you edit one of those JSON files by hand, the daemon picks the change up the next time the
-  settings file is saved (any setting) or at the next login — it does not watch the layout files themselves.
+- **헤더 3단 드롭다운**: 「언어 > 출처 > 자판」 순서로 좁혀 선택. 예: 한국어 > 사용자 정의 >
+  `my_3bul_variant`.
+- **5개 탭**: 「기본」(메타 정보) · 「자판」(키별 매핑 그리드) · 「조합」(자모 결합 규칙) ·
+  「확장」(rule_set 토글) · 「시범 입력」(아래). **「조합」·「확장」 탭은 한글 자판을 선택했을 때만 나타난다** (영문
+  자판에는 자모 조합 개념이 없으므로).
+- **시범 입력**: 고친 자판을 저장하지 않고 바로 쳐 본다. 실제 키보드로 치거나 화면의 자판을 눌러도
+  되고, 시스템에서 쓰는 자판과 한/영 상태는 바뀌지 않는다. 글쇠는 QWERTY 자리로 받는다. 규칙 세트와
+  홀로 쌍자음 풀어쓰기는 설정이 아니라 자판에 적힌 대로 따르고, 한글 자판에 없는 기호는 QWERTY 대로
+  나온다. 모아치기 자판에는 「모아치기로 치기」 스위치가 나온다. 자동 오타 교정·한자
+  변환·상용구는 되지 않는다.
+- **헤더 우측 버튼**: [도움말] (F1) · [설정] · [메뉴]. 버전은 [메뉴] → 「프로그램 정보」에서 본다.
+- **저장 정책**: 빌트인 자판은 읽기 전용이라 「다른 이름으로 저장」만 가능. 사용자 자판은
+  「저장」 + 「다른 이름으로 저장」 둘 다 된다. 새로 만든 사용자 자판은
+  `~/.config/unim/layouts/` 에 JSON으로 떨어지고, 데몬이 자동 스캔해 설정 GUI 자판 목록에 나타난다.
+  이 JSON 파일을 손으로 고쳐도 다음에 글쇠를 칠 때 반영된다(자판 폴더가 바뀌었는지 많아야 1초에 한 번 살핀다).
 
-#### Shortcuts
+#### 단축키
 
-| Key | Action |
-| --- | ------ |
-| F1 | Help |
-| Ctrl + N | New layout |
-| Ctrl + D | Duplicate current layout |
-| Ctrl + S | Save (user layouts) |
-| Ctrl + Shift + S | Save As |
-| Ctrl + E | Export |
-| Ctrl + I | Import |
-| Ctrl + 1 / 2 / 3 / 4 | Switch tab (Basic / Keymap / Combos / Extended) |
+| 키 | 동작 |
+|----|------|
+| F1 | 도움말 |
+| Ctrl + N | 새 자판 |
+| Ctrl + D | 현재 자판 복제 |
+| Ctrl + S | 저장 (사용자 자판) |
+| Ctrl + Shift + S | 다른 이름으로 저장 |
+| Ctrl + E | 내보내기 (export) |
+| Ctrl + I | 가져오기 (import) |
+| Ctrl + 1 / 2 / 3 / 4 / 5 | 탭 전환 (기본 / 자판 / 조합 / 확장 / 시범 입력) |
 
-### 5.12.2 unim-typing-practice — typing practice
+### 5.12.2 unim-typing-practice — 타자 연습
 
 <!-- screenshot: typing-practice -->
 
-Practice typing with the currently **active layout** (the one the daemon uses). It auto-reloads
-when you switch layouts.
+현재 **활성 자판**(데몬이 쓰는 자판)으로 타자 연습을 한다. 자판을 바꾸면 자동으로 다시 로드된다.
 
-- **Metrics**: WPM (words per minute), CPM (characters per minute), accuracy, and a **typo
-  heatmap** that colors the on-screen keyboard to show which keys you mistype most.
-- **Practice material**: built-in words/sentences, plus import from a file (Ctrl+O) or the
-  clipboard (Ctrl+Shift+V).
-- Shares the **same five-row keyboard widget** as Keymap Studio, so the layout looks consistent.
-- The version is under [Menu] → "About" in the header.
+- **측정 지표**: WPM(분당 단어), CPM(분당 글자), 정확도, 그리고 **오타 히트맵** — 어떤 키에서
+  실수가 잦은지 키보드 위에 색으로 표시.
+- **연습 글감**: 내장 단어/문장 외에 파일(Ctrl+O)이나 클립보드(Ctrl+Shift+V)에서 가져올 수 있다.
+- keymap-studio와 **동일한 5행 키보드 위젯**을 공유하므로 보이는 자판이 일관된다.
+- 버전은 헤더의 [메뉴] → 「프로그램 정보」에서 본다.
 
-#### Shortcuts
+#### 단축키
 
-| Key | Action |
-| --- | ------ |
-| F1 | Help |
-| Ctrl + R | Restart |
-| Ctrl + Shift + C | Copy results |
-| Ctrl + 1 | Practice view |
-| Ctrl + 2 | Results view |
-| Ctrl + O | Import material from file |
-| Ctrl + Shift + V | Import material from clipboard |
+| 키 | 동작 |
+|----|------|
+| F1 | 도움말 |
+| Ctrl + R | 다시 시작 (재시작) |
+| Ctrl + Shift + C | 결과 복사 |
+| Ctrl + 1 | 연습 화면 |
+| Ctrl + 2 | 결과 화면 |
+| Ctrl + O | 파일에서 글감 가져오기 |
+| Ctrl + Shift + V | 클립보드에서 글감 가져오기 |
 <!-- @endplatform -->
 
 ---
 
-## 6. Key cheat sheet
+## 5.13 화면 키보드 (Screen Keyboard)
+
+화면에서 글쇠를 눌러 쓰던 앱에 입력하는 키보드다. 앱 목록의 **UNIM 화면 키보드**, 설정 앱 「접근성」의 [열기], 트레이·GNOME 메뉴의 「화면 키보드」로 연다. 명령은 `unim-osk`(`--show`·`--hide`·`--toggle`)이며, 켜고 끄는 단축키는 `Ctrl+Shift+F12` 이고, 설정 앱 「화면 키보드 단축키」나 `unim-cli config set screen-keyboard-keys "Super+F10"` 으로 바꾼다. 비우면 쓰지 않는다.
+
+글자가 아니라 **글쇠**를 보내므로 한글 조합, 한자, 자동 오타 교정, 상용구가 실제 키보드와 똑같이 동작한다. 글쇠에는 지금 쓰는 자판이 그려지고, 치는 동안에도 쓰던 앱이 앞에 남는다.
+
+- **판**: 위쪽에서 전체·줄임·한 손·숫자 가운데 고른다. 한 손·숫자에서는 「판」을 눌러 차례로 바꾼다. 세벌식 글쇠는 첫소리·가운뎃소리·받침을 색으로 구별한다.
+- **실제로 누른 글쇠**: 화면 키보드가 떠 있을 때 실제 키보드를 치면 같은 자리의 글쇠가 켜진다. UNIM 이 받은 글쇠만 알 수 있고, 비밀번호 칸에서는 켜지지 않는다. 터미널의 `sudo` 처럼 비밀번호를 묻는 줄은 UNIM 이 구별하지 못하므로, 화면을 보는 사람이 있으면 「설정」의 「실제로 누른 글쇠 비추기」를 끈다.
+- **Shift·Ctrl·Alt**: 한 번 누르면 다음 글쇠에만, 두 번 누르면 다시 누를 때까지 걸린다. 끌기나 게임처럼 계속 눌러야 할 때는 「누른 채 두기」를 쓴다. 정해진 시간이 지나면 저절로 떨어진다.
+- **배열 보기**: 글쇠를 보내지 않고 자판 배열만 본다. 「비치게」와 「누름 통과」로 다른 창 위에 겹쳐 둘 수 있다. 누름 통과는 화면 키보드를 다시 열면 풀린다.
+- **누르는 방법**(「설정」): 머물러서 누르기, 뗄 때 말고 누를 때 입력, 눌러야 하는 시간, 거듭 누름 무시, 스위치 1개·2개로 고르기(스캔), 게임패드 단추를 스위치로 쓰기.
+- **보기**: 글쇠 크기, 글자 크기, 투명도(50~100%), 밝게·어둡게·고대비, 움직임 줄이기, 누름 소리·번쩍임.
+
+알아 둘 점:
+
+- 음성 막대와 겹치면 둘 중 하나를 옮긴다. 화면 키보드는 「옮기기」를 누르면 다음 자리로 가고, 「옮기기」나 도구 줄에서 단추가 없는 곳을 끌면 원하는 자리에 놓인다.
+- 로그인 화면과 잠금 화면에서는 쓸 수 없다. 그 화면에서는 운영 체제의 화면 키보드를 쓴다.
+- 비밀번호 칸인지 화면 키보드는 알지 못한다. 옆에서 보는 사람이 있으면 「누른 글쇠 강조」를 끈다.
+<!-- @platform:linux -->
+- GNOME Wayland 에서는 UNIM GNOME 확장이 켜져 있어야 한다. KDE 에서는 꾸러미로 설치한 `unim-osk` 만 글쇠를 보낼 수 있다.
+- Wayland 세션에서는 XWayland 가 있어야 창이 뜬다. GNOME·KDE 에는 기본으로 들어 있고, Sway·labwc 등에서는 XWayland 를 켜 둔다.
+- 「입력 칸에서 저절로 열기」는 UNIM 으로 입력하는 앱에서만 동작한다.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- 관리자 권한으로 켠 앱에는 글쇠가 들어가지 않는다. 화면 키보드가 이를 알려 준다. 그런 앱에서 실제로 누른 글쇠도 비추지 않는다.
+- 명령 프롬프트·터미널과 카카오톡처럼 UNIM 이 글을 읽을 수 없는 앱에서는 화면 글쇠로 친 상용구가 바뀌지 않는다. 포인터가 움직이면 커서가 옮겨졌을 수 있다고 보기 때문이다. 이런 앱에서는 실제 키보드로 친다.
+- 「입력 칸에서 저절로 열기」는 Windows 에 없다.
+<!-- @endplatform -->
+
+---
+
+## 6. 키 매핑 치트시트
 
 <!-- @platform:linux -->
-**🐧 Linux**
+**🐧 리눅스**
 
-| Situation | Key | Result |
+| 상황 | 키 | 결과 |
 |------|----|------|
-| Anywhere | Hangul (or Shift+Space) | Toggle mode |
-| Korean mode, after typed jamos | Hanja (F9) | Hanja popup (word being typed) |
-| Not composing, a Hangul word selected | Hanja (F9) | Hanja popup for the selected word (§4.2) |
-| Not composing, nothing selected, cursor touches a Hangul word | Hanja (F9) | Hanja popup for the word at the cursor (§4.2) |
-| Hanja popup (word at the cursor) | Hanja (F9) | Next candidate — emoji popup after the last one (§4.2) |
-| Hanja popup (word being typed) | Hanja (F9) | Shrink from the front to a shorter word (§4.2) |
-| Hanja popup | 1–9 | Direct select |
-| Hanja popup | Arrows | Move focus |
-| Hanja popup | `←`/`→` or PageUp/PageDown | Page navigation (wrap-around) |
-| Hanja popup | Mouse ◀ / ▶ | Page navigation (wrap-around, hidden on single page) |
-| Hanja popup | Mouse right-click | **Frontend-specific**: GNOME = toggle ★ bookmark / GTK·Qt IM·XIM = next page / others = no action (see §4.2) |
-| Hanja popup | Enter | Commit focused |
-| Hanja popup | ESC | Cancel |
-| Hanja popup | `.` | 9 ↔ 81 grid toggle (single-character candidates only) |
-| Hanja popup | Space | Bookmark ☆/★ (un-bookmark flashes destination cell 140 ms) |
-| Korean mode, lone consonant | Hanja (F9) | Special-char popup |
-| Otherwise not composing (cursor does not touch a Hangul word) | Hanja (F9) | Emoji popup (§4.2) |
-| Composing | BackSpace | Delete last jamo |
-| After unwanted forward correction | BS + Hangul | Trigger Tentative learning |
-| With Auto-English on | `Esc` or `/` | Force English + pass key |
+| 어디서나 | 한/영 (또는 오른쪽 Alt) | 모드 토글 |
+| 한글 모드, 글자 입력 후 | 한자 (F9) | 한자 팝업 (입력 중인 단어) |
+| 조합 중이 아님, 한글 단어를 선택함 | 한자 (F9) | 선택한 단어의 한자 팝업 (§4.2) |
+| 조합 중이 아님, 선택 없음, 커서가 한글 단어에 걸침 | 한자 (F9) | 커서가 걸친 단어의 한자 팝업 (§4.2) |
+| 한자 팝업 (커서가 걸친 단어) | 한자 (F9) | 다음 후보 — 마지막 뒤에는 이모지 팝업 (§4.2) |
+| 한자 팝업 (입력 중인 단어) | 한자 (F9) | 앞 글자부터 줄인 더 짧은 단어 (§4.2) |
+| 한자 팝업 | 숫자 1~9 | 직접 선택 |
+| 한자 팝업 | 화살표 | 후보 이동 |
+| 한자 팝업 | `←`/`→` 또는 PageUp/PageDown | 페이지 이동 (wrap-around) |
+| 한자 팝업 | 마우스 ◀ / ▶ | 페이지 이동 (wrap-around, 단일 페이지면 숨김) |
+| 한자 팝업 | 후보 위에서 마우스 우클릭 | ★ 즐겨찾기 토글 (§4.2) |
+| 한자 팝업 | Enter | 포커스 항목 확정 |
+| 한자 팝업 | ESC | 취소 |
+| 한자 팝업 | `.` (마침표) | 9칸 ↔ 81칸 토글 (한 글자 후보만) |
+| 한자 팝업 | Space | 즐겨찾기 ☆/★ 토글 (해제 시 cursor 셀 140ms flash) |
+| 한글 모드, 자음만 입력 | 한자 (F9) | 특수문자 팝업 |
+| 그 밖에 조합 중이 아닐 때 (커서가 한글 단어에 걸치지 않음) | 한자 (F9) | 이모지 팝업 (§4.2) |
+| 한글 입력 중 | BackSpace | 마지막 자모 1개 삭제 |
+| forward 교정 후 후회 | BS + 한/영 | Tentative 학습 트리거 |
+| 자동 영문 모드 활성 시 | `Esc` 또는 `/` | 영문 강제 전환 + 키 전달 |
 <!-- @endplatform -->
 <!-- @platform:windows -->
 **🪟 Windows**
 
-| Situation | Key | Result |
+| 상황 | 키 | 결과 |
 |------|----|------|
-| Anywhere | Hangul (or right Alt) | Toggle mode |
-| Korean mode, after typed jamos | Hanja (F9) | Hanja popup (word being typed) |
-| Not composing, a Hangul word selected | Hanja (F9) | Hanja popup for the selected word (§4.2) |
-| Not composing, nothing selected, cursor touches a Hangul word | Hanja (F9) | Hanja popup for the word at the cursor (§4.2) |
-| Hanja popup (word at the cursor) | Hanja (F9) | Next candidate — emoji popup after the last one (§4.2) |
-| Hanja popup (word being typed) | Hanja (F9) | Shrink from the front to a shorter word (§4.2) |
-| Korean mode, lone consonant | Hanja (F9) | Special-char popup |
-| Otherwise not composing (cursor does not touch a Hangul word) | Hanja (F9) | Emoji popup (§4.2) |
-| Hanja popup | 1–9 | Direct select |
-| Hanja popup | Arrows | Move focus |
-| Hanja popup | `←`/`→` or PageUp/PageDown | Page navigation (wrap-around) |
-| Hanja popup | Mouse ◀ / ▶ | Page navigation (wrap-around, hidden on single page) |
-| Hanja popup | Mouse left-click (a candidate cell) | Select that candidate |
-| Hanja popup | Mouse left-click (outside the popup) | Dismiss — the click passes through to the window below |
-| Hanja popup | **Mouse right-click** | **No action** (deliberate — it neither dismisses the popup nor commits a candidate) |
-| Hanja popup | Enter | Commit focused |
-| Hanja popup | ESC | Cancel |
-| Hanja popup | `.` | 9 ↔ 81 grid toggle (single-character candidates only) |
-| Hanja popup | Space | Bookmark ☆/★ (un-bookmark flashes destination cell 140 ms) |
-| Composing | BackSpace | Delete last jamo |
-| After unwanted forward correction | BS + Hangul | Trigger Tentative learning |
-| With Auto-English on | `Esc` or `/` | Force English + pass key |
+| 어디서나 | 한/영 (또는 오른쪽 Alt) | 모드 토글 |
+| 한글 모드, 글자 입력 후 | 한자 (F9) | 한자 팝업 (입력 중인 단어) |
+| 조합 중이 아님, 한글 단어를 선택함 | 한자 (F9) | 선택한 단어의 한자 팝업 (§4.2) |
+| 조합 중이 아님, 선택 없음, 커서가 한글 단어에 걸침 | 한자 (F9) | 커서가 걸친 단어의 한자 팝업 (§4.2) |
+| 한자 팝업 (커서가 걸친 단어) | 한자 (F9) | 다음 후보 — 마지막 뒤에는 이모지 팝업 (§4.2) |
+| 한자 팝업 (입력 중인 단어) | 한자 (F9) | 앞 글자부터 줄인 더 짧은 단어 (§4.2) |
+| 한글 모드, 자음만 입력 | 한자 (F9) | 특수문자 팝업 |
+| 그 밖에 조합 중이 아닐 때 (커서가 한글 단어에 걸치지 않음) | 한자 (F9) | 이모지 팝업 (§4.2) |
+| 한자 팝업 | 숫자 1~9 | 직접 선택 |
+| 한자 팝업 | 화살표 | 후보 이동 |
+| 한자 팝업 | `←`/`→` 또는 PageUp/PageDown | 페이지 이동 (wrap-around) |
+| 한자 팝업 | 마우스 ◀ / ▶ | 페이지 이동 (wrap-around, 단일 페이지면 숨김) |
+| 한자 팝업 | 마우스 좌클릭 (후보 셀) | 그 후보 선택 |
+| 한자 팝업 | 마우스 좌클릭 (팝업 바깥) | 팝업 닫기 — 클릭은 아래 창에 그대로 전달 |
+| 한자 팝업 | **마우스 우클릭** | **동작 없음** (의도된 무동작 — 팝업이 닫히지도, 후보가 확정되지도 않는다) |
+| 한자 팝업 | Enter | 포커스 항목 확정 |
+| 한자 팝업 | ESC | 취소 |
+| 한자 팝업 | `.` (마침표) | 9칸 ↔ 81칸 토글 (한 글자 후보만) |
+| 한자 팝업 | Space | 즐겨찾기 ☆/★ 토글 (해제 시 cursor 셀 140ms flash) |
+| 한글 입력 중 | BackSpace | 마지막 자모 1개 삭제 |
+| forward 교정 후 후회 | BS + 한/영 | Tentative 학습 트리거 |
+| 자동 영문 모드 활성 시 | `Esc` 또는 `/` | 영문 강제 전환 + 키 전달 |
 <!-- @endplatform -->
 
 ---
 
 <!-- @platform:windows -->
-## 7. Changing settings by hand
+## 7. 설정을 손으로 바꾸기
 
-The **settings window (§5)** is the supported way to change settings. On the command line you can use `unim-cli config set` (included in the installer since 0.5.1), and editing the config file directly works too.
+설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로다. 명령줄에서는 `unim-cli config set` 을 쓸 수 있고(0.5.1 부터 설치본에 포함), 설정 파일을 직접 편집해도 된다.
 
-### 7.1 Supported layouts
+### 7.1 지원 자판
 
-Pick one on the **Layout** page of the settings window.
+설정 창의 「자판」 페이지에서 고른다.
 
-- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
-- English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
+- 한국어: 두벌식 표준(`ko_2bulstd`), 두벌식 순아래(`ko_2bul_noshift`), 세벌식 390, 세벌식 391, 세벌식 순아래, 안마태, 3-P3, 3-P2, 신세벌식 P2, 3-87, 3-89, 안종혁 순아래, 3-95 (김창용), 3-2011, 3-2012, 한글문화원 314, 3-2014, 3-2015, 3-2015M, 3-2015P, 3-18Na, 신세벌식 1995, 신세벌식 2003, 신세벌식 2012, 신세벌식 2015
+- 영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
-### 7.2 Editing the config file
+### 7.2 설정 파일 직접 편집
 
-Open `%APPDATA%\unim\config.json` in Notepad or any text editor. Pasting `%APPDATA%\unim` into the Explorer address bar takes you straight to the folder.
+`%APPDATA%\unim\config.json` 을 메모장 등으로 연다. 주소창에 `%APPDATA%\unim` 을 붙여 넣으면 바로 그 폴더가 열린다.
 
 ```powershell
-# Open the settings folder in Explorer
+# 탐색기로 설정 폴더 열기
 explorer "$env:APPDATA\unim"
 
-# Or open the file directly in Notepad
+# 메모장으로 바로 열기
 notepad "$env:APPDATA\unim\config.json"
 ```
 
-Saving is enough — the change **is picked up shortly afterwards**, with no reboot and no restarting the input method.
+저장하면 **잠시 뒤 자동으로 반영**된다 — 재부팅이나 입력기 재시작이 필요 없다.
 
-> ⚠️ The file is JSON: keep every `"key": value` pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.1 or earlier (`config.yaml`) are converted to `config.json` once on first start; the old file is left in place.
+> ⚠️ 파일은 JSON 이다. `"키": 값` 쌍을 중괄호 안에 두고, 쌍 사이에는 쉼표를 넣되 마지막 쌍 뒤에는 넣지 않는다. 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다. 0.5.1 까지의 설정 파일(`config.yaml`)은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남는다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 7. CLI usage (`unim-cli`)
+## 7. CLI 사용법 (`unim-cli`)
 
-Two purposes: (1) Korean↔English conversion filter, (2) settings management.
+한↔영 자판 변환과 설정·자판·사전·상용구 관리를 한다. 명령 목록은 `unim-cli --help`, 명령마다의 인자는 `unim-cli <명령> --help` 로 본다.
 
-### 7.1 Conversion filter
+### 7.1 변환 필터
 
 ```bash
-echo "dkssudgktpdy" | unim-cli                # English → Korean (default)
-echo "안녕하세요"   | unim-cli -d              # Korean → English
-echo "ekswn"       | unim-cli -k 2bul         # Dubeolsik (default)
-echo "j;ax"        | unim-cli -k 390          # Sebeolsik 390
-unim-cli -o out.txt input.txt                 # File I/O
+# 영타를 한글로 (compose, 기본 모드)
+echo "dkssudgktpdy" | unim-cli
+# → 안녕하세요
+
+# 한글을 영타로 (decompose)
+echo "안녕하세요" | unim-cli -d
+# → dkssudgktpdy
+
+# 자판 지정
+echo "ekswn" | unim-cli -k 2bul       # 두벌식 (기본)
+echo "j;ax" | unim-cli -k 390         # 세벌식 390
+
+# 파일 입출력 (입력과 출력이 같은 파일이어도 된다)
+unim-cli -o out.txt input.txt
+
+# 글을 바로 변환
+unim-cli convert --text dkssud
 ```
 
-Supported layouts:
-- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift)
-- English: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
+지원 자판:
+- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래), `anmatae`(안마태). 그 밖의 내장·사용자 자판은 이름을 그대로 적는다(예: `-k ko_3bul_p3`). 이름은 `unim-cli layout list` 로 본다
+- 영어: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
-### 7.2 Settings management
+### 7.2 설정 관리
 
 ```bash
-# Show the full current config (or grep for a specific key)
+# 현재 설정 전체 보기, 하나만 보기
 unim-cli config show
+unim-cli config get korean-layout
 
-# Set a value — key names take kebab-case (hyphens) only
+# 설정 키와 받는 값 보기, 기본값으로 되돌리기
+unim-cli config keys
+unim-cli config unset auto-typefix
+
+# 값 설정 — 키 이름은 케밥 표기(하이픈)만 받는다
 unim-cli config set auto-typefix true
 unim-cli config set auto-typefix-tentative-expiry-hours 6
 unim-cli config set auto-english true
 
-# Korean commit unit (syllable/word/smart) — see 4.6
+# 조합 확정 단위 (음절/단어/스마트) — 4.6 참고
 unim-cli config set commit-unit word
 
-# Hanja output format — see 4.2
+# 한자 출력 형식 — 4.2 참고
 unim-cli config set hanja-output-format hangul-hanja
 
-# AutoTypeFix toggle hotkeys (comma-separated; modifier combos allowed) — see 4.4
+# 숫자패드 자판 (off, ko_pad_cheonjiin, ko_pad_naratgul, ko_pad_sky) — 4.8 참고
+unim-cli config set korean-keypad-layout ko_pad_cheonjiin
+
+# 자동 오타 교정 토글 단축키 (쉼표 구분, 수정자 조합 가능) — 4.4 참고
 unim-cli config set auto-typefix-toggle-keys "Shift+F8"
 unim-cli config set auto-typefix-forward-toggle-keys F10
 unim-cli config set auto-typefix-reverse-toggle-keys F11
 
-# Layout profile management
-unim-cli config layout list                    # built-in + user profiles
-unim-cli config layout describe ko_3bul390     # profile details
-unim-cli config layout validate my.json        # validate a custom layout
+# 자판 프로필 관리
+unim-cli layout list                    # 내장 + 사용자 프로필 목록
+unim-cli layout describe ko_3bul390     # 프로필 상세
+unim-cli layout validate my.json        # 사용자 정의 자판 검증
 ```
 
-> Setting changes apply to the daemon immediately. config.json ↔ `unim-cli` ↔ the settings GUI (`unim-settings`) are kept in sync at all three points by design.
+> 모든 설정을 되돌리는 `unim-cli config reset` 은 먼저 묻고, 쓰던 파일을 `config.json.backup-…` 으로 남긴다.
+>
+> 설정 변경은 데몬에 즉시 반영된다. config.json ↔ unim-cli ↔ 설정 GUI(`unim-settings`) 3지점이 항상 싱크되도록 설계됐다.
+>
+> **한 가지 예외 — 자판을 바꾸는 순간 글자를 조합 중이라면**: 새 자판은 **지금 조합 중인 글자가 끝난 뒤부터** 적용된다(음절 하나가 아니라 밑줄이 사라질 때까지 = 단어 단위 확정을 쓰면 단어 경계까지). 조합을 중간에 끊어 글자를 망가뜨리지 않으려는 의도된 동작이다. 바로 확인하고 싶으면 스페이스나 `Esc`로 조합을 끝낸 뒤 입력하면 된다.
+
+### 7.3 스크립트와 AI 에이전트
+
+어느 명령에나 `--json` 을 붙이면 표준 출력에 JSON 객체 하나만 나온다.
+
+```bash
+unim-cli config keys --json                       # 키마다 받는 값과 기본값
+unim-cli config set auto-typefix false --json
+# {"ok":true,"data":{"key":"auto-typefix","value":false,"changed":[…]},"warnings":[]}
+unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
+# {"ok":false,"error":{"code":"unknown_key","message":"…","hint":"…"},"warnings":[]}
+```
+
+- 종료 코드는 0 성공, 1 실패, 2 잘못된 사용법이다. 여러 개를 한꺼번에 다룰 때 하나라도 실패하면 1 이다
+- 판단은 `error.code` 로 한다. `message` 는 사람용이라 언어에 따라 달라진다
+- 지우거나 되돌리는 명령은 터미널이 아니면 `-y` 가 있어야 한다
+- 여러 개를 동시에 실행해도 서로의 변경을 지우지 않는다
 <!-- @endplatform -->
 
 ---
 
-## 8. Config files / backup
+## 8. 설정 파일 위치 / 백업
 
 <!-- @platform:linux -->
-| File | Purpose | Back up? |
+| 파일 | 용도 | 백업 권장 |
 |------|------|----------|
-| `~/.config/unim/config.json` | General settings | YES |
-| `~/.config/unim/typefix-blacklist.json` | Learned suppressions | YES |
-| `~/.config/unim/typefix-userdict.json` | Reverse auto-correction dict | YES |
-| `~/.config/unim/hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
-| `~/.config/unim/layouts/*.json` | Custom v1 layouts | YES |
-| `~/.unim-errors.log` | Debug log (`UNIM_DEVELOP=1`) | NO |
+| `~/.config/unim/config.json` | 일반 설정 (자판·모드·자동 영문 등) | YES |
+| `~/.config/unim/typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
+| `~/.config/unim/typefix-userdict.json` | reverse 자동 교정 사전 | YES |
+| `~/.config/unim/hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `~/.config/unim/layouts/*.json` | 사용자 자판 | YES |
+| `~/.config/unim/snippets.toml` | 상용구 | YES |
+| `~/.local/share/unim/hanja-bookmarks.json` | 한자 즐겨찾기 | YES |
+| `~/.config/unim/emoji-recent.json` | 최근에 쓴 이모지 | 선택 |
+| `~/.config/unim/osk.json`·`osk-pad.json` | 화면 키보드 설정, 숫자패드 창 자리 | 선택 |
+| `~/.unim-errors.log` | 디버그 로그 (`UNIM_DEVELOP=1` 시) | NO (휘발) |
 
 ```bash
+# 통째 백업
 tar -czf unim-backup-$(date +%F).tar.gz -C ~/.config unim
+cp ~/.local/share/unim/hanja-bookmarks.json .   # 한자 즐겨찾기가 있으면
+# 복원
 tar -xzf unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim && cp hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user restart unim-daemon
 ```
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-Everything lives under **`%APPDATA%\unim\`** — usually `C:\Users\<you>\AppData\Roaming\unim\`. `AppData` is a hidden folder, so pasting `%APPDATA%\unim` into the Explorer address bar is the quickest way there.
+설정은 전부 **`%APPDATA%\unim\`** 아래에 있다. 보통 `C:\Users\<사용자이름>\AppData\Roaming\unim\` 이며, `AppData` 는 숨김 폴더라 탐색기 주소창에 `%APPDATA%\unim` 을 붙여 넣는 편이 빠르다.
 
-| File | Purpose | Back up? |
+| 파일 | 용도 | 백업 권장 |
 |------|------|----------|
-| `config.json` | General settings (layout, mode, type correction, …) | YES |
-| `typefix-blacklist.json` | Learned suppressions | YES |
-| `typefix-userdict.json` | Reverse auto-correction dictionary | YES |
-| `hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
+| `config.json` | 일반 설정 (자판·모드·오타 교정 등) | YES |
+| `typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
+| `typefix-userdict.json` | 역방향 자동 교정 사전 | YES |
+| `hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `layouts\*.json` | 사용자 자판 | YES |
+| `snippets.toml` | 상용구 | YES |
+| `hanja-bookmarks.json` | 한자 즐겨찾기 | YES |
+| `emoji-recent.json` | 최근에 쓴 이모지 | 선택 |
+| `osk.json`·`osk-pad.json` | 화면 키보드 설정, 숫자패드 창 자리 | 선택 |
 
 ```powershell
-# Back up everything to a dated zip on your Desktop
+# 통째 백업 — 바탕화면에 날짜가 붙은 zip 을 만든다
 Compress-Archive -Path "$env:APPDATA\unim" `
   -DestinationPath "$env:USERPROFILE\Desktop\unim-backup-$(Get-Date -Format yyyy-MM-dd).zip"
 
-# Restore — overwrites the existing files
+# 복원 — 기존 파일을 덮어쓴다
 Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
   -DestinationPath $env:APPDATA -Force
 ```
 
-> **Log out and back in** after a restore to be certain everything took effect. Individual file edits are picked up automatically, but a bulk restore is safer with a fresh login.
+> 복원 뒤에는 **재로그인**하면 확실히 반영된다. 설정 파일 변경은 보통 잠시 뒤 자동 반영되지만, 여러 파일을 한꺼번에 되돌린 경우에는 재로그인이 안전하다.
 
-> **Uninstalling UNIM leaves this folder behind.** To wipe your settings completely, delete `%APPDATA%\unim` after uninstalling. Conversely, leaving it in place means a reinstall picks your settings right back up.
+> **UNIM 을 지워도 이 폴더는 남는다.** 설정을 완전히 없애려면 제거 후 `%APPDATA%\unim` 폴더를 직접 지운다. 반대로 재설치 전에 이 폴더를 그대로 두면 설정이 그대로 이어진다.
 <!-- @endplatform -->
 
 ---
 
-## 9. Next steps
+## 9. 다음 단계
 
-- Something off → [troubleshooting](../troubleshooting/README.md)
-- Compare with other IMEs / migration → [FAQ](../faq/README.md)
-- Per-release changes → [changelog](../../../CHANGELOG.md)
-- Want to contribute → [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)
-- Behavior spec → [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md), [`POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)
+- 동작이 이상하다 → [트러블슈팅](../troubleshooting/README.md)
+- 다른 IME와 비교 / 안정성 / 마이그레이션 → [FAQ](../faq/README.md)
+- 판별 변경 내역 → [변경 이력](../../../CHANGELOG.md)
+- 기여하고 싶다 → [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)
+- 핵심 동작 명세 → [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md), [`docs/dev/specs/POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)
 
 ---
 
-Doc version: 0.4.0 / 2026-08-01 / License: same as the project.
+문서 버전: 0.5.3 / 작성일: 2027-01-01 / 라이선스: 본문 라이선스는 프로젝트와 동일.

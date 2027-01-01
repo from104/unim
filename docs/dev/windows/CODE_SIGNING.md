@@ -1,7 +1,7 @@
 # UNIM Windows 코드 서명 — SignPath Foundation
 
-> 작성: 2026-09-04. 대상: `unim_tsf.dll` · `unim_tsf32.dll` · `unim-settings.exe` ·
-> `unim-popup-win.exe` · MSI 자체(`unim-<ver>-x64.msi`)의 Authenticode 서명.
+> 작성: 2026-09-04. 대상: MSI 자체(`unim-<ver>-x64.msi`)와 그 안의 우리 실행 파일·DLL
+> 9개(§4 표)의 Authenticode 서명.
 > CI 배선: `.github/workflows/windows-msi.yml`. 아티팩트 구성:
 > `installer/signpath/artifact-configuration.xml`.
 
@@ -17,7 +17,7 @@
 
 상세 경위: `~/obsidian/2ndBrain/2 Projects/ATIT/unim/일지/2026-09-03 Defender
 오탐 격리 — TSF DLL 복구와 소스 대응.md` (회사 볼트). 사용자 가시 안내는
-`docs/user/troubleshooting/README.md` §4-W.
+`docs/user/troubleshooting/README-en.md` §4-W.
 
 ## 1. 왜 SignPath Foundation 인가
 
@@ -53,8 +53,8 @@ CI 스켈레톤은 그대로 두고 서명 스텝 내용물만 교체할 수 있
       섹션 제목 "**Code signing policy**" 로: "Free code signing provided
       by SignPath.io, certificate by SignPath Foundation" 문구, 팀 역할별
       멤버(또는 GitHub 팀 링크), 개인정보 처리방침(또는 "사용자 요청 없이
-      네트워크로 정보를 전송하지 않는다" 문구) 을 명시. → README.md 또는
-      웹사이트(atit.org)에 추가 (이 diff 범위 밖 — 별도 작업으로 승인 필요).
+      네트워크로 정보를 전송하지 않는다" 문구) 을 명시. → README-en.md(영어 원문)·README.md(한국어)에 있다.
+      웹사이트에는 아직 없다.
 
 > [!warning] 신청 폼 필드는 확인 못함
 > `https://signpath.org/apply.html` 은 JS 로 렌더링되는 폼(임베드 위젯으로
@@ -137,8 +137,8 @@ flowchart TD
   아니다. 같은 저장소의 `pull_request` 이벤트도 명시적으로 제외(승인
   대기로 PR 마다 블로킹되는 것 방지 — `DEPLOY-TRUST-PLAN.md` §a-4 가 이미
   제안한 `if: github.event_name != 'pull_request'` 방침과 동일).
-- **정책 분기**: `refs/tags/v*` 푸시만 `release-signing`, 그 외(브랜치
-  푸시)는 `test-signing`.
+- **정책 분기**: `refs/tags/v*` 푸시만 `release-signing`, 그 외(수동
+  실행)는 `test-signing`.
 - **승인 지연에도 안전**: `Submit SignPath signing request` 스텝은
   `continue-on-error: true` — SignPath 재단 정책상 승인이 필수라 즉시
   완료되지 않을 수 있는데, 이 스텝이 실패/타임아웃해도 이후 스텝은
@@ -156,18 +156,24 @@ flowchart TD
 
 ## 4. 아티팩트 구성 (`installer/signpath/artifact-configuration.xml`)
 
-`unim.wxs` 가 패키징하는 PE(실행 가능 바이너리) 전수를 딥사인한다:
+`unim.wxs`·`unim-voice.wxs` 가 패키징하는 PE 중 우리가 빌드한 것을 모두 딥사인한다:
 
 | wxs Component | File | 서명 |
 |---|---|---|
 | `UnimTsfDll` | `unim_tsf.dll` (x64) | ✅ pe-file |
 | `UnimTsfDll32` | `unim_tsf32.dll` (x86/WOW64) | ✅ pe-file |
 | `UnimTsfSettingsExe` | `unim-settings.exe` | ✅ pe-file |
+| `UnimTypingPracticeExe` | `unim-typing-practice.exe` | ✅ pe-file |
+| `UnimOskExe` | `unim-osk.exe` | ✅ pe-file |
+| `UnimKeymapStudioExe` | `unim-keymap-studio.exe` | ✅ pe-file |
 | `UnimPopupWinExe` | `unim-popup-win.exe` | ✅ pe-file |
+| `UnimCliExe` | `unim-cli.exe` | ✅ pe-file |
+| `UnimVoiceExe` (`unim-voice.wxs`) | `voice\unim-voice.exe` | ✅ pe-file |
+| `Crt*`, 음성 DLL | `vcruntime140.dll` 등, `transcribe.dll`·`ggml-*.dll` | ❌ (남이 만든 파일 — 자기 소스로 만든 것만 서명할 수 있다) |
 | `RegisterScripts` | `register-tsf.bat` / `unregister-tsf.bat` | ❌ (Authenticode 대상 아님 — PE 가 아니다) |
 | 그 외 | `.txt`/`.html` | ❌ (실행 파일 아님) |
 
-내부 4개 PE 를 먼저 서명한 뒤 MSI 를 재패키징하고 MSI 자체도 서명하는
+내부 9개 PE 를 먼저 서명한 뒤 MSI 를 재패키징하고 MSI 자체도 서명하는
 "딥사인"(SignPath 문서: [Deep signing of nested
 files](https://about.signpath.io/documentation/artifact-configuration#deep-signing-of-nested-files))
 1-pass 로 처리된다. 최상위가 `<zip-file>` 인 이유는 `actions/upload-artifact@v4`

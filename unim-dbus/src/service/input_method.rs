@@ -147,7 +147,7 @@ impl InputMethodService {
         }
     }
 
-    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않는다.
+    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않고 `SetConfig` 직전에만 파일을 다시 읽는다.
     async fn retry_failed_config_load(&self) {
         if self.config.read().await.load_failed {
             let _ = self.config.write().await.reload_now();
@@ -653,6 +653,20 @@ impl InputMethodService {
         INPUT_TARGET_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// 눌린 글쇠의 번호를 부른 연결에만 `KeyPressed(evdev, state)` 신호로 알린다(비밀번호 칸은 뺀다).
+    /// 화면 키보드와 숫자패드 팝업만 부를 수 있다. 10초 안에 다시 부르지 않으면 그만둔다.
+    #[allow(clippy::unused_self, reason = "zbus #[interface] 메서드는 객체 상태를 쓰지 않아도 &self 를 받아야 한다")]
+    async fn watch_keys(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+        #[zbus(connection)] conn: &zbus::Connection,
+        on: bool,
+    ) -> zbus::fdo::Result<()> {
+        let denied = || zbus::fdo::Error::AccessDenied("only the UNIM on-screen keyboard may watch keys".into());
+        let who = hdr.sender().ok_or_else(denied)?;
+        if crate::key_echo::watch(conn, who.clone(), on).await { Ok(()) } else { Err(denied()) }
+    }
+
     /// 넣을 칸 유무가 바뀜(없음은 0.3초 늦춰 알린다). 음성 막대가 마이크를 사선·붉은색으로 그린다.
     #[zbus(signal)]
     async fn input_target_changed(signal_ctx: &SignalEmitter<'_>, ready: bool) -> zbus::Result<()>;
@@ -861,6 +875,27 @@ impl InputMethodService {
         crate::config_kv::get(&config, key)
     }
 
+    /// 트레이 메뉴의 자판·음성 모델 빠른 선택 목록을 JSON([`unim::quick_menu::QuickMenu`])으로 조회.
+    ///
+    /// GNOME 확장용이다. 고른 값은 `SetConfig`(`korean_layout`·`english_layout`·`voice_model`)로 쓴다.
+    /// `korean_ui` 는 이름을 한국어로 줄지.
+    async fn get_quick_menu(&self, korean_ui: bool) -> zbus::fdo::Result<String> {
+        use unim::quick_menu::QuickMenuSource;
+        static SOURCES: [std::sync::Mutex<Option<QuickMenuSource>>; 2] =
+            [std::sync::Mutex::new(None), std::sync::Mutex::new(None)];
+        // 처음에는 자판 파일을 모두 읽으므로 글쇠 처리와 같은 스레드에서 하지 않는다.
+        let json = tokio::task::spawn_blocking(move || {
+            let mut source = SOURCES[usize::from(korean_ui)].lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            serde_json::to_string(&source.get_or_insert_with(|| QuickMenuSource::new(korean_ui)).load())
+        })
+        .await;
+        match json {
+            Ok(Ok(json)) => Ok(json),
+            Ok(Err(e)) => Err(zbus::fdo::Error::Failed(e.to_string())),
+            Err(e) => Err(zbus::fdo::Error::Failed(e.to_string())),
+        }
+    }
+
     /// 설정값 변경 및 시그널 브로드캐스트
     async fn set_config(
         &self,
@@ -868,34 +903,29 @@ impl InputMethodService {
         key: &str,
         value: &str,
     ) -> zbus::fdo::Result<()> {
-        self.retry_failed_config_load().await;
         {
             let mut config = self.config.write().await;
+            // CLI·단축키·직접 편집으로 바뀐 파일을 먼저 읽는다. 그러지 않으면 아래에서 설정 전체를
+            // 쓸 때 그 변경이 옛 값으로 되돌아간다.
+            config.reload_now();
             if config.load_failed {
                 return Err(config_unreadable_error());
             }
+            let before = config.clone();
             crate::config_kv::set(&mut config, key, value)?;
             // 파일에도 저장
             //
-            // 저장 성공 시 mtime 스냅샷을 방금 쓴 파일 시간으로 동기화한다
-            // (`save_to_path` 는 `last_modified` 를 갱신하지 않는다).
-            //
-            // ⚠️ **지금은 동작 변화가 없는 예방적 조치다.** 이 크레이트의
-            // `Arc<RwLock<Config>>` 는 `reload_if_changed()` 를 한 번도 타지 않으므로
-            // (프로덕션 호출자는 `engine_worker.rs` 와 `unim-capi/src/lib.rs` 뿐)
-            // 자기 메아리 리로드가 애초에 일어나지 않고, `last_modified` 는
-            // `#[serde(skip)]` 이라 직렬화 결과에도 영향이 없다. 훗날 이 Config 에
-            // mtime 폴링을 붙였을 때 낡은 스냅샷이 자기 저장을 외부 변경으로
-            // 오인하는 함정을 미리 막아 둔다.
-            // (엔진 워커는 자기 소유 Config 를 따로 들고 파일 mtime 으로만
-            //  SetConfig 를 알아채므로, 그쪽 리로드는 이 동기화의 영향을 받지
-            //  않는다 — 조합 단절 방지는 engine_worker 의 지연 재구성이 담당.)
+            // 저장 성공 시 mtime 스냅샷을 방금 쓴 파일 시간으로 맞춰, 위의 `reload_now` 가 자기
+            // 저장을 외부 변경으로 보지 않게 한다(`save_to_path` 는 `last_modified` 를 갱신하지 않는다).
+            // 엔진 워커는 자기 소유 Config 를 따로 들고 파일을 읽으므로 이 동기화의 영향을 받지 않는다.
             if let Err(e) = config.save_to_default_path() {
                 unim_log!("DBUS", "[DBus] Config save failed: {}", e);
-            } else {
-                config.sync_last_modified();
+                *config = before;
+                return Err(zbus::fdo::Error::Failed(format!("Config 파일 저장 실패: {e}")));
             }
+            config.sync_last_modified();
         }
+        crate::engine_worker::note_config_saved();
 
         // 시그널 브로드캐스트
         // voice_microphone 은 저장된 값이 trim 된 값이므로 신호도 같은 값으로 보낸다.
@@ -991,6 +1021,8 @@ impl InputMethodService {
             warn_invalid_keys("auto_typefix_toggle_reverse_keys", &atf.toggle_reverse_keys, is_atf);
             // 음성 입력 토글 단축키도 빈 목록이 정상 옵트아웃 — 경고만.
             warn_invalid_keys("voice_toggle_keys", &eng.voice.toggle_keys, is_atf);
+            warn_invalid_keys("screen_keyboard_keys", &eng.screen_keyboard_keys, is_atf);
+            warn_invalid_keys("keypad_keys", &eng.keypad_keys, is_atf);
             // 상용구: 엔진이 버리는 표기·규칙 밖 트리거는 기본값/무시로 읽히므로 경고만 한다
             // (손으로 고친 값 하나가 다른 설정 저장까지 막지 않게). 단일 키 SetConfig 는 반려한다.
             warn_invalid_keys("snippet_register_keys", &eng.snippet.register_keys, is_atf);
@@ -1019,14 +1051,14 @@ impl InputMethodService {
         let json = {
             let mut cfg = self.config.write().await;
             *cfg = new_config;
-            // 방금 쓴 파일의 mtime 을 스냅샷에 반영 — 예방적 조치이며 현재는
-            // 동작 변화가 없다(근거는 set_config 쪽 주석).
+            // 방금 쓴 파일의 mtime 을 스냅샷에 반영한다(이유는 set_config 쪽 주석).
             cfg.sync_last_modified();
             // JSON 직렬화도 lock 안에서 (Config 복제 비용 회피)
             serde_json::to_string(&*cfg)
                 .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?
         };
         // lock drop 완료
+        crate::engine_worker::note_config_saved();
 
         // 5. signal 방출 — payload는 JSON (GNOME extension JS 호환성)
         Self::config_changed_json(&signal_ctx, &json).await?;

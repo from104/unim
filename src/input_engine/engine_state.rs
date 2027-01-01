@@ -49,6 +49,8 @@ pub(super) struct VoiceKeys {
     /// 음성 입력은 Linux 데몬 전용이라, Windows TSF/IMM32·capi 같은 다른 호스트가 이
     /// 조합을 엔진에서 조용히 소비하지 않게 하려는 것이다(`hanja_word_replace_capable` 선례).
     pub(super) hotkeys: Vec<AtfHotkey>,
+    /// 화면 키보드를 켜고 끄는 단축키. 마찬가지로 호스트가 `set_screen_keyboard_hotkeys` 로 켠다.
+    pub(super) osk_hotkeys: Vec<AtfHotkey>,
     /// 호스트가 알린 "이번 키는 자동반복(홀드)" 플래그 — `set_voice_key_repeat` (기본 false).
     pub(super) key_repeat: bool,
     /// 음성 입력이 듣는 중인가 — 호스트가 `set_voice_active` 로 알린다(엔진은 D-Bus 를 모른다).
@@ -61,9 +63,12 @@ pub(super) struct VoiceKeys {
 
 /// `press_key` 가 세우고 호스트가 드레인하는 음성 요청.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools, reason = "서로 무관한 요청이다")]
 pub(super) struct PendingVoice {
     /// `press_key` 에서 매칭된 음성 토글을 호스트가 드레인하기 전까지 보관 (`pending_atf_toggle` 선례).
     pub(super) toggle: bool,
+    /// 화면 키보드 토글 요청 — 호스트가 `take_screen_keyboard_toggle()` 로 드레인.
+    pub(super) osk: bool,
     /// `press_key` 에서 Esc 로 세운 음성 중지 요청 — 호스트가 `take_voice_stop()` 으로 드레인.
     pub(super) stop: bool,
     /// `press_key` 에서 "본문·커서를 바꾸는 키"로 세운 음성 중단 요청 — 호스트가
@@ -158,4 +163,6 @@ pub(super) struct AtfHotkeys {
     pub(super) forward: Vec<AtfHotkey>,
     /// `AutoTypeFix` 역방향(한→영) 교정 토글 단축키 (설정 기반, 옵트인 — 기본 빈 목록).
     pub(super) reverse: Vec<AtfHotkey>,
+    /// 숫자패드 입력을 켜고 끄는 단축키(기본 `Ctrl+Shift+F11`).
+    pub(super) keypad: Vec<AtfHotkey>,
 }

@@ -15,7 +15,7 @@ model: opus
 - `gh pr view <N> --json` 으로 base/head/mergeable/mergeStateStatus/labels/reviews 수집
 - base가 `main`/`develop` 중 어디인지 명시
 - mergeStateStatus가 `DIRTY`/`BLOCKED`/`UNSTABLE`/`CLEAN` 중 무엇인지 보고
-- statusCheckRollup의 CI 상태 확인
+- CI 는 PR 에서 돌지 않는다(릴리스 직전에만). 로컬 빌드·테스트 결과가 적혀 있는지 확인
 
 ### 2. 변경 파일 분류
 - 변경 파일을 다음 7개 카테고리로 분류:

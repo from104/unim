@@ -1,33 +1,13 @@
 name: Linux CI
 
-# develop/main push + PR 상시 게이트 — 빠른 회귀 검출이 목적.
-# 릴리스 빌드(12 deb + SHA256SUMS)는 linux-deb.yml 담당 (태그 전용).
-#
-# paths-ignore 주의: 이전에는 'docs/**' 와 '**.md' 를 통째로 무시했다. 그 상태로는
-# 도움말 드리프트 게이트(check-help-html)가 무의미하다 — docs/user/**.md 만 고친
-# 푸시는 CI 자체가 안 돌아서, 재생성을 잊은 커밋이 그대로 통과한다.
-# 그래서 도움말 산출물에 영향을 주는 경로(docs/user/**, help/**, tools/gen-help/**)는
-# 무시 목록에서 뺐다. 도움말과 무관한 문서만 계속 무시한다.
-# (GitHub Actions 는 YAML 앵커를 지원하지 않아 push/pull_request 에 목록을 중복 기재한다.)
+# 릴리스 직전에만 손으로 돌리는 전체 검사(2026-12-30 결정). push 와 PR 에서는 돌지 않는다.
+#   gh workflow run linux-ci.yml --ref develop
+# 태그를 만들기 전에 통과해야 한다 — 절차는 docs/dev/release/RELEASE.md 4.5절.
+# 릴리스 빌드(deb + SHA256SUMS)는 linux-deb.yml 담당 (태그 전용).
 on:
-  push:
-    branches: [develop, main]
-    paths-ignore:
-      - 'docs/dev/**'
-      - 'docs/archive/**'
-      - 'docs/user/keymaps/**'
-      - '*.md'
-  pull_request:
-    branches: [develop, main]
-    paths-ignore:
-      - 'docs/dev/**'
-      - 'docs/archive/**'
-      - 'docs/user/keymaps/**'
-      - '*.md'
-  # 필요할 때 수동으로 돌린다 (입력 없음).
   workflow_dispatch:
 
-# 같은 ref 에 새 push 가 오면 이전 실행은 취소 (게이트는 최신 커밋만 의미 있음).
+# 같은 ref 에서 다시 돌리면 이전 실행은 취소 (게이트는 최신 커밋만 의미 있음).
 concurrency:
   group: linux-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -36,17 +16,16 @@ env:
   CARGO_TERM_COLOR: always
   # 프로젝트 표준은 make build zero-warning (AGENTS.md 게이트와 동일 기준).
   # 릴리스 워크플로(linux-deb.yml)는 이미 태그된 코드를 그대로 빌드해야 하므로
-  # 경고를 승격하지 않지만, 여기는 push/PR 게이트이므로 경고 = 실패다.
+  # 경고를 승격하지 않지만, 여기는 릴리스 직전 게이트이므로 경고 = 실패다.
   RUSTFLAGS: -Dwarnings
   # 게이트용 빌드 설정. 최적화를 낮추고 디버그 정보를 빼 컴파일 시간과 캐시 크기를 줄인다.
   # 배포 패키지(linux-deb.yml·linux-rpm.yml)는 이 값을 쓰지 않는다.
   CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
   CARGO_PROFILE_DEV_DEBUG: 0
   # 캐시 저장 규칙: 저장소 전체 한도가 10GB 라, 여러 브랜치가 저장하면 서로 밀어내 모두가 처음부터
-  # 빌드한다(2026-12-22 실측: 밀려난 실행은 8분 → 29분). 한 벌이 약 5GB 라 develop push 만
-  # 저장하고, develop 으로 가는 PR 은 그것을 읽는다. 다른 브랜치로 가는 PR 과 수동 실행은
-  # 처음부터 빌드한다(10분 남짓).
-  CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+  # 빌드한다(2026-12-22 실측: 밀려난 실행은 8분 → 29분). 한 벌이 약 5GB 라 develop 에서
+  # 돌린 실행만 저장한다. 7일 동안 안 쓰인 캐시는 지워지므로 릴리스 직전 첫 실행은 대개 처음부터 빌드한다.
+  CACHE_SAVE: ${{ github.ref == 'refs/heads/develop' }}
 
 jobs:
   # `make build`(Rust release + C 프런트엔드)는 functional-x11 이 맡는다 — 같은 러너에서 같은
@@ -114,6 +93,13 @@ jobs:
         with:
           command: check
           arguments: --workspace
+
+      # TinyASR 엔진은 워크스페이스 밖이고 GPL 이라 deny.toml 의 라이선스·출처 규칙을 쓸 수 없다. 보안 권고만 본다.
+      - name: cargo deny check advisories (TinyASR engine)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+          manifest-path: ./unim-voice-engines/tinyasr/Cargo.toml
 
   # 다음 LTS 를 미리 밟아 둔다. 24.04 에서 개발하고 26.04 에서 처음 돌려 보면
   # 시스템 라이브러리가 조용히 갈라진 것을 사용자 기계에서 알게 된다 —
@@ -229,7 +215,7 @@ jobs:
   # 되는지 확인한다. 릴리스 매트릭스(linux-deb.yml/linux-rpm.yml)의 --smoke
   # 는 각 배포판 *컨테이너*에 설치된 .deb/.rpm 을 이 스크립트로 검증하고,
   # 여기는 사용자가 가장 흔히 만나는 조합 — 우분투 24.04 네이티브 러너 — 를
-  # push/PR 마다 상시 검증한다. 패키지 빌드를 거치지 않고 `make install` 로
+  # 릴리스 직전마다 검증한다. 패키지 빌드를 거치지 않고 `make install` 로
   # 더 빠르게 돈다. `make build` 가 경고 없이 되는지도 이 잡이 본다. 앱 다섯은
   # functional-test.sh 가 앱마다 Xvfb·데몬을 따로 띄워 동시에 돌린다.
   functional-x11:

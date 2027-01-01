@@ -1,0 +1,99 @@
+{
+  "schema_version": 5,
+  "language": "korean",
+  "name": "ko_3bul_sin3_2015",
+  "type": "3bul",
+  "metadata": {
+    "display_name": {"ko": "신세벌식 2015", "en": "Sin-Sebeolsik 2015"},
+    "author": "소인배 (2015)",
+    "description": {
+      "ko": "소인배가 모음을 아랫글, 받침을 윗글 자리에 두어 새로 짠 신세벌식(k f e = 강). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다.",
+      "en": "Sin-Sebeolsik variant by 소인배 with vowels on the base level and finals on the Shift level (k f e = 강). The extra tense-consonant and reversed double-final rules proposed with it are not included."
+    },
+    "version": "1.0",
+    "source_url": "https://pat.im/1104",
+    "tags": ["korean", "3bul", "galma"]
+  },
+  "layout": {
+    "upper": {
+      "1st": ["~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", "|"],
+      "2nd": ["ᇂ", "ᆷ", "ᆼ", "ᆽ", "ᇁ", "《", "》", "…", "ㅜ", "ㅗ", "{", "}"],
+      "3rd": ["ᆻ", "ᆫ", "ᆯ", "ᇀ", "ᆮ", "〈", "〉", "·", ";", ":", "/"],
+      "4th": ["ᆸ", "ᆨ", "ᆺ", "ᆾ", "ᆿ", "'", "\"", "<", ">", "?"]
+    },
+    "lower": {
+      "1st": ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\\"],
+      "2nd": ["ㅒ", "ㅖ", "ㅕ", "ㅐ", "ㅓ", "ㄹ", "ㄷ", "ㅁ", "ㅊ", "ㅍ", "[", "]"],
+      "3rd": ["ㅑ", "ㅢ", "ㅣ", "ㅏ", "ㅡ", "ㄴ", "ㅇ", "ㄱ", "ㅈ", "ㅂ", "ㅌ"],
+      "4th": ["ㅠ", "ㅛ", "ㅔ", "ㅗ", "ㅜ", "ㅅ", "ㅎ", ",", ".", "ㅋ"]
+    }
+  },
+  "combinations": {
+    "cho": [
+      { "first": "ㄱ", "second": "ㄱ", "result": "ㄲ" },
+      { "first": "ㄷ", "second": "ㄷ", "result": "ㄸ" },
+      { "first": "ㅂ", "second": "ㅂ", "result": "ㅃ" },
+      { "first": "ㅅ", "second": "ㅅ", "result": "ㅆ" },
+      { "first": "ㅈ", "second": "ㅈ", "result": "ㅉ" }
+    ],
+    "jung": [
+      { "first": "ㅗ", "second": "ㅏ", "result": "ㅘ" },
+      { "first": "ㅗ", "second": "ㅐ", "result": "ㅙ" },
+      { "first": "ㅗ", "second": "ㅣ", "result": "ㅚ" },
+      { "first": "ㅜ", "second": "ㅓ", "result": "ㅝ" },
+      { "first": "ㅜ", "second": "ㅔ", "result": "ㅞ" },
+      { "first": "ㅜ", "second": "ㅣ", "result": "ㅟ" },
+      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" }
+    ],
+    "jong": [
+      { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },
+      { "first": "ᆨ", "second": "ᆺ", "result": "ᆪ" },
+      { "first": "ᆫ", "second": "ᆽ", "result": "ᆬ" },
+      { "first": "ᆫ", "second": "ᇂ", "result": "ᆭ" },
+      { "first": "ᆯ", "second": "ᆨ", "result": "ᆰ" },
+      { "first": "ᆯ", "second": "ᆷ", "result": "ᆱ" },
+      { "first": "ᆯ", "second": "ᆸ", "result": "ᆲ" },
+      { "first": "ᆯ", "second": "ᆺ", "result": "ᆳ" },
+      { "first": "ᆯ", "second": "ᇀ", "result": "ᆴ" },
+      { "first": "ᆯ", "second": "ᇁ", "result": "ᆵ" },
+      { "first": "ᆯ", "second": "ᇂ", "result": "ᆶ" },
+      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
+      { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
+    ]
+  },
+  "key_meta": {
+    "Q": {"galma": {"jung_join": "ㅒ"}},
+    "q": {"galma": {"jong": "ᇂ"}},
+    "W": {"galma": {"jung_join": "ㅖ"}},
+    "w": {"galma": {"jong": "ᆷ"}},
+    "E": {"galma": {"jung_join": "ㅕ"}},
+    "e": {"galma": {"jong": "ᆼ"}},
+    "R": {"galma": {"jung_join": "ㅐ"}},
+    "r": {"galma": {"jong": "ᆽ"}},
+    "T": {"galma": {"jung_join": "ㅓ"}},
+    "t": {"galma": {"jong": "ᇁ"}},
+    "o": {"vowel_combine_head": true, "galma": {"jung": "ㅜ"}},
+    "p": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}},
+    "A": {"galma": {"jung_join": "ㅑ"}},
+    "a": {"galma": {"jong": "ᆻ"}},
+    "S": {"galma": {"jung_join": "ㅢ"}},
+    "s": {"galma": {"jong": "ᆫ"}},
+    "D": {"galma": {"jung_join": "ㅣ"}},
+    "d": {"galma": {"jong": "ᆯ"}},
+    "F": {"galma": {"jung_join": "ㅏ"}},
+    "f": {"galma": {"jong": "ᇀ"}},
+    "G": {"galma": {"jung_join": "ㅡ"}},
+    "g": {"galma": {"jong": "ᆮ"}},
+    "Z": {"galma": {"jung_join": "ㅠ"}},
+    "z": {"galma": {"jong": "ᆸ"}},
+    "X": {"galma": {"jung_join": "ㅛ"}},
+    "x": {"galma": {"jong": "ᆨ"}},
+    "C": {"galma": {"jung_join": "ㅔ"}},
+    "c": {"galma": {"jong": "ᆺ"}},
+    "V": {"galma": {"jung_join": "ㅗ"}},
+    "v": {"galma": {"jong": "ᆾ"}},
+    "B": {"galma": {"jung_join": "ㅜ"}},
+    "b": {"galma": {"jong": "ᆿ"}},
+    "/": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}}
+  }
+}

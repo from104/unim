@@ -6,6 +6,20 @@
     {"keys": ["e", "o", "g", "k", "s", "a", "l", "s"], "expect": {"rendered": "대한민"}},
     {"key": "space", "expect": {"preedit": "", "committed": "대한민 "}}
    ]},
+  {"name": "atf-forward-ctrl-z", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "영→한 교정 직후 Ctrl+Z: 조합 중인 끝 음절까지 친 영문으로 돌아가고 앞 글은 그대로다",
+   "steps": [
+    {"keys": ["o", "k", "space", "d", "k", "s", "s", "u"], "expect": {"rendered": "ok 안녀"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok dkssu"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "ok dkssu"}}
+   ]},
+  {"name": "atf-reverse-ctrl-z", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "한→영 교정 직후 Ctrl+Z: 친 한글이 돌아오고 앞 글은 그대로다",
+   "steps": [
+    {"keys": ["g", "k", "s", "space", "h", "e", "l", "l", "o"], "expect": {"rendered": "한 hello"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "한 ㅗ디ㅣㅐ"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "한 ㅗ디ㅣㅐ"}}
+   ]},
   {"name": "password-no-atf", "layout": "ko_2bulstd", "korean": true, "field": "core.password",
    "desc": "비밀번호 칸(purpose=Password)에서는 한글 모드여도 영문이 강제되고, atf-forward-plain 에서 교정되던 eogksals 가 그대로 남아 AutoTypeFix 가 일어나지 않는가, 일반 칸으로 옮기면 한글 모드가 복구되는가 (engine_worker.rs atf_active_for_field·surrounding.rs set_content_purpose)",
    "notify": {"desc": "NOTIFY_SPEC §6 P2 — GTK3/GTK4/Qt: 교정 알림 0건·password_enter 1건. XIM 은 목적 전달 불가라 password_enter 0건 — 그리고 이 시나리오는 한글 모드라 XIM 에서는 ATF 가 아니라 한글 조합이 일어나 교정 알림도 0건(가림 문구 정확 일치는 atf-forward-plain 이 XIM 에서 단언)", "language": "ko", "forbid": ["eogksals", "대한민"], "expect": {"*": {"total": 1, "bodies": {"비밀번호 칸: 영문 고정, 자동 교정 꺼짐": 1}}, "xim": {"total": 0}}},
@@ -26,5 +40,16 @@
     {"click": "core.plain2", "field": "core.plain2", "expect": {"rendered": ""}},
     {"click": "core.password", "field": "core.password", "expect": {"committed": "eogksals", "preedit": ""}},
     {"wait": 600, "field": "core.password", "expect": {"committed": "eogksals"}}
+   ]},
+  {"name": "atf-unseen-keys", "layout": "ko_2bulstd", "korean": false, "field": "core.plain",
+   "desc": "GTK 모듈이 데몬에 보내지 않는 Backspace·화살표 뒤에 이어 친 낱말이 교정돼도 앞 글을 지우지 않는다",
+   "steps": [
+    {"keys": ["o", "k", "space", "e", "o", "g", "BackSpace", "g", "k", "s", "a", "l", "s"], "expect": {"rendered": "ok eo한민"}},
+    {"key": "space"}
+   ]},
+  {"name": "atf-reverse-keeps-space", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "조합이 두 글자(ㄷㄴ)로 보일 때 한→영 교정이 일어나도 낱말 앞의 빈칸이 남는다",
+   "steps": [
+    {"keys": ["g", "k", "s", "space", "p", "r", "o", "c", "e", "s", "s", "space"], "expect": {"preedit": "", "committed": "한 process "}}
    ]}
 ]

@@ -42,7 +42,26 @@ src/
 │       ├── ko_2bulstd.json     두벌식 표준
 │       ├── ko_3bul390.json     세벌식 390
 │       ├── ko_3bul391.json     세벌식 최종
-│       └── ko_3bul_noshift.json  세벌식 순아래
+│       ├── ko_3bul_noshift.json  세벌식 순아래
+│       ├── ko_3bul_p3.json     3-P3 (팥알, 갈마들이)
+│       ├── ko_3bul_p2.json     3-P2 (팥알, 갈마들이)
+│       ├── ko_3bul_sin3_p2.json  신세벌식 P2 (팥알, 갈마들이)
+│       ├── ko_3bul_87.json  3-87 (공병우)
+│       ├── ko_3bul_89.json  3-89 (한글 문화원)
+│       ├── ko_3bul_sun1990.json  안종혁 순아래 (안종혁)
+│       ├── ko_3bul_95.json  3-95 (김창용)
+│       ├── ko_3bul_2011.json  3-2011 (팥알)
+│       ├── ko_3bul_2012.json  3-2012 (팥알)
+│       ├── ko_3bul_314.json  한글문화원 314 (한글문화원)
+│       ├── ko_3bul_2014.json  3-2014 (팥알, 갈마들이)
+│       ├── ko_3bul_2015.json  3-2015 (소인배, 갈마들이)
+│       ├── ko_3bul_2015m.json  3-2015M (메탈리쟈, 갈마들이)
+│       ├── ko_3bul_2015p.json  3-2015P (팥알, 갈마들이)
+│       ├── ko_3bul_18na.json  3-18Na (나빌레라, 갈마들이)
+│       ├── ko_3bul_sin3_1995.json  신세벌식 1995 (신광조, 갈마들이)
+│       ├── ko_3bul_sin3_2003.json  신세벌식 2003 (박경남, 갈마들이)
+│       ├── ko_3bul_sin3_2012.json  신세벌식 2012 (팥알, 갈마들이)
+│       └── ko_3bul_sin3_2015.json  신세벌식 2015 (소인배, 갈마들이)
 └── data/
     └── hanja.txt           # 한자 사전 원본 (libhangul 호환)
 ```

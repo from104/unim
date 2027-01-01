@@ -10,7 +10,7 @@ use unim::notify::{Lang, NotifyEvent, NotifyGate};
 use unim::typefix_blacklist::Direction;
 use super::rebuild::korean_context_fingerprint;
 use super::{client_tag_from_frontend, client_tag_from_window_id, drain_commit, external_commit_blocked, new_daemon_engine, reset_engine_and_capture_commit};
-use super::atf_undo::{RecentCorrection, atf_active_for_field, effective_reverse_delete, find_retrigger_layouts, observe_rollback_event, undo_delete_chars};
+use super::atf_undo::{RecentCorrection, atf_active_for_field, effective_reverse_delete, find_retrigger_layouts, observe_rollback_event};
 use super::clock::mono_ms;
 use super::focus::apply_content_type;
 use super::hanja_pull::{cancel_hanja_if_active, defer_due, popup_open, select_hanja_outcome, start_hanja_pull};
@@ -274,18 +274,6 @@ fn reverse_delete_passthrough_in_syllable_mode() {
     assert_eq!(effective_reverse_delete(false, 5), 5);
     assert_eq!(effective_reverse_delete(false, 1), 1);
     assert_eq!(effective_reverse_delete(false, 0), 0);
-}
-
-#[test]
-fn undo_delete_guarded_for_live_word_composition() {
-    // 순방향 word(corrected 가 라이브 조합): 문서 확정분이 없으므로 삭제 0으로
-    // 강제 — Ctrl+Z 가 조합 이전 문서 텍스트를 오삭제(P0)하지 않는다.
-    assert_eq!(undo_delete_chars(true, "안녕"), 0);
-    assert_eq!(undo_delete_chars(true, ""), 0);
-    // 음절 순방향·역방향(corrected 가 실제 확정문): corrected 글자 수 그대로 삭제.
-    assert_eq!(undo_delete_chars(false, "안녕"), 2);
-    assert_eq!(undo_delete_chars(false, "hello"), 5);
-    assert_eq!(undo_delete_chars(false, ""), 0);
 }
 
 #[test]

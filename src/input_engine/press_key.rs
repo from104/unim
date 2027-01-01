@@ -8,6 +8,7 @@ use super::engine::InputEngine;
 use crate::input_engine::chord_buffer::ChordFlushResult;
 use crate::input_engine::chord_compose::{ChordEntry, ChordEntryKind, ChordResult};
 use crate::input_engine::chord_compose::compose_chord;
+use super::keypad::KeypadOp;
 use super::types::{AtfHotkey, AutoEnglishTrigger, InputResult};
 use crate::config::{Config, InputCategory};
 use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
@@ -82,6 +83,7 @@ pub(super) fn voice_interrupt_key(keycode: KeyCode, modifier: ModifierState) -> 
         keycode,
         KeyCode::Escape
             | KeyCode::CapsLock
+            | KeyCode::NumLock
             | KeyCode::Insert
             | KeyCode::F1
             | KeyCode::F2
@@ -146,6 +148,7 @@ impl InputEngine {
         // 끌어오기 교체 수는 그 키 프레임에서만 유효하다. 호스트가 앞 프레임에서 가져가지
         // 않은 값이 남아 엉뚱한 글자를 지우지 않게 한다.
         self.pending_pull_retract = 0;
+        self.clear_keypad_signal();
         // R10 — 판정을 미룬 한자키가 있는데 다른 키가 왔다: 조용히 취소하고 이 키는 정상 처리.
         if self.sw.pending_defer.is_some() && !keycode.is_modifier() {
             self.sw_cancel_defer("key");
@@ -164,7 +167,18 @@ impl InputEngine {
             self.sw.exhausted_key = false;
             return r;
         }
-        let r = self.press_key_inner(keycode, modifier, config);
+        // 키패드 자판이 가져가는 숫자패드 글쇠. 본 자판 글쇠와 같은 일이면 그 글쇠로 바꿔, 아래
+        // 추적(최근 확정·커서 주변·상용구)도 같은 글쇠로 본다.
+        let pad_op = self.keypad_op(keycode, modifier);
+        let raw_key = keycode;
+        let keycode = match pad_op {
+            Some(KeypadOp::Key(k)) => k,
+            _ => keycode,
+        };
+        let r = match pad_op {
+            None | Some(KeypadOp::Key(_)) => self.press_key_inner(keycode, modifier, config),
+            Some(op) => self.press_keypad(op, keycode, modifier),
+        };
         self.sw.exhausted_key = false;
         self.track_word_text_after_key(before_len);
         // 모음 끌어오기가 확정된 앞 글자를 고쳤다: 최근 확정 버퍼에서 그만큼 떼고(한자 단어
@@ -181,6 +195,9 @@ impl InputEngine {
         self.recent_track_after_key(keycode, modifier, r, before_len, was_popup, cat_before);
         self.surrounding_track_after_key(keycode, modifier, r, before_len, was_popup);
         self.snippet_track_after_key(keycode, modifier, r, before_len, was_popup);
+        if raw_key == KeyCode::KpSubtract && keycode == KeyCode::Backspace && !r.consumed {
+            return self.keypad_backspace_signal(before_len);
+        }
         r
     }
 
@@ -216,18 +233,22 @@ impl InputEngine {
         }
     }
 
-    /// 음성 입력 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
+    /// 음성 입력·화면 키보드 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
     ///
     /// 신호(`pending_voice_toggle`)는 호스트가 `set_voice_key_repeat(false)` 로 알린 **새 눌림**에만
     /// 세운다. 반복(홀드) 눌림은 소비만 하고 신호는 생략한다 — 엔진은 반복 여부를 모르므로
     /// (프런트가 `state` 비트로 알려 주거나 호스트가 추정한다) 시간창 디바운스를 두지 않는다.
     /// 반복 여부를 알리지 않은 호스트의 기본값은 "새 눌림"이다.
-    fn try_voice_hotkey(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
-        if !self.is_voice_hotkey(keycode, modifier) {
+    fn try_service_hotkey(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
+        let voice = self.is_voice_hotkey(keycode, modifier);
+        // 같은 조합을 둘에 정했으면 음성이 먼저다.
+        let osk = !voice && self.is_screen_keyboard_hotkey(keycode, modifier);
+        if !voice && !osk {
             return None;
         }
         if !self.voice.key_repeat {
-            self.pending_voice.toggle = true;
+            self.pending_voice.toggle |= voice;
+            self.pending_voice.osk |= osk;
         }
         Some(InputResult::consumed())
     }
@@ -267,12 +288,13 @@ impl InputEngine {
     /// `try_voice_stop`)·한/영·한자(설정된 `toggle_keys`·`hanja_keys` 포함)·F1~F12·CapsLock·Insert·
     /// 미디어 등 알 수 없는 키·음성 토글 단축키. 눌림 기준이라 키 릴리스는 엔진에 오지 않고, 홀드 반복은
     /// 호스트가 첫 신호에서 `voice_active` 를 내려 한 번만 처리된다.
-    fn note_voice_interrupt(&mut self, keycode: KeyCode, modifier: ModifierState) {
+    pub(super) fn note_voice_interrupt(&mut self, keycode: KeyCode, modifier: ModifierState) {
         if !self.voice.active
             || !self.voice.key_interrupt
             || self.toggle_keys.contains(&keycode)
             || self.hanja_keys.contains(&keycode)
             || self.is_voice_hotkey(keycode, modifier)
+            || self.is_screen_keyboard_hotkey(keycode, modifier)
         {
             return;
         }
@@ -314,7 +336,7 @@ impl InputEngine {
         // 표기는 팝업 키(숫자·방향·Enter 등)와 겹칠 수 있어 종전처럼 팝업이 우선한다 — 조합
         // 표기만 앞세우므로 기존 팝업 키는 영향이 없다. 팝업은 그대로 열려 있고 키만 소비된다.
         if (modifier.control || modifier.alt || modifier.super_key)
-            && let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+            && let Some(r) = self.try_service_hotkey(keycode, modifier) {
                 return r;
             }
 
@@ -381,12 +403,20 @@ impl InputEngine {
         // 도달하지 않는다.
         if let Some(kind) = self.atf_hotkey_kind(keycode, modifier) {
             self.arm_atf_toggle(keycode, kind);
+            // 호스트는 조합이 끝나야 자판을 바꾼다. 곧바로 듣도록 치던 글을 확정한다.
+            if kind == super::types::AtfToggleKind::Keypad {
+                self.finalize_chord_buffer();
+                if self.korean_context.is_composing() {
+                    self.flush_preedit();
+                    return InputResult::committed();
+                }
+            }
             return InputResult::consumed();
         }
 
         // 음성 입력 토글 단축키: 수정자 없는 표기(맨 키)는 여기서 처리한다. 수정자 조합은
-        // 팝업 분기 앞에서 이미 처리돼 도달하지 않는다(`try_voice_hotkey`).
-        if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+        // 팝업 분기 앞에서 이미 처리돼 도달하지 않는다(`try_service_hotkey`).
+        if let Some(r) = self.try_service_hotkey(keycode, modifier) {
             return r;
         }
 
@@ -401,6 +431,11 @@ impl InputEngine {
         {
             unim_log!("ENGINE", "비밀번호 필드 감지: 영문 모드로 강제 전환");
             self.set_input_category(InputCategory::English);
+        }
+
+        // 영문 모드의 조합은 숫자패드로 치는 중인 글자뿐이다(`KeypadOp::Latin`).
+        if self.input_category == InputCategory::English && self.korean_context.is_composing() {
+            return self.english_pad_key(keycode, modifier, config);
         }
 
         // Hanja 키는 언어 모드 무관 dispatch — preedit/조합 상태에 따라 분기.
@@ -498,10 +533,8 @@ impl InputEngine {
         // 문자 키 처리
         // 한국어 모드에서는 CapsLock을 무시하고 Shift만 적용 (쌍자음 입력용)
         // JSON 키맵 기반으로 레이아웃에 따른 문자 변환
-        let ch = self.english_keymap.get_char(keycode, modifier.shift);
-
-        if let Some(c) = ch {
-            return self.korean_char_key(c, modifier);
+        if let Some((c, place)) = self.korean_key_char(keycode, modifier.shift) {
+            return self.korean_char_key(c, place, modifier);
         }
 
         // 조합 중에 문자가 아닌 키(화살표, F키 등) 입력 시 chord flush 후 커밋 후 키 통과
@@ -513,6 +546,20 @@ impl InputEngine {
         }
 
         InputResult::not_consumed()
+    }
+
+    /// 한글 모드에서 `keyboard_map`·`key_meta_map` 을 찾을 글자와, 자모가 없는 자리일 때 낼 글자.
+    ///
+    /// 보통은 영문 자판이 내는 글자로 찾는다. 단, 두 글쇠가 같은 글자를 내는 사용자 자판이면 그 글자로는 자리를 알 수 없어
+    /// 한글 맵이 QWERTY 글자로 만들어져 있다(`create_keymaps_with`). 이때는 QWERTY 글자로 찾는다.
+    ///
+    /// 자모가 없는 자리(두벌식의 숫자·기호)는 영문 자판과 상관없이 QWERTY 자리의 글자를 낸다. 한글 자판은 QWERTY
+    /// 자리를 기준으로 짜여 있어, 영문 자판의 글자를 내면 Dvorak 의 `.` 자리에서 `v` 가 나온다. 글자열로 바꾸는 쪽은
+    /// `ResolvedKoreanKeymap::symbols` 로 같은 규칙을 따른다.
+    fn korean_key_char(&self, keycode: KeyCode, shift: bool) -> Option<(char, char)> {
+        let typed = self.english_keymap.get_char(keycode, shift)?;
+        let place = if shift { keycode.to_shifted_char() } else { keycode.to_char() }?;
+        Some((if self.english_keymap.has_shared_chars() { place } else { typed }, place))
     }
 
     /// 한/영 전환키 처리. 단축키 조합이면 `None` 을 돌려 아래 경로로 넘긴다.
@@ -565,7 +612,8 @@ impl InputEngine {
                 if last_key == keycode && now.duration_since(last_at) < ATF_HOTKEY_DEBOUNCE
         );
         self.last_atf_hotkey = Some((keycode, now));
-        if !is_repeat {
+        // 첫 자동 반복은 보통 0.5초 뒤에 와서 위 시간 창을 벗어난다. 호스트가 알린 반복도 함께 본다.
+        if !is_repeat && !self.voice.key_repeat {
             self.pending_atf_toggle = Some(kind);
         }
     }
@@ -617,7 +665,7 @@ impl InputEngine {
     }
 
     /// 한자 키: 조합 중이면 한자 변환, 아니면 선택·커서 단어 판정 뒤 이모지 팝업.
-    fn process_hanja_key(&mut self) -> InputResult {
+    pub(super) fn process_hanja_key(&mut self) -> InputResult {
         // chord 버퍼에 대기 중인 자모가 있으면 먼저 flush — Space/Enter와 동일 패턴.
         // chord 진행 중 한자 키 입력 시 현재 chord 를 음절로 확정한 뒤 한자 변환 진입.
         // (preview inject 된 경우 finalize_chord_buffer 가 중복 처리 회피)
@@ -717,11 +765,7 @@ impl InputEngine {
         if self.korean_context.is_composing() {
             self.korean_context.backspace();
             // 끌어오기 되돌리기(하꾜 ⌫ → 학교)는 음절 모드에서 앞 음절을 다시 확정한다.
-            let committed = self.korean_context.get_committed();
-            if !committed.is_empty() {
-                self.commit_buffer.push_str(committed);
-                self.korean_context.clear_committed();
-            }
+            self.take_context_committed();
             self.update_preedit_cache();
             unim_log!("ENGINE", "Backspace -> preedit={}자", self.preedit_cache.chars().count());
             if !self.commit_buffer.is_empty() {
@@ -751,9 +795,14 @@ impl InputEngine {
         InputResult::committed()
     }
 
-    /// 한국어 모드에서 글자를 내는 키 하나를 처리한다.
-    fn korean_char_key(&mut self, c: char, modifier: ModifierState) -> InputResult {
+    /// 한국어 모드에서 글자를 내는 키 하나를 처리한다. 인자는 [`Self::korean_key_char`] 가 준 두 글자다.
+    fn korean_char_key(&mut self, c: char, place: char, modifier: ModifierState) -> InputResult {
         unim_log!("ENGINE", "문자 키");
+
+        // 키패드 자판으로 조합하던 글은 본 자판 글자와 이어 붙이지 않고 확정한다.
+        if self.korean_context.pad_composing() {
+            self.flush_preedit();
+        }
 
         // 룰 B (schema v2 `key_meta.context_alt`) — 한글 모드 + 팝업 비활성에서만.
         // 조건이 맞으면 `to` 자모로 정상 jamo 흐름에 진입하고, 불충족이면 fallback 리터럴 commit.
@@ -778,6 +827,12 @@ impl InputEngine {
                 );
             }
 
+        // 갈마들이 (schema v5 `key_meta.galma`) — 조합 차례에 따라 모음·받침을 고른다.
+        // 모아치기와는 명세에서 함께 쓸 수 없고, `context_alt` 와 한 글쇠에 같이 적을 수도 없다.
+        if let Some(g) = self.key_meta_map.get(&c).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
+            let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
+            alt_jamo = self.korean_context.resolve_galma(g, normal);
+        }
         // 키보드 맵에서 자모 찾기 (맵이 없으면 `context_alt` 자모도 쓰지 않는다)
         let mapped = self
             .keyboard_map
@@ -785,7 +840,7 @@ impl InputEngine {
             .and_then(|m| alt_jamo.or_else(|| m.get(&c).copied()));
         match mapped {
             Some(jamo) => self.korean_jamo_key(c, jamo, modifier),
-            None => self.korean_symbol_key(c),
+            None => self.korean_symbol_key(place),
         }
     }
 
@@ -937,6 +992,22 @@ impl InputEngine {
         } else {
             InputResult::committed()
         }
+    }
+
+    /// 숫자패드로 영문 글자를 치는 중에 온 다른 키: 지우기는 그 글자를 지우고, 나머지는 글자를 먼저
+    /// 확정한 뒤 평소대로 처리한다.
+    fn english_pad_key(&mut self, keycode: KeyCode, modifier: ModifierState, config: &Config) -> InputResult {
+        if keycode == KeyCode::Backspace {
+            return self.korean_backspace();
+        }
+        self.flush_preedit();
+        // 앞뒤 글은 방금 확정한 글자를 모른다. 한자 키가 낡은 글로 낱말을 찾지 않게 한다.
+        self.note_surrounding_commit();
+        // 조합 중이던 Esc 는 한글과 같이 앱으로 간다. 확정한 뒤 다시 보며 음성을 멈추지 않게 한다.
+        let voice = std::mem::take(&mut self.voice.active);
+        let r = self.press_key_inner(keycode, modifier, config);
+        self.voice.active = voice;
+        InputResult { preedit_changed: true, commit_changed: true, ..r }
     }
 
     /// 영어 키 입력을 처리합니다.
@@ -1373,17 +1444,17 @@ impl InputEngine {
     /// 한국어 모드에서 `(keycode, shift)` 가 어떤 char 를 산출할지 계산한다.
     ///
     /// 산출 경로:
-    /// 1. `english_keymap.get_char` 로 영문 자판의 char 를 얻는다 (e.g. `'G'`).
+    /// 1. `korean_key_char` 로 자모를 찾을 char 와 QWERTY 자리의 char 를 얻는다 (e.g. `'G'`).
     /// 2. `key_meta.context_alt` 가 있으면 현재 preedit 상태로 분기 평가.
     ///    - 조건 충족(jamo 경로 활성) → `None` (자모 산출 예정).
     ///    - 조건 불충족(fallback 경로) → `Some(fallback 첫 char)` (e.g. 세벌식390 `/`).
-    /// 3. `KoreanLayout` 의 `keyboard_map` 에서 영문 char 를 lookup.
+    /// 3. `KoreanLayout` 의 `keyboard_map` 에서 영문 char 를 lookup. `key_meta.galma` 가 있으면 지금 조합
+    ///    상태에서 실제로 낼 자모로 본다.
     ///    - `Some(JamoEnum::Special(ch))` 면 그 자판이 의도한 비-자모 char.
     ///    - `Some(JamoEnum::Cho/Jung/Jong)` 면 한글 자모이므로 char 산출 없음 → `None`.
-    ///    - 매핑이 없으면(QWERTY std 에서 기호 등) 영문 char 를 그대로 사용.
-    /// 4. `keyboard_map` 자체가 없으면 영문 char 를 그대로 사용.
+    ///    - 매핑이 없으면(두벌식의 숫자·기호) QWERTY 자리의 char.
     fn produces_char_in_korean(&mut self, keycode: KeyCode, shift: bool) -> Option<char> {
-        let en_ch = self.english_keymap.get_char(keycode, shift)?;
+        let (en_ch, place) = self.korean_key_char(keycode, shift)?;
 
         // key_meta.context_alt 가 있으면 process_korean_key 의 룰 B 분기와 동일하게 평가.
         // 한글 모드에서 fallback 경로를 타는 키(예: 세벌식390 의 빈 preedit `/`)는
@@ -1410,12 +1481,17 @@ impl InputEngine {
             }
 
         let Some(ref kmap) = self.keyboard_map else {
-            return Some(en_ch);
+            return Some(place);
         };
-        match kmap.get(&en_ch) {
-            Some(JamoEnum::Special(c)) => Some(*c),
+        let normal = kmap.get(&en_ch).copied();
+        let jamo = match self.key_meta_map.get(&en_ch).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
+            Some(g) => self.korean_context.resolve_galma(g, normal),
+            None => normal,
+        };
+        match jamo {
+            Some(JamoEnum::Special(c)) => Some(c),
             Some(_) => None, // 자모로 매핑됨 → char 산출 아님
-            None => Some(en_ch),
+            None => Some(place),
         }
     }
 
@@ -1427,6 +1503,15 @@ impl InputEngine {
     /// `word_buffer` 가 항상 비어 있어 display == preedit 이라 동작 무변경.
     pub(super) fn update_preedit_cache(&mut self) {
         self.preedit_cache = self.korean_context.get_preedit_display();
+    }
+
+    /// 한글 컨텍스트가 조합 중에 확정한 글을 `commit_buffer` 로 옮깁니다.
+    pub(super) fn take_context_committed(&mut self) {
+        let committed = self.korean_context.get_committed();
+        if !committed.is_empty() {
+            self.commit_buffer.push_str(committed);
+            self.korean_context.clear_committed();
+        }
     }
 
     /// preedit을 `commit_buffer로` 플러시합니다.

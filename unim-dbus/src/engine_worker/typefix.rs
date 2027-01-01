@@ -49,6 +49,7 @@ impl WorkerState {
                 self.config.engine.auto_typefix.reverse = !self.config.engine.auto_typefix.reverse;
                 self.config.engine.auto_typefix.reverse
             }
+            AtfToggleKind::Keypad => self.config.engine.toggle_keypad(),
         };
         // persist.
         if let Err(e) = self.config.save_to_default_path() {
@@ -70,6 +71,10 @@ impl WorkerState {
         // 지연 재구성까지 포함해 제대로 처리한다. 저장 실패 시에도 스냅샷을
         // 비워 두는 편이 안전하다(메모리와 파일이 어긋난 채 굳지 않는다).
         self.config.last_modified = None;
+        // 숫자패드 자판은 엔진 안에 들어 있어 다시 만들어야 듣는다. 다음 글쇠에서 바로 하게 한다.
+        if kind == AtfToggleKind::Keypad {
+            super::note_config_saved();
+        }
         unim_log!(
             "ENGINE_WORKER",
             "[Engine Worker] ATF 토글 단축키: {:?} → {}",
@@ -129,12 +134,7 @@ impl WorkerState {
             );
         if !pushed && !at_boundary {
             // 비알파벳 키 → 버퍼 초기화.
-            // Backspace는 undo 상태를 남겨두고(추가 삭제 중일 수 있음),
-            // 그 외(Enter/Space/Tab 등)는 "되돌리기 맥락 종료"로 간주하여 폐기.
             buf.clear();
-            if key != KeyCode::Backspace {
-                self.undo_states.remove(&context_id);
-            }
             return None;
         }
 
@@ -160,9 +160,6 @@ impl WorkerState {
 
         let fix = fix.filter(|fix| !self.suppress_retrigger(context_id, fix, direction, buf, follow));
         let Some(fix) = fix else {
-            // 교정 안 됨 → 사용자가 다른 알파벳 키를 계속 입력한 상황.
-            // 직전 교정에 대한 Ctrl+Z 되돌리기 여지는 사라졌으므로 undo 상태 폐기.
-            self.undo_states.remove(&context_id);
             // 경계 키는 단어를 끝낸 것이므로 버퍼도 비운다(비알파벳 키와 동일).
             if at_boundary {
                 buf.clear();
@@ -317,36 +314,18 @@ impl WorkerState {
         true
     }
 
-    /// Ctrl+Z 되돌리기와 재트리거 감지에 쓸 교정 기록을 남긴다.
+    /// 재트리거 감지에 쓸 교정 기록을 남긴다.
     fn record_fix(
         &mut self,
         context_id: u32,
         fix: &auto_typefix::AutoTypeFixResult,
         direction: Direction,
-        boundary_tail: &str,
     ) {
-        // Ctrl+Z 되돌리기용 상태 저장.
-        // 순방향 word 교정만 corrected 가 라이브 조합(문서 미확정)이다.
-        // 역방향 word 는 corrected(영문)가 실제 커밋되므로 라이브가 아니다.
-        // 단어 경계 교정은 단어 전체가 이미 문서에 확정(공백 포함)되므로 라이브가
-        // 아니고, 되돌리기는 뒤따른 공백까지 함께 지우고 되살려야 한다.
-        let corrected_is_live = !fix.at_boundary
-            && fix.replace_composition
-            && direction == Direction::Forward;
-        self.undo_states.insert(
-            context_id,
-            UndoState {
-                corrected: format!("{}{}", fix.corrected, boundary_tail),
-                original: format!("{}{}", fix.original, boundary_tail),
-                observed_at: Instant::now(),
-                corrected_is_live,
-            },
-        );
         // 재트리거 감지용 최근 교정 기록.
         // blacklist 매칭 키는 `check_forward` / `check_reverse`가
         // `is_suppressed(&ascii, ...)`에 넘기는 `buffer.to_ascii_string()`과
         // 일치해야 한다. 순방향은 `fix.original`이 그 ASCII지만,
-        // 역방향은 `original`이 Ctrl+Z undo 용도로 비어 있으므로
+        // 역방향은 `original`이 비어 있으므로
         // `corrected`(eng)을 사용한다.
         let suppression_key = match direction {
             Direction::Forward => fix.original.clone(),
@@ -383,7 +362,7 @@ impl WorkerState {
         } else {
             String::new()
         };
-        self.record_fix(context_id, fix, direction, &boundary_tail);
+        self.record_fix(context_id, fix, direction);
 
         unim_log!(
             "ENGINE_WORKER",
@@ -417,10 +396,15 @@ impl WorkerState {
         // 버퍼 초기화 전에 ascii 미리 캡처
         // (역방향의 delete_chars 계산에 사용)
         let buf_ascii = buf.to_ascii_string(&self.config.engine.english.layout);
+        // 이번 키 앞까지 문서에 확정된 글자 수. 이번 키의 확정은 막고 교정한다.
+        let committed_before = buf
+            .committed_chars
+            .saturating_sub(step.commit.as_ref().map_or(0, |c| c.chars().count()));
+        let preedit_before = buf.preedit_chars_before_key();
 
-        // 상황 알림: 자동 교정 발동. 역방향은 `fix.original` 이 비어 있어
-        // before 를 버퍼 ASCII 의 한글 환산(화면 글자의 근사치)으로 만든다.
-        let notify_before = match direction {
+        // 교정 전 화면 글자(알림·Ctrl+Z 되돌리기). 역방향은 `fix.original` 이 비어 있어
+        // 버퍼 ASCII 의 한글 환산으로 만든다.
+        let before_fix = match direction {
             Direction::Forward => fix.original.clone(),
             Direction::Reverse => {
                 unim::typefix::KoreanSimulator::cached(&self.config)
@@ -430,7 +414,7 @@ impl WorkerState {
         follow.notify_events.push(NotifyEvent::atf_corrected(
             direction,
             context_id,
-            &notify_before,
+            &before_fix,
             &fix.corrected,
         ));
 
@@ -449,7 +433,7 @@ impl WorkerState {
         buf.clear();
 
         // 교체는 시그널 경유로 프런트가 처리한다 — 응답의 preedit 은 비운다 (타이밍 문제 방지).
-        if fix.at_boundary {
+        let applied = if fix.at_boundary {
             // 단어 경계 교정: 앱에는 입력한 영문 N자가 그대로 있고(경계 키의
             // 공백은 억제돼 아직 없다) 조합은 남기지 않는다. N자를 지우고
             // 교정 단어 + 경계 키(공백)를 한 번에 확정한다 — 공백이 교정
@@ -459,18 +443,30 @@ impl WorkerState {
             step.preedit = Some(String::new());
             (fix.delete_chars, format!("{}{}", fix.commit_text, boundary_tail), String::new())
         } else if fix.replay_keys.is_empty() {
-            self.finish_reverse_fix(engine, context_id, fix, &buf_ascii)
+            self.finish_reverse_fix(engine, context_id, fix, &buf_ascii, committed_before, preedit_before)
         } else {
             step.preedit = Some(String::new());
             self.replay_forward_fix(engine, context_id, fix, &all_keys)
-        }
+        };
+        // 되돌리기는 화면에 실제로 만든 글을 지운다. 재생이 시뮬레이터와 다르게 조합할 수 있다
+        // (순아래 모음 끌어오기 등).
+        self.undo_states.insert(
+            context_id,
+            UndoState {
+                committed: applied.1.clone(),
+                live: applied.2.clone(),
+                original: format!("{before_fix}{boundary_tail}"),
+                observed_at: Instant::now(),
+            },
+        );
+        applied
     }
 
     /// 교정 뒤 엔진의 조합 상태를 비운다.
     ///
     /// `InputEngine::new` 재생성(≈6.45MB 한자사전 재파싱) 대신 `reset()` + 카테고리·word 재동기.
     /// `reset` 은 `accumulate_word` 를 보존하므로(`engine.rs`) word 게이트 desired 로 명시 재동기가 필수다.
-    fn reset_engine_for_fix(&self, engine: &mut InputEngine, context_id: u32) {
+    pub(super) fn reset_engine_for_fix(&self, engine: &mut InputEngine, context_id: u32) {
         let current_category = engine.input_category();
         engine.reset();
         engine.set_input_category(current_category);
@@ -484,7 +480,7 @@ impl WorkerState {
 
     /// 순방향: 엔진에 replay하여 preedit 상태를 만든다.
     fn replay_forward_fix(
-        &mut self,
+        &self,
         engine: &mut InputEngine,
         context_id: u32,
         fix: &auto_typefix::AutoTypeFixResult,
@@ -511,11 +507,6 @@ impl WorkerState {
             let full_word = engine.preedit_str().to_string();
             // replay에서 발생한 commit은 무시 (전체가 라이브 조합 preedit)
             engine.clear_commit();
-            // 되돌리기는 화면에 실제로 만든 단어를 지운다. 재생이 시뮬레이터와
-            // 다르게 조합할 수 있다(순아래 모음 끌어오기 등).
-            if let Some(u) = self.undo_states.get_mut(&context_id) {
-                u.corrected.clone_from(&full_word);
-            }
             (String::new(), full_word)
         } else {
             // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다: 이미 문서에
@@ -566,6 +557,8 @@ impl WorkerState {
         context_id: u32,
         fix: &auto_typefix::AutoTypeFixResult,
         buf_ascii: &str,
+        committed_before: usize,
+        preedit_before: usize,
     ) -> (u32, String, String) {
         self.reset_engine_for_fix(engine, context_id);
         // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다: 교정한 영문
@@ -579,15 +572,20 @@ impl WorkerState {
         // preedit은 cleared(final_preedit=Some(""))되므로,
         // trigger 키가 만든 글자는 화면에 없다.
         // 따라서 trigger 전까지의 키스트로크만 시뮬하여 글자 수 산출.
-        let ascii_before_trigger =
-            &buf_ascii[..buf_ascii.len().saturating_sub(1)];
+        // 사용자 영문 자판은 ASCII 가 아닌 글자도 낼 수 있어 글자 단위로 자른다.
+        let mut ascii_before_trigger = buf_ascii.chars();
+        ascii_before_trigger.next_back();
         let kor_sim = unim::typefix::KoreanSimulator::cached(&self.config)
-            .convert(ascii_before_trigger);
-        // trigger 키 제외 시뮬 결과에서 마지막 글자는 preedit(조합 중).
-        // trigger 키의 ProcessKeyEvent 응답이 preedit을 clear하므로
-        // 그 글자는 화면에서 사라짐 → 추가로 1개 차감.
-        let real_delete =
-            u32::try_from(kor_sim.chars().count().saturating_sub(1)).unwrap_or(u32::MAX);
+            .convert(ascii_before_trigger.as_str());
+        // trigger 키 제외 시뮬 결과의 끝은 preedit(조합 중)이고, trigger 키의 응답이 그것을 비운다.
+        // 조합은 보통 한 글자지만 두 글자로 보일 때도 있다(`process` 의 `ㄷㄴ`). 엔진이 확정한 글자보다
+        // 많이 지우면 앞의 글이 사라지므로 그 수도 넘지 않는다.
+        let real_delete = kor_sim
+            .chars()
+            .count()
+            .saturating_sub(preedit_before.max(1))
+            .min(committed_before);
+        let real_delete = u32::try_from(real_delete).unwrap_or(u32::MAX);
 
         // P0 가드: word(라이브 조합) 모드면 확정문이 없으므로
         // 삭제를 0으로 강제한다. 그렇지 않으면 조합 이전의

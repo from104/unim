@@ -273,6 +273,10 @@ msgid "타자 연습 (Typing Practice)..."
 msgstr "Typing Practice..."
 
 #: indicator.js
+msgid "화면 키보드 (On-Screen Keyboard)"
+msgstr "On-Screen Keyboard"
+
+#: indicator.js
 msgid "UNIM 데몬 다시 연결 (Reconnect)"
 msgstr "Reconnect UNIM daemon"
 
@@ -396,9 +400,41 @@ msgid "UNIM 이 업데이트되었습니다"
 msgstr "UNIM has been updated"
 
 #: upgrade.js
-msgid "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다. 다음 로그인 때는 저절로 바뀝니다."
-msgstr "If you switch now, some open apps can't type Hangul until you restart them. Otherwise it switches the next time you log in."
+msgid "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다. 나중에 패널 메뉴의 「UNIM 다시 시작」으로 바꿀 수 있고, 다음 로그인 때는 저절로 바뀝니다."
+msgstr "If you switch now, some open apps can't type Hangul until you restart them. You can switch later with \"Restart UNIM\" in the panel menu, and it switches by itself the next time you log in."
 
 #: upgrade.js
 msgid "지금 바꾸기"
 msgstr "Switch now"
+
+#: quick_select.js
+msgid "설정을 바꾸지 못했습니다."
+msgstr "Could not change the setting."
+
+#: indicator.js
+msgid "UNIM 다시 시작 (Restart)"
+msgstr "Restart UNIM"
+
+#: indicator.js
+msgid "UNIM 다시 시작 (새 판으로 바꾸기)"
+msgstr "Restart UNIM (switch to the new version)"
+
+#: upgrade.js
+msgid "UNIM 을 다시 시작할까요?"
+msgstr "Restart UNIM?"
+
+#: upgrade.js
+msgid "열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다."
+msgstr "Some open apps can't type Hangul until you restart them."
+
+#: upgrade.js
+msgid "다시 시작"
+msgstr "Restart"
+
+#: upgrade.js
+msgid "UNIM 을 다시 시작했습니다."
+msgstr "UNIM has been restarted."
+
+#: upgrade.js
+msgid "UNIM 을 다시 시작하지 못했습니다."
+msgstr "UNIM could not be restarted."

@@ -13,14 +13,14 @@
 
 ## `user/` — 사용자 문서
 
-도움말 4종은 모두 `<주제>/README.md`(영어) + `<주제>/README-ko.md`(한국어) 한 패턴을 따른다.
+도움말 4종은 모두 `<주제>/README.md`(한국어) + `<주제>/README-en.md`(영어) 한 패턴을 따른다. 짝이 있는 문서는 모두 한국어판이 접미사 없는 이름을 쓰고 영어판에 `-en` 을 붙인다(`CHANGELOG.md`·`CHANGELOG-en.md` 도 같다).
 
 | 주제 | 영어 | 한국어 |
 |---|---|---|
-| 사용자 매뉴얼 | [user-guide/README.md](user/user-guide/README.md) | [README-ko.md](user/user-guide/README-ko.md) |
-| FAQ | [faq/README.md](user/faq/README.md) | [README-ko.md](user/faq/README-ko.md) |
-| 문제 해결 | [troubleshooting/README.md](user/troubleshooting/README.md) | [README-ko.md](user/troubleshooting/README-ko.md) |
-| 키보드 단축키 | [keyboard-shortcuts/README.md](user/keyboard-shortcuts/README.md) | [README-ko.md](user/keyboard-shortcuts/README-ko.md) |
+| 사용자 매뉴얼 | [user-guide/README-en.md](user/user-guide/README-en.md) | [README.md](user/user-guide/README.md) |
+| FAQ | [faq/README-en.md](user/faq/README-en.md) | [README.md](user/faq/README.md) |
+| 문제 해결 | [troubleshooting/README-en.md](user/troubleshooting/README-en.md) | [README.md](user/troubleshooting/README.md) |
+| 키보드 단축키 | [keyboard-shortcuts/README-en.md](user/keyboard-shortcuts/README-en.md) | [README.md](user/keyboard-shortcuts/README.md) |
 
 이 4종은 향후 앱 내장 도움말 HTML 의 입력이 된다. **경로와 파일명을 바꾸면 생성기가 깨진다.**
 

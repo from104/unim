@@ -1,6 +1,6 @@
 //! 연습 화면의 순수 판단 함수 — UI 툴킷과 무관하다(GTK 판 `practice_page.rs` 에서 옮김).
 
-use crate::active_layout;
+use unim_keymap_common::active_layout;
 use crate::practice_engine::PracticeSession;
 
 /// 실시간 통계 갱신 주기(ms).

@@ -35,7 +35,7 @@ name = "unim"
 path = "src/lib.rs"
 
 [workspace.package]
-version = "0.5.2"
+version = "0.5.3"
 # slint 1.19 (settings, keymap studio, typing practice) requires Rust 1.95, and the
 # locked dependencies already need 1.87+. Checked with `cargo +1.95 check --workspace`.
 rust-version = "1.95"
@@ -58,10 +58,12 @@ members = [
     "unim-keymap-common",
     "unim-keymap-studio",
     "unim-typing-practice",
+    "unim-osk",
     "unim-dbus",
     "unim-voice",
     "unim-asr",
     "unim-voice-api",
+    "unim-voice-ipc",
     "unim-voice-engines/transcribe-cpp",
     "unim-tsf",
     "unim-imm32",
@@ -75,7 +77,8 @@ resolver = "3"
 
 # sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받는다 — `--workspace` 명령에서 빼고
 # unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(unim-voice-engines/sherpa-onnx/Cargo.toml).
-exclude = ["unim-voice-engines/sherpa-onnx"]
+# tinyasr 엔진은 GPL 이라 본체와 섞이지 않게 따로 빌드한다.
+exclude = ["unim-voice-engines/sherpa-onnx", "unim-voice-engines/tinyasr"]
 
 # ── 공용 의존성 버전 ─────────────────────────────────────────────────────
 # 여러 멤버가 함께 쓰는 외부 크레이트의 버전은 여기 한 곳에서 정한다. 멤버는
@@ -119,7 +122,7 @@ windows-core = "0.62"
 x11 = "2.21"
 # 5.19 부터 tokio·async-io 기능이 함께 켜져도 연결마다 실행 환경을 골라 쓴다. 그 전 판은 tokio 가 켜지면
 # AccessKit(설정 창 접근성)까지 tokio 런타임을 요구해 시작하다 죽는다 — 하한을 내리지 않는다.
-zbus = { version = "5.19", default-features = false }
+zbus = { version = "5.19.3", default-features = false }
 
 # ── xim 크레이트 포크 (일시적) ────────────────────────────────────────────
 # xim 0.6.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답

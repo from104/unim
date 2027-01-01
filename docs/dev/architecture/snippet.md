@@ -81,7 +81,7 @@
 - IBus 호환 경로는 교체 프레임에서 preedit 을 먼저 지운 뒤 `DeleteSurroundingText`·`CommitText` 를 보낸다. surrounding 능력은 컨텍스트 id 로 기억한다(FocusIn 에서 window id 가 바뀐다).
 - 순수 Wayland 프런트는 교체 시그널을 키 응답 직후와 다음 키 전에 적용하고 키가 없어도 D-Bus 스레드가 이벤트 루프를 깨운다.
 - Windows TSF 에서 영문 보유분 확정과 교체를 한 키에서 잇달아 하므로, 동기 편집 세션을 한 번만 허용하는 앱은 교체를 거부할 수 있다. 그때는 문서를 바꾸지 않고 이번 키 글자를 되살린다(글 유실 없음). 등록 창 실행과 거부된 되돌리기의 Backspace 재전송은 키 처리 락을 모두 푼 뒤에 한다.
-- `unim-cli snippet add/edit/remove/import` 는 입력·확인을 기다린 뒤 파일을 다시 읽고 고친다. 그사이 설정 앱이나 등록 창이 더한 항목을 덮어쓰지 않는다.
+- `unim-cli snippet add/edit/remove/import` 는 입력·확인을 기다린 뒤 `snippets.toml.lock` 을 잡고 파일을 다시 읽어 고친다. 그사이 설정 앱이나 등록 창이 더한 항목을 덮어쓰지 않고, 여러 `unim-cli` 를 동시에 돌려도 서로 덮어쓰지 않는다. 설정 앱과 등록 창은 이 잠금을 잡지 않는다.
 
 - 데몬과 순수 Wayland 프런트는 함께 배포해야 한다. 옛 프런트는 `AutoTypefixApplyBytes` 를 구독하지 않아 트리거 글자만 버려지고 교체가 일어나지 않는다.
 - XIM 은 커서가 튀면 데몬이 엔진을 다시 만든다(Reset). 여러 줄 내용 확장 직후 이 일이 생기면 되돌리기 상태가 사라지고 Shift+Backspace 는 앱으로 간다.

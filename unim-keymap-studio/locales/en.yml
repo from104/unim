@@ -172,6 +172,8 @@ toast_builtin_save_blocked: Built-in layout — use 'Save As' to keep your chang
 toast_exported: Exported — %{path}
 toast_imported: "Imported layout %{name}"
 toast_import_invalid: Import failed — not a valid layout JSON (%{err})
+import_too_big: the file is too large
+toast_edit_not_found: "Layout ‘%{name}’ was not found"
 toast_open_folder_failed: Could not open the user layouts folder
 
 # Common buttons
@@ -205,6 +207,21 @@ key_meta_err_unusable: Whitespace and control characters cannot be keys
 key_meta_err_duplicate: A key meta entry for this key already exists — edit that entry instead
 key_meta_err_context_empty: Enter both the target (to) and fallback to use the context branch
 key_meta_context_hint: When the condition (when) holds, the target (to) jamo is entered; otherwise the fallback character is
+key_meta_galma_use: Use galma (vowel/final by position)
+key_meta_galma_name: galma
+key_meta_galma_off: galma off
+key_meta_galma_jung: Vowel after initial
+key_meta_galma_jong: Final after vowel
+key_meta_galma_join: When it makes a compound
+key_meta_galma_hint: Empty fields use the letter on the layout. Leave all empty to turn galma off for this key
+key_meta_galma_fill: Fill galma from the Shift row
+key_meta_galma_fill_hint: When a key holds both a vowel and a final, the final is typed without Shift after a vowel
+key_meta_err_galma_vowel: Enter a single vowel in the galma vowel fields
+key_meta_err_galma_final: Enter a single final consonant in the galma final field
+key_meta_err_galma_context: A key cannot use both galma and context_alt
+toast_galma_filled: "Filled galma on %{n} keys. Set vowel_combine_head to true on the keys that should form compound vowels first"
+toast_galma_fill_none: Nothing to fill. A key needs a vowel and a final on its two levels
+toast_galma_needs_head: Saved. No key has vowel_combine_head set to true, so some compound vowels may be impossible to type
 extended_settings_override_title: The UNIM Settings app's rule choice applies
 extended_settings_override_desc: While this layout is active, the rule set choice in the Settings app overrides the activation below (read-only note)
 key_edit_2bul_row1_readonly: In 2-beol layouts the engine ignores row 1 (the number row), so it cannot be edited
@@ -238,7 +255,7 @@ ui_close_esc: "Close (Esc)"
 ui_combo_subtitle: "Two jamo typed in a row make one jamo"
 ui_ruleset_subtitle: "Add combos and key meta after creating it, by expanding the set"
 ui_ruleset_active_hint: "When on, it applies as soon as this layout is used. A rule chosen in the Settings app takes precedence."
-ui_meta_subtitle: "Combine and branch rules for a single key"
+ui_meta_subtitle: "Combine and branch rules for a single key. Key names follow QWERTY positions"
 ui_help_subtitle: "Press F1 to open this again at any time"
 ui_close: "Close"
 ui_help_step_1: "Pick Language > Source > Layout at the right of the header."

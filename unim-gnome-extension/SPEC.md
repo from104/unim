@@ -28,6 +28,8 @@
 | `special_popup.js` | 특수문자 선택 팝업 UI (9×9 그리드) |
 | `vkbd.js` | 가상 키보드 이벤트 생성 (AutoTypeFix backspace·TypeFIX paste용) |
 | `indicator.js` | 상단 패널 입력 모드 표시기 + 설정/메뉴 항목 |
+| `quick_select.js` | 패널 메뉴의 자판·음성 모델 빠른 선택 |
+| `screen_keyboard.js` | 화면 키보드(`unim-osk`) 실행과 글쇠 대신 보내기 |
 | `prefs.js` | 확장 환경설정 (GNOME Shell 전용 키만 노출, 일반 설정은 GTK GUI 리다이렉트) |
 | `logging.js` | 통합 로깅 (`UNIM_DEVELOP=1` 시 활성) |
 | `stylesheet.css` | 팝업/오버레이/인디케이터 스타일 |
@@ -76,6 +78,7 @@ libinput → Mutter
 | 수정자 키 (Shift, Ctrl 등) | `vfunc`에서 `false` 반환 → Mutter가 직접 처리 (고정키 접근성 유지) |
 | 오른쪽 Alt (bare Alt_R) | 절대 비소비(`EVENT_PROPAGATE` 유지 → Sticky Keys 불변) + `processKey` fire-and-forget 통지 → 데몬 `toggle_keys` 판정 |
 | Ctrl/Alt/Super 조합 | 조합 flush → 바이패스 (시스템 단축키) |
+| 자동 교정 직후 10초 안의 `Ctrl+Z` | 데몬으로 보낸다. 교정된 낱말이 커서 앞에 있으면 데몬이 친 글로 되돌리고, 아니면 소비하지 않아 앱의 실행 취소가 돈다. 삭제는 surrounding 이 되면 바로 하고, BackSpace 주입이면 Ctrl 을 뗄 때까지 기다린다(최대 10초, 넘으면 되돌리기를 포기하고 교정된 글을 둔다) |
 | 네비게이션 (←→↑↓, Home, End, PgUp/Dn) | 조합 flush → 바이패스 |
 | Enter / KP_Enter, Escape, Tab | 조합 flush → 바이패스 |
 | 한자키 (F9, Hangul_Hanja) | 엔진이 팝업 시그널 발사 → GNOME 팝업 표시. (v1.6) idle 이면 엔진이 대상② → 대상③(커서가 걸친 단어) → 이모지 순으로 판정 — 확장은 PRIMARY 를 읽지 않는다(§2.8) |
@@ -379,6 +382,19 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 
 ---
 
+### 4.3 화면 키보드 글쇠 보내기 (`screen_keyboard.js`)
+
+GNOME Wayland 는 밖의 프로세스가 글쇠를 넣는 길을 열어 두지 않으므로 확장이 대신 넣는다. Wayland 세션에서만 만든다.
+
+- `unim-osk` 는 세션 버스의 `org.gnome.Shell`, `/org/atit/unim/ScreenKeyboard`, `org.atit.unim.ScreenKeyboard` 의 `Show`·`Hide`·`Toggle` 을 부르고 끝난다. 확장이 `unim-osk --gnome-pipe` 를 자식으로 띄운다.
+- 글쇠는 자식의 표준 출력으로만 받는다. 한 줄이 한 번에 보낼 묶음이고 `29+ 46+ 46- 29-` 처럼 evdev 코드와 누름(`+`)·뗌(`-`)을 적는다. D-Bus 에는 글쇠를 넣는 메서드가 없어, 다른 프로그램이 이 길로 글쇠를 넣을 수 없다.
+- 줄 앞에 `num` 이 붙으면(`num 71+ 71-`) 숫자패드 글쇠다. NumLock 이 꺼져 있으면 먼저 켜고 켠 채로 둔다.
+- 셸의 「느린 키」가 켜져 있으면 그 시간만큼 눌러 준다. 자식이 끝나면 눌린 글쇠를 모두 뗀다.
+- 자식에게 보내는 명령(`show`·`hide`·`toggle`)은 비동기로 쓴다. 자식이 멈춰도 셸이 기다리지 않는다. 자식은 창이 보이고 숨을 때 `shown`·`hidden` 한 줄로 알린다.
+- 로그인할 때 자동으로 켜진 `unim-osk --background` 는 `Wait` 를 부르고 끝난다. 확장이 창을 숨긴 채로 자식을 띄워 입력 칸을 기다리게 한다.
+- 숫자패드 팝업(`unim-osk --pad`)도 같은 길을 쓴다. 객체 경로만 `/org/atit/unim/KeypadPopup` 으로 다르고 자식 프로세스도 따로다. 확장이 켜질 때 스스로 띄우고(설정에서 껐으면 바로 끝난다), 설정이 바뀌어 데몬이 `unim-osk --pad` 를 부르면 그 프로세스가 `Wait` 를 부르고 끝나 확장이 `--gnome-pipe --pad` 로 다시 띄운다.
+- 세션이 잠기면 자식이 끝나고, 풀리면 잠기기 전에 보이던 대로(보임 또는 숨어 기다림) 다시 연다. 글쇠 코드와 글자는 로그에 남기지 않는다.
+
 ## 5. 설정 (Settings)
 
 ### 5.1 GSettings 스키마 (`schemas/org.gnome.shell.extensions.unim.gschema.xml`)
@@ -415,10 +431,12 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - 헤더: 데몬 연결 상태 / 입력 대기 / 현재 모드. IME 경로가 꺼져 있으면 "입력 대기"는 쓰지 않고 데몬 연결 상태와 모드만 보인다. 상태는 색 클래스(`unim-state-*`)로도 구분한다.
 - "한국어 모드", "영어 모드" 선택 (체크 오너먼트). 데몬에 연결되기 전에는 체크를 숨기고 항목을 잠근다.
 - "자동 오타 교정 (AutoTypeFix)" 체크 항목: 데몬 `GetConfig`/`SetConfig` 의 `auto_typefix` 가 원본이며 메뉴를 열 때마다 다시 읽는다.
+- "한글 자판", "영문 자판", "음성 모델" 펼침 항목(`quick_select.js`): 목록은 데몬 `GetQuickMenu` 로 메뉴를 열 때마다 받고, 고르면 `SetConfig` 로 저장한다. 데몬에 연결되지 않았으면 숨긴다. 음성 모델은 받아 둔 모델과 `unim-voice` 가 있을 때만 보인다.
 - "UNIM 설정 (Settings)..." → `unim-settings` 실행. 실패하면 `Main.notify`.
 - "GNOME 확장 설정 (Extension)..." → `Extension.openPreferences()` (`prefs.js`)
 - "키맵 스튜디오", "타자 연습" → 실행 파일이 PATH 에 있을 때만 보인다.
 - "음성 입력 켜기/끄기" → `unim-voice` 가 있을 때만 보이며 `voice_settings.js` 의 `voiceToggle()` 을 부른다.
+- "화면 키보드 (On-Screen Keyboard)" → `unim-osk --toggle`. Wayland 에서는 4.3 의 경로로 확장이 창을 띄운다.
 - "UNIM 데몬 다시 연결" → 데몬 연결이 없을 때만 보이며 D-Bus 활성화를 다시 시도한다. 데몬이 나타나면 처음 연결에 실패했던 확장 쪽 D-Bus 세션과 IME 경로도 다시 세운다(`ensureDaemonSession`). 연결이 없을 때는 패널 좌클릭이 한/영 전환 대신 메뉴를 연다.
 - 패널 버튼의 접근성 이름은 현재 상태 문구를 따른다.
 
@@ -472,3 +490,4 @@ GNOME Shell 은 같은 주소의 모듈을 한 번만 읽는다. 그래서 설�
 3. 실행 파일이 바뀐 프로세스(`/proc/<pid>/exe` 가 `(deleted)`)만 교체한다. 입력이 1.5초 멈추고 음성 입력 중이 아닐 때 바꾼다.
 4. GTK·Qt 모듈과 XIM 은 데몬이 바뀌면 다시 붙지 못한다. X11 창이나 그 모듈을 올린 창이 있으면 확장까지 그대로 두고 알림으로 묻는다. 확장과 데몬은 D-Bus 계약을 함께 쓰므로 따로 바꾸지 않는다.
 5. 새 판을 읽지 못하면 옛 판이 계속 돈다.
+6. 패널 메뉴 「UNIM 다시 시작」(`restartAll`)은 같은 길을 사용자가 직접 부른다. 판이 같아도 확장·데몬·팝업·음성을 모두 바꾸고, 5초가 지나면 조합 중이거나 답이 없는 프로세스도 기다리지 않는다. 4의 앱이 있으면 먼저 확인 창으로 묻는다. 적재기 없이 읽힌 확장(개발용 사본)에서는 항목이 보이지 않는다.

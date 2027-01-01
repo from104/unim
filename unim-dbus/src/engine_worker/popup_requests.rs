@@ -22,8 +22,7 @@ impl Worker {
                 // 활성 영문 키맵의 top_row를 응답에 포함시켜 frontend의 9x9 컬럼 헤더가
                 // 키맵 변경에 동기화되도록 한다 (특수문자 응답과 동일 source).
                 let top_row =
-                    unim::config::english_layout_top_row_labels(&self.st.config.engine.english.layout)
-                        .to_string();
+                    unim::config::english_layout_top_row_labels(&self.st.config.engine.english.layout);
                 let (resp, closed_popup) = if let Some(engine) = self.contexts.get_mut(&context_id) {
                     // 먼저 한자 변환을 시작하여 후보를 생성
                     let closed = start_hanja_pull(engine);
@@ -344,12 +343,10 @@ impl Worker {
         let recent: Vec<String> = state.emoji_recent().to_vec();
         let top_row = unim::config::english_layout_top_row_labels(
             &self.st.config.engine.english.layout,
-        )
-        .to_string();
+        );
         let home_row = unim::config::english_layout_home_row_labels(
             &self.st.config.engine.english.layout,
-        )
-        .to_string();
+        );
         unim_log!(
             "ENGINE_WORKER",
             "[Engine Worker] SetEmojiCategory(idx={}): cat='{}', items={}, cats={}, home={}자",
@@ -377,8 +374,7 @@ impl Worker {
                 response,
             } => {
                 let top_row =
-                    unim::config::english_layout_top_row_labels(&self.st.config.engine.english.layout)
-                        .to_string();
+                    unim::config::english_layout_top_row_labels(&self.st.config.engine.english.layout);
                 let resp = if let Some(engine) = self.contexts.get_mut(&context_id) {
                     // start_hanja_conversion이 이미 특수문자 fallback을 처리하므로
                     // 엔진의 특수문자 모드 상태를 확인
@@ -419,7 +415,7 @@ impl Worker {
             } => {
                 let target_id = resolve_popup_owner(&self.contexts, context_id);
                 let result = if let Some(engine) = self.contexts.get_mut(&target_id) {
-                    let picked = engine.select_special_char(index).map(|c| c.to_string());
+                    let picked = engine.select_special_char(index);
                     if picked.is_some() {
                         engine.snippet_reset(); // 선택한 글이 꼬리 밖으로 문서에 들어간다
                     }
@@ -442,7 +438,7 @@ impl Worker {
                     .filter(|e| e.is_special_char_mode())
                 {
                     // cancel 전에 special_char_target(원래 초성)을 저장하여 즉시 커밋할 수 있도록 반환
-                    let t = engine.get_special_char_target().to_string();
+                    let t = engine.special_char_cancel_text();
                     let result = if t.is_empty() { None } else { Some(t) };
                     engine.cancel_special_char();
                     engine.snippet_reset(); // 되돌려 주는 글이 꼬리 밖으로 문서에 들어간다

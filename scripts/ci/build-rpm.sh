@@ -7,7 +7,7 @@
 #   tag    : fedora43 | fedora44 | el10  (매니페스트 접미사)
 #   --smoke: dnf 실설치 + %preun 실행(제거) 검증까지
 #
-# 게이트는 linux-rpm.yml 의 것을 그대로 옮겼다: 정확히 12개(11 x86_64 +
+# 게이트는 linux-rpm.yml 의 것을 그대로 옮겼다: 정확히 13개(12 x86_64 +
 # 1 noarch), %{_libdir} 경로, GNOME 확장 .mo, (스모크 시) Recommends 실재.
 
 set -euo pipefail
@@ -45,6 +45,10 @@ git archive --format=tar.gz --prefix="unim-${CARGO_VER}/" HEAD \
     -o "$TOPDIR/SOURCES/unim-${CARGO_VER}.tar.gz"
 cp rpm/unim.spec "$TOPDIR/SPECS/unim.spec"
 # -bb: 바이너리만 (SRPM 은 릴리스에 게시하지 않는다).
+# bootstrap-rpm.sh 가 rustup 을 올렸으면 그것을 쓴다(배포판 rustc 가 어긋난 곳).
+if [ -x "$HOME/.cargo/bin/cargo" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+fi
 rpmbuild --define "_topdir $TOPDIR" -bb "$TOPDIR/SPECS/unim.spec"
 mkdir -p rpms
 find "$TOPDIR/RPMS" -name '*.rpm' -exec cp -f {} rpms/ \;
@@ -64,8 +68,8 @@ for f in "${rpms[@]}"; do
     fi
     echo "  ok  $base ($size bytes)"
 done
-if [ "$count" -ne 12 ]; then
-    echo "❌ .rpm 개수가 12가 아니다 (실제 $count) — 구성 변경 또는 debuginfo 누출 의심"
+if [ "$count" -ne 13 ]; then
+    echo "❌ .rpm 개수가 13이 아니다 (실제 $count) — 구성 변경 또는 debuginfo 누출 의심"
     exit 1
 fi
 
@@ -132,4 +136,4 @@ if [ "$SMOKE" = "--smoke" ]; then
 fi
 
 rpmlint rpms/*.rpm || true
-echo "✅ build-rpm ${TAG}: ${CARGO_VER}-${SPEC_REL} — 12개 .rpm + SHA256SUMS-${TAG}"
+echo "✅ build-rpm ${TAG}: ${CARGO_VER}-${SPEC_REL} — 13개 .rpm + SHA256SUMS-${TAG}"

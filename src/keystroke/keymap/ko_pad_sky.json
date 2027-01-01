@@ -1,0 +1,43 @@
+{
+  "schema_version": 6,
+  "language": "korean",
+  "name": "ko_pad_sky",
+  "type": "keypad",
+  "metadata": {
+    "display_name": { "ko": "스카이", "en": "SKY" },
+    "description": {
+      "ko": "자음은 왼쪽 두 줄, 모음은 오른쪽에 두고 거듭 눌러 고른다.",
+      "en": "Consonants on the left, vowels on the right; repeated presses cycle through each key."
+    },
+    "tags": ["keypad"]
+  },
+  "keypad": {
+    "keys": {
+      "r1c1": { "cycle": ["ㄱ", "ㅋ", "ㄲ"] },
+      "r1c2": { "cycle": ["ㅣ", "ㅡ", "ㅢ"] },
+      "r1c3": { "cycle": ["ㅏ", "ㅑ"] },
+      "r2c1": { "cycle": ["ㄷ", "ㅌ", "ㄸ"] },
+      "r2c2": { "cycle": ["ㄴ", "ㄹ"] },
+      "r2c3": { "cycle": ["ㅓ", "ㅕ"] },
+      "r3c1": { "cycle": ["ㅁ", "ㅅ", "ㅆ"] },
+      "r3c2": { "cycle": ["ㅂ", "ㅍ", "ㅃ"] },
+      "r3c3": { "cycle": ["ㅗ", "ㅛ"] },
+      "r4c1": { "cycle": ["ㅈ", "ㅊ", "ㅉ"] },
+      "r4c2": { "cycle": ["ㅇ", "ㅎ"] },
+      "r4c3": { "cycle": ["ㅜ", "ㅠ"] }
+    },
+    "vowel_joins": {
+      "ㅗㅏ": "ㅘ",
+      "ㅜㅓ": "ㅝ",
+      "ㅏㅣ": "ㅐ",
+      "ㅑㅣ": "ㅒ",
+      "ㅓㅣ": "ㅔ",
+      "ㅕㅣ": "ㅖ",
+      "ㅗㅣ": "ㅚ",
+      "ㅘㅣ": "ㅙ",
+      "ㅜㅣ": "ㅟ",
+      "ㅝㅣ": "ㅞ"
+    },
+    "labels": { "r1c2": "ㅣㅡ" }
+  }
+}

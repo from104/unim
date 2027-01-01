@@ -21,6 +21,7 @@ use unim::unim_log;
 use tokio::sync::mpsc;
 use zbus::Connection;
 
+use unim_dbus::bus_lost::{self, BusLost};
 use unim_dbus::engine_worker::spawn_engine_worker;
 use unim_dbus::service::InputMethodService;
 use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
@@ -285,10 +286,11 @@ fn configure_flatpak_im_env() {
 /// 실제로 죽으면 프론트엔드가 영구 부재로 남는, 원래 증상보다 나쁜 회귀다.
 /// SIGTERM 합류만으로 정리 경로가 정상 실행되므로 이 부분은 생략한다.)
 fn start_module(module: Module) -> Option<(String, Child)> {
-    let path = module.resolve_path();
-    let name = module.binary_name();
+    start_child(module.binary_name(), module.description(), Command::new(module.resolve_path()))
+}
 
-    let mut command = Command::new(&path);
+fn start_child(name: &str, description: &str, mut command: Command) -> Option<(String, Child)> {
+    let path = std::path::PathBuf::from(command.get_program());
     command
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
@@ -313,19 +315,66 @@ fn start_module(module: Module) -> Option<(String, Child)> {
 
     match command.spawn() {
         Ok(child) => {
-            unim_log!("DAEMON", "{} ({:?}) 시작됨", module.description(), path);
+            unim_log!("DAEMON", "{} ({:?}) 시작됨", description, path);
             Some((name.to_string(), child))
         }
         Err(err) => {
             unim_log!(
                 "DAEMON",
                 "{} ({:?}) 시작 실패: {}",
-                module.description(),
+                description,
                 path,
                 err
             );
             None
         }
+    }
+}
+
+/// 숫자패드 팝업(`unim-osk --pad`)을 띄우는 때를 안다. 언제 보이고 끝날지는 그 프로세스가 스스로 정하고(설정에서
+/// 끄면 끝난다), 이미 떠 있으면 새 프로세스가 바로 끝난다. 그래서 설정 파일이 바뀔 때만 본다.
+#[derive(Default)]
+struct PadPopup {
+    seen: Option<std::time::SystemTime>,
+    /// 이때까지는 설정이 바뀔 때만 띄운다. 꾸러미가 아직 없거나 비정상으로 끝났으면 잠시 뒤 다시 해 본다.
+    again: Option<std::time::Instant>,
+    started: bool,
+}
+
+impl PadPopup {
+    fn start_if_wanted(&mut self) -> Option<(String, Child)> {
+        let stamp = unim::paths::config_dir()
+            .and_then(|d| std::fs::metadata(d.join("unim").join("config.json")).ok())
+            .and_then(|m| m.modified().ok());
+        let due = self.again.is_some_and(|at| std::time::Instant::now() >= at);
+        if self.started && self.seen == stamp && !due {
+            return None;
+        }
+        (self.started, self.seen, self.again) = (true, stamp, None);
+        if !unim::config::Config::load_from_default_path().engine.keypad_popup_wanted() {
+            return None;
+        }
+        // 따로 설치하는 꾸러미라 없을 수 있다.
+        let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let found = beside
+            .into_iter()
+            .chain(std::env::split_paths(&path).filter(|d| d.is_absolute()))
+            .map(|d| d.join("unim-osk"))
+            .find(|p| p.is_file());
+        let Some(program) = found else {
+            self.retry_later();
+            return None;
+        };
+        let mut command = Command::new(program);
+        command.arg("--pad");
+        start_child(Self::NAME, "숫자패드 팝업", command)
+    }
+
+    const NAME: &str = "unim-osk";
+
+    fn retry_later(&mut self) {
+        self.again = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
     }
 }
 
@@ -371,6 +420,19 @@ fn spawn_popup_service_kickstart(conn: &Connection) {
     });
 }
 
+/// 우리 객체가 호출에 답할 때까지 기다린다. zbus 는 호출을 받는 태스크를 띄우기만 하고 돌아오는데, 그 태스크가
+/// 듣기 전에 온 호출은 답 없이 버려진다. 우리 자신을 불러 보아 확인한다.
+async fn wait_until_serving(connection: &Connection) {
+    let me = connection.unique_name().cloned();
+    for _ in 0..20 {
+        let ping = connection.call_method(me.clone(), INPUT_METHOD_PATH, Some("org.freedesktop.DBus.Peer"), "Ping", &());
+        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(100), ping).await {
+            return;
+        }
+    }
+    unim_log!("DAEMON", "[DBus] 자기 호출에 답이 없음 — 그대로 시작합니다");
+}
+
 /// `DBus` 서비스를 시작합니다.
 async fn start_dbus_service(
     engine_tx: mpsc::Sender<unim_dbus::service::EngineRequest>,
@@ -384,6 +446,20 @@ async fn start_dbus_service(
 
     // 세션 버스에 먼저 연결
     let connection = Connection::session().await?;
+
+    // 서비스 객체 등록 — 버스 이름보다 먼저 한다. 이름을 얻고 객체가 없는 틈에 온 호출은 zbus 가
+    // 답 없이 버려, D-Bus 활성화로 데몬을 깨운 쪽(트레이 등)이 첫 호출에서 영영 기다린다.
+    // 알림 전담 태스크·프런트엔드 등록자 감시는 서비스가 소유한 등록 목록을 공유해야 하므로 여기서 연결한다.
+    let service = InputMethodService::new(config, engine_tx.clone(), connection.clone())
+        .with_notify(notify_tx, notify_rx);
+    // IBus 호환 레이어의 컨텍스트도 같은 소유자 레지스트리로 회수한다.
+    let context_registry = service.context_registry();
+    connection
+        .object_server()
+        .at(INPUT_METHOD_PATH, service)
+        .await?;
+    unim_log!("DAEMON", "[DBus] 서비스 등록: {}", INPUT_METHOD_PATH);
+    wait_until_serving(&connection).await;
 
     let dbus_proxy = DBusProxy::new(&connection).await?;
     let flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::AllowReplacement;
@@ -427,18 +503,6 @@ async fn start_dbus_service(
             return Err(zbus::Error::Failure("Name already taken".to_string()));
         }
     }
-
-    // 서비스 객체 등록
-    // 알림 전담 태스크·프런트엔드 등록자 감시는 서비스가 소유한 등록 목록을 공유해야 하므로 여기서 연결한다.
-    let service = InputMethodService::new(config, engine_tx.clone(), connection.clone())
-        .with_notify(notify_tx, notify_rx);
-    // IBus 호환 레이어의 컨텍스트도 같은 소유자 레지스트리로 회수한다.
-    let context_registry = service.context_registry();
-    connection
-        .object_server()
-        .at(INPUT_METHOD_PATH, service)
-        .await?;
-    unim_log!("DAEMON", "[DBus] 서비스 등록: {}", INPUT_METHOD_PATH);
 
     // IBus 호환 레이어 시작 (Flatpak/Snap 앱 지원)
     match unim_dbus::ibus_compat::start_ibus_compat(engine_tx, &connection, context_registry).await {
@@ -772,6 +836,8 @@ async fn run(pid_file: PathBuf) {
         r.store(false, Ordering::SeqCst);
     };
 
+    let mut pad_popup = PadPopup::default();
+
     // 프로세스 모니터링 태스크
     let monitor_task = async {
         loop {
@@ -783,6 +849,9 @@ async fn run(pid_file: PathBuf) {
             processes.retain_mut(|(name, process)| match process.try_wait() {
                 Ok(Some(status)) => {
                     unim_log!("DAEMON", "{} 종료: {}", name, status);
+                    if name == PadPopup::NAME && !status.success() {
+                        pad_popup.retry_later();
+                    }
                     false
                 }
                 Ok(None) => true,
@@ -792,15 +861,18 @@ async fn run(pid_file: PathBuf) {
                 }
             });
 
+            processes.extend(pad_popup.start_if_wanted());
+
             tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
         }
     };
 
-    // 동시 실행: 종료 시그널 또는 모니터링
-    tokio::select! {
-        () = shutdown_signal => {}
-        () = monitor_task => {}
-    }
+    // 동시 실행: 종료 시그널, 모니터링, D-Bus 연결 감시
+    let lost = tokio::select! {
+        () = shutdown_signal => None,
+        () = monitor_task => None,
+        lost = bus_lost::wait(&connection) => Some(lost),
+    };
 
     // 정리 - 남은 프로세스 종료
     for (name, mut process) in processes {
@@ -808,6 +880,8 @@ async fn run(pid_file: PathBuf) {
         if let Err(err) = process.kill() {
             unim_log!("DAEMON", "{} 종료 실패: {}", name, err);
         }
+        // 제자리에서 다시 시작하면(exec) 새 데몬은 이 자식을 모른다. 여기서 거두지 않으면 좀비로 남는다.
+        let _ = process.wait();
     }
 
     // IBus 호환 레이어 정리 (주소 파일 삭제)
@@ -819,6 +893,24 @@ async fn run(pid_file: PathBuf) {
 
     // PID 파일 정리 (자기 것일 때만 — 위 remove_own_pid_file 주석 참조)
     remove_own_pid_file(&pid_file_cleanup);
+
+    match lost {
+        Some(BusLost::ConnectionOnly(fresh)) => {
+            unim_log!("DAEMON", "[DBus] 연결이 끊겨 데몬을 다시 시작합니다");
+            // tokio 는 한 번 건 신호 처리기를 되돌리지 않는다. 넘겨주는 동안에도 듣지 않으면 로그아웃의
+            // SIGTERM 이 무시된다.
+            let done = tokio::select! {
+                done = bus_lost::hand_over(connection, &fresh, BUS_NAME) => done,
+                () = wait_shutdown_signal() => true,
+            };
+            if !done {
+                // 이미 터미널에서 떨어져 나왔거나 포그라운드였으므로 다시 데몬화하지 않는다.
+                bus_lost::restart_in_place(["-n"]);
+            }
+        }
+        Some(BusLost::BusGone) => unim_log!("DAEMON", "[DBus] 세션 버스가 없어져 끝냅니다"),
+        None => {}
+    }
 
     unim_log!("DAEMON", "UNIM 데몬 종료");
 }

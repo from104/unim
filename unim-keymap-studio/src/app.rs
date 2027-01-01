@@ -13,24 +13,27 @@ use rust_i18n::t;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use unim::keystroke::profile::builtin::BUILTIN_NAMES;
-use unim::keystroke::profile::{ContextAlt, KeyMeta, LayoutProfile, RawTriple};
+use unim::keystroke::profile::{ContextAlt, GalmaAlt, KeyMeta, LayoutProfile, RawTriple};
 use unim_keymap_common::keyboard_widget::cell_label_at;
 use unim_keymap_common::state::{new_shared_registry, SharedRegistry};
 use unim_keymap_common::{layout_user_path, SaveError};
 
-use crate::helpers::config_override::settings_override_for;
+use crate::helpers::config_override::{override_applies, settings_override_for};
 use crate::helpers::jamo_catalog::{self, Scope};
-use crate::helpers::name_validator::{
-    conflict_message_key, validate_new_name, validate_save_name, NameConflict,
-};
+use unim_keymap_common::import::{read_layout_file, ImportError};
+use unim_keymap_common::name_validator::{validate_new_name, validate_save_name, NameConflict};
 use crate::keyboard::{self, SPECIAL_HANGUL, SPECIAL_HANJA};
 use crate::logic;
 use crate::state::editor_state::{is_builtin_selection, localized_lang};
 use crate::state::{ComboKind, EditorState};
+use crate::try_typing::{self, TrySession};
 use crate::{ComboRow, DropRow, KeyCap, MetaRow, RuleSetRow, StudioWindow, TagChip, TagRow};
 
 /// 알림 하나를 보여 주는 시간.
 const TOAST_DURATION: Duration = Duration::from_millis(4500);
+
+/// 시범 입력 탭의 번호(studio.slint 의 current-tab).
+const TRY_TAB: i32 = 4;
 
 /// 대화상자 번호(studio.slint 의 Dlg 와 같다).
 mod dlg {
@@ -99,6 +102,24 @@ struct DropSection {
     items: Vec<(String, String, String)>, // (name, label, badge)
 }
 
+/// 시범 입력 탭의 상태.
+#[derive(Default)]
+struct TryState {
+    /// 엔진이 받지 않는 자판이면 비어 있다.
+    session: Option<TrySession>,
+    /// 엔진이 없는 동안 들고 있는 글.
+    kept: String,
+    /// 글을 친 자판. 다른 자판을 열면 글을 비운다.
+    name: Option<String>,
+    /// 자판 그림에서 누른 Shift. 다음 글자 하나에만 쓴다.
+    shift: bool,
+    /// 모아치기로 칠지. 정하지 않았으면 설정 앱의 값을 따른다.
+    chord: Option<bool>,
+    /// 누르고 있는 글쇠의 반복을 무시할지(설정 `ignore_key_repeat`). 실제 입력처럼 한글의 글자키만이다.
+    ignore_repeat: bool,
+    timer: slint::Timer,
+}
+
 pub struct App {
     ui: slint::Weak<StudioWindow>,
     registry: SharedRegistry,
@@ -122,6 +143,7 @@ pub struct App {
     rs_model: Rc<VecModel<RuleSetRow>>,
     meta_model: Rc<VecModel<MetaRow>>,
     drop_model: Rc<VecModel<DropRow>>,
+    trial: TryState,
 }
 
 type Shared = Rc<RefCell<App>>;
@@ -141,8 +163,9 @@ fn strings(v: Vec<String>) -> ModelRc<SharedString> {
     ))
 }
 
-/// 창에 상태를 잇고 첫 자판을 연다. 반환값은 창이 살아 있는 동안 들고 있어야 한다.
-pub fn install(ui: &StudioWindow) -> Shared {
+/// 창에 상태를 잇고 첫 자판을 연다. `edit` 가 있으면 그 자판을 열고, 고칠 수 없는 내장 자판이면
+/// 사본 만들기까지 띄운다. 반환값은 창이 살아 있는 동안 들고 있어야 한다.
+pub fn install(ui: &StudioWindow, edit: Option<&str>) -> Shared {
     let app = Rc::new(RefCell::new(App {
         ui: ui.as_weak(),
         registry: new_shared_registry(),
@@ -164,6 +187,7 @@ pub fn install(ui: &StudioWindow) -> Shared {
         rs_model: Rc::new(VecModel::default()),
         meta_model: Rc::new(VecModel::default()),
         drop_model: Rc::new(VecModel::default()),
+        trial: TryState::default(),
     }));
 
     {
@@ -205,7 +229,22 @@ pub fn install(ui: &StudioWindow) -> Shared {
         refresh(&app);
     }
     ui.invoke_focus_main();
+    if let Some(name) = edit {
+        open_for_edit(&app, name);
+    }
     app
+}
+
+/// 설정 앱의 「편집」이 넘긴 자판을 연다.
+fn open_for_edit(app: &Shared, name: &str) {
+    if app.borrow().registry.borrow().find_raw(name).is_none() {
+        toast_err(app, t!("toast_edit_not_found", name = name));
+        return;
+    }
+    apply_profile_selection(app, name);
+    if app.borrow().is_builtin {
+        open_duplicate(app);
+    }
 }
 
 // ───────────────────────────── 콜백 배선 ─────────────────────────────
@@ -239,6 +278,7 @@ fn wire(ui: &StudioWindow, app: &Shared) {
     wire_basic(ui, app);
     wire_keys(ui, app);
     wire_extended(ui, app);
+    wire_try(ui, app);
     wire_dialogs(ui, app);
     wire_close(ui, app);
 }
@@ -381,6 +421,7 @@ fn wire_basic(ui: &StudioWindow, app: &Shared) {
         if let Some(ed) = a.borrow_mut().editor.as_mut() {
             ed.set_supports_moachigi(v);
         }
+        sync_can_galma(&a.borrow());
     });
     on_bg!(ui, app, on_basic_unpack_lone, |a, v: bool| {
         if let Some(ed) = a.borrow_mut().editor.as_mut() {
@@ -479,6 +520,15 @@ fn wire_extended(ui: &StudioWindow, app: &Shared) {
     on_bg!(ui, app, on_meta_add, |a, set: SharedString| {
         open_key_meta(a, set_of(&set), None);
     });
+    on_bg!(ui, app, on_galma_fill, |a| {
+        let n = a.borrow_mut().editor.as_mut().map_or(0, EditorState::fill_galma_from_shift);
+        if n == 0 {
+            toast(a, t!("toast_galma_fill_none"));
+        } else {
+            toast(a, t!("toast_galma_filled", n = n));
+        }
+        render_extended(a);
+    });
     on_bg!(ui, app, on_meta_edit, |a, set: SharedString, key: SharedString| {
         open_key_meta(a, set_of(&set), Some(key.to_string()));
     });
@@ -490,6 +540,78 @@ fn wire_extended(ui: &StudioWindow, app: &Shared) {
             };
         }
         render_extended(a);
+    });
+}
+
+/// 시범 입력 탭.
+fn wire_try(ui: &StudioWindow, app: &Shared) {
+    on!(ui, app, on_try_open, |a| { start_try(a) });
+    on_bg!(ui, app, on_try_key, |a, row: i32, col: i32| {
+        if let Some(key) = try_typing::key_at(row, col) {
+            let shift = a.borrow().trial.shift;
+            press_try(a, key, shift, Some((row, col)));
+        }
+    });
+    on_bg!(ui, app, on_try_special, |a, name: SharedString| {
+        if name == "Shift" {
+            let b = &mut *a.borrow_mut();
+            b.trial.shift = !b.trial.shift;
+            if let Some(ui) = b.ui() {
+                ui.set_try_shift(b.trial.shift);
+            }
+        } else if let Some(key) = try_typing::special_key(&name) {
+            press_try(a, key, false, None);
+        }
+    });
+    on_bg!(ui, app, on_try_clear, |a| {
+        clear_try(a);
+        start_try(a);
+    });
+    on_bg!(ui, app, on_try_chord_toggled, |a, v: bool| {
+        a.borrow_mut().trial.chord = Some(v);
+        start_try(a);
+    });
+    #[cfg(any(target_os = "linux", windows))]
+    wire_try_hardware_keys(ui, app);
+}
+
+/// 시범 입력 탭의 실제 글쇠. 글자가 아니라 글쇠 자리로 받아야 운영체제의 자판이나 입력기 상태와
+/// 상관없이 편집 중인 자판대로 쳐진다. Slint 는 글자만 알려 주므로 그 앞의 winit 이벤트를 본다.
+#[cfg(any(target_os = "linux", windows))]
+fn wire_try_hardware_keys(ui: &StudioWindow, app: &Shared) {
+    use i_slint_backend_winit::winit::{event::WindowEvent, keyboard::ModifiersState, platform::scancode::PhysicalKeyExtScancode};
+    use i_slint_backend_winit::{EventResult, WinitWindowAccessor};
+
+    let weak = Rc::downgrade(app);
+    let mut mods = ModifiersState::empty();
+    ui.window().on_winit_window_event(move |_, event| {
+        let input = match event {
+            WindowEvent::ModifiersChanged(m) => {
+                mods = m.state();
+                return EventResult::Propagate;
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state.is_pressed() => event,
+            _ => return EventResult::Propagate,
+        };
+        // Ctrl·Alt·Super 조합은 창의 단축키다.
+        if !(mods - ModifiersState::SHIFT).is_empty() {
+            return EventResult::Propagate;
+        }
+        let Some(a) = weak.upgrade() else { return EventResult::Propagate };
+        let ready = {
+            let b = a.borrow();
+            matches!(b.ctx, Ctx::None)
+                && b.ui().is_some_and(|ui| ui.get_try_ready())
+        };
+        let key = input.physical_key.to_scancode().and_then(try_typing::key_from_scancode);
+        let (true, Some((key, at))) = (ready, key) else { return EventResult::Propagate };
+        if input.repeat && key.is_character_key() && a.borrow().trial.ignore_repeat {
+            return EventResult::PreventDefault;
+        }
+        // 화면의 Shift 를 걸어 두고 실제 글쇠를 쳐도 된다.
+        let shift = mods.shift_key() || a.borrow().trial.shift;
+        press_try(&a, key, shift, at.map(|(r, c)| (i32::from(r), i32::from(c))));
+        EventResult::PreventDefault
     });
 }
 
@@ -598,11 +720,10 @@ fn rebuild_dropdown(app: &Shared) {
                     )
                 })
             };
-            let builtin: Vec<_> = BUILTIN_NAMES.iter().filter_map(|n| entry(n)).collect();
+            let builtin: Vec<_> = BUILTIN_NAMES.iter().filter(|n| !reg.is_user_override(n)).filter_map(|n| entry(n)).collect();
             let user: Vec<_> = reg
                 .user_names()
                 .iter()
-                .filter(|n| !BUILTIN_NAMES.contains(&n.as_str()))
                 .filter_map(|n| entry(n))
                 .collect();
             sections.push(DropSection {
@@ -766,6 +887,89 @@ fn refresh(app: &Shared) {
     render_keys(app);
     render_combos(app);
     render_extended(app);
+    if app.borrow().ui().is_some_and(|ui| ui.get_current_tab() == TRY_TAB) {
+        start_try(app);
+    }
+}
+
+// ───────────────────────────── 시범 입력 ─────────────────────────────
+
+/// 지금 편집 상태로 엔진을 새로 만든다(탭을 열 때, 탭에서 자판을 바꿨을 때). 친 글은 이어 쓴다.
+fn start_try(app: &Shared) {
+    if app.borrow().trial.name != app.borrow().current_name {
+        clear_try(app);
+    }
+    {
+        let b = &mut *app.borrow_mut();
+        let Some(ui) = b.ui() else { return };
+        b.trial.timer.stop();
+        b.trial.shift = false;
+        b.trial.name.clone_from(&b.current_name);
+        let kept = b.trial.session.take().map_or_else(|| std::mem::take(&mut b.trial.kept), TrySession::finish);
+        let user = unim::config::Config::load_from_default_path().engine;
+        b.trial.ignore_repeat = user.ignore_key_repeat && b.editor.as_ref().is_some_and(|e| e.buf.language == "korean");
+        let user = user.korean;
+        let chord = b.trial.chord.unwrap_or_else(|| try_typing::chord_ms(&user).is_some());
+        let mut problem = String::new();
+        if let Some(ed) = b.editor.as_ref() {
+            ui.set_override_active(override_applies(&user.layout, user.active_rule_sets.as_ref(), &ed.buf.name));
+            match TrySession::new(&ed.to_save_profile(), &b.registry.borrow(), &user, chord, kept.clone()) {
+                Ok(s) => b.trial.session = Some(s),
+                Err(e) => {
+                    b.trial.kept = kept;
+                    problem = e;
+                }
+            }
+        }
+        ui.set_try_shift(false);
+        ui.set_try_row(-1);
+        ui.set_try_col(-1);
+        ui.set_try_problem(ss(problem));
+        ui.set_try_can_chord(b.editor.as_ref().is_some_and(|e| e.buf.language == "korean" && e.buf.moachigi.is_some()));
+        ui.set_try_chord(chord);
+    }
+    show_try(&app.borrow());
+}
+
+/// 친 글을 비운다.
+fn clear_try(app: &Shared) {
+    let mut b = app.borrow_mut();
+    b.trial.session = None;
+    b.trial.kept.clear();
+}
+
+/// 시범 입력에 글쇠 하나를 넣는다. `at` 은 자판 그림에 비출 자리.
+fn press_try(app: &Shared, key: unim::keycode::KeyCode, shift: bool, at: Option<(i32, i32)>) {
+    let b = &mut *app.borrow_mut();
+    let Some(ui) = b.ui() else { return };
+    b.trial.shift = false;
+    ui.set_try_shift(false);
+    let Some(s) = b.trial.session.as_mut() else { return };
+    s.press(key, shift);
+    let (row, col) = at.unwrap_or((-1, -1));
+    ui.set_try_row(row);
+    ui.set_try_col(col);
+    match s.chord_pending() {
+        Some((epoch, ms)) => {
+            let w = Rc::downgrade(app);
+            b.trial.timer.start(slint::TimerMode::SingleShot, Duration::from_millis(ms.into()), move || {
+                let Some(a) = w.upgrade() else { return };
+                if let Some(s) = a.borrow_mut().trial.session.as_mut() {
+                    s.chord_timeout(epoch);
+                }
+                show_try(&a.borrow());
+            });
+        }
+        None => b.trial.timer.stop(),
+    }
+    show_try(b);
+}
+
+fn show_try(b: &App) {
+    let Some(ui) = b.ui() else { return };
+    let (text, preedit) = b.trial.session.as_ref().map_or((b.trial.kept.as_str(), ""), |s| (s.text(), s.preedit()));
+    ui.set_try_text(ss(text));
+    ui.set_try_preedit(ss(preedit));
 }
 
 fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>, sections: &[DropSection]) {
@@ -988,6 +1192,7 @@ fn render_extended_inner(app: &Shared) {
     let Some(ed) = b.editor.as_ref() else {
         ui.set_override_active(false);
         ui.set_rs_any_expanded(false);
+        ui.set_can_galma(false);
         b.rs_model.set_vec(Vec::new());
         b.meta_model.set_vec(Vec::new());
         return;
@@ -1009,6 +1214,14 @@ fn render_extended_inner(app: &Shared) {
     b.rs_model.set_vec(rows);
     ui.set_rs_any_expanded(any_expanded);
     b.meta_model.set_vec(meta_rows(ed.key_meta_iter()));
+    sync_can_galma(&b);
+}
+
+/// 갈마들이를 쓸 수 있는 자판일 때만 채우기 단추를 보인다.
+fn sync_can_galma(b: &App) {
+    if let Some(ui) = b.ui() {
+        ui.set_can_galma(b.editor.as_ref().is_some_and(EditorState::can_use_galma));
+    }
 }
 
 fn basic_edited(app: &Shared, field: &str, v: String) {
@@ -1018,9 +1231,11 @@ fn basic_edited(app: &Shared, field: &str, v: String) {
     match field {
         "type" => {
             ed.set_layout_type(&v);
+            let can_galma = ed.can_use_galma();
             let is_korean = ed.buf.language == "korean";
             // 두벌식 여부가 바뀌면 자판 탭의 선택한 키 상태(읽기 전용·자모 도우미)도 맞춘다.
             if let Some(ui) = b.ui() {
+                ui.set_can_galma(can_galma);
                 let row = ui.get_sel_row();
                 if row >= 0 {
                     let is_2bul = logic::is_2bul_type(&v);
@@ -1343,7 +1558,18 @@ fn confirm_save_as(app: &Shared, ui: &StudioWindow) {
     let res = {
         let b = &mut *app.borrow_mut();
         let reg = b.registry.borrow();
-        b.editor.as_mut().map(|ed| ed.save_as(name.clone(), &reg))
+        b.editor.as_mut().map(|ed| {
+            let old = ed.buf.metadata.display_name.clone();
+            // 같은 이름으로 덮어쓸 때는 사본이 아니므로 표시 이름을 그대로 둔다.
+            if let Some(shown) = old.as_ref().filter(|_| ed.buf.name != name) {
+                ed.buf.metadata.display_name = Some(logic::copy_display_name(shown, &name, &reg));
+            }
+            let res = ed.save_as(name.clone(), &reg);
+            if res.is_err() {
+                ed.buf.metadata.display_name = old;
+            }
+            res
+        })
     };
     match res {
         Some(Ok(path)) => {
@@ -1430,6 +1656,15 @@ fn confirm_rule_set(app: &Shared, ui: &StudioWindow, edit: Option<&str>) {
 }
 
 /// 키별 속성 추가·수정 확인.
+/// 키 메타 대화상자의 갈마들이 칸을 읽는다.
+fn galma_input(ui: &StudioWindow) -> Result<Option<GalmaAlt>, &'static str> {
+    logic::parse_galma(
+        ui.get_km_galma_on(),
+        ui.get_km_ctx_on(),
+        [&ui.get_km_galma_jung(), &ui.get_km_galma_jong(), &ui.get_km_galma_join()],
+    )
+}
+
 fn confirm_key_meta(
     app: &Shared,
     ui: &StudioWindow,
@@ -1441,8 +1676,9 @@ fn confirm_key_meta(
     let ctx_on = ui.get_km_ctx_on();
     let to = ui.get_km_to().to_string();
     let fallback = ui.get_km_fallback().to_string();
-    if let Some(p) =
-        logic::input_problem(&key, &existing, edit.as_deref(), ctx_on, &to, &fallback)
+    let galma = galma_input(ui);
+    if let Some(p) = logic::input_problem(&key, &existing, edit.as_deref(), ctx_on, &to, &fallback)
+        .or(galma.as_ref().err().copied())
     {
         // 확인 단추가 꺼져 있어 보통 오지 않는다. 대화상자는 그대로 두고 알린다.
         app.borrow_mut().ctx = Ctx::KeyMeta {
@@ -1468,6 +1704,7 @@ fn confirm_key_meta(
     let meta = KeyMeta {
         vowel_combine_head,
         context_alt,
+        galma: galma.unwrap_or_default(),
     };
     if let Some(ed) = app.borrow_mut().editor.as_mut() {
         let renamed = edit.as_deref().filter(|old| *old != key);
@@ -1497,6 +1734,10 @@ fn confirm_duplicate(app: &Shared, ui: &StudioWindow, mut copy: LayoutProfile) {
         return;
     };
     copy.name.clone_from(&name);
+    if let Some(shown) = copy.metadata.display_name.take() {
+        let named = logic::copy_display_name(&shown, &name, &app.borrow().registry.borrow());
+        copy.metadata.display_name = Some(named);
+    }
     let mut ed = EditorState::new(copy);
     ed.mark_unsaved_new();
     {
@@ -1522,6 +1763,17 @@ fn checked_new_name(app: &Shared, text: &str) -> Option<String> {
         return None;
     }
     Some(name)
+}
+
+/// 사용자에게 보일 검증 메시지의 i18n 키.
+fn conflict_message_key(conflict: NameConflict) -> &'static str {
+    match conflict {
+        NameConflict::None => "save_as_hint_ok",
+        NameConflict::BuiltinExists => "save_as_hint_builtin",
+        NameConflict::UserExists => "save_as_hint_user_exists",
+        NameConflict::InvalidChars => "save_as_hint_invalid",
+        NameConflict::Empty => "save_as_hint_empty",
+    }
 }
 
 fn name_conflict_text(c: NameConflict) -> String {
@@ -1591,6 +1843,9 @@ fn warn_ignored_row1(app: &Shared) {
             }
             crate::state::editor_state::SaveNote::UnpackNeedsRuleSet => {
                 toast(app, t!("toast_unpack_needs_rule_set"));
+            }
+            crate::state::editor_state::SaveNote::GalmaNeedsHead => {
+                toast(app, t!("toast_galma_needs_head"));
             }
         }
     }
@@ -1663,8 +1918,13 @@ fn save_current(app: &Shared) -> bool {
             toast(app, t!("toast_saved", path = path.display().to_string()));
             warn_ignored_row1(app);
             {
-                let mut b = app.borrow_mut();
-                b.current_name = b.editor.as_ref().map(|e| e.buf.name.clone());
+                let b = &mut *app.borrow_mut();
+                let saved = b.editor.as_ref().map(|e| e.buf.name.clone());
+                // 이름을 바꿔 저장해도 같은 자판이다. 시범 입력에 친 글을 남긴다.
+                if b.trial.name == b.current_name {
+                    b.trial.name.clone_from(&saved);
+                }
+                b.current_name = saved;
                 b.registry.borrow_mut().scan();
             }
             rebuild_dropdown(app);
@@ -1896,6 +2156,13 @@ fn open_key_meta(app: &Shared, set: Option<String>, edit: Option<String>) {
     ui.set_km_when(ca.map_or(0, |c| i32::try_from(logic::when_index(&c.when)).unwrap_or(i32::MAX)));
     ui.set_km_to(ss(ca.map(|c| c.to.clone()).unwrap_or_default()));
     ui.set_km_fallback(ss(ca.map(|c| c.fallback.clone()).unwrap_or_default()));
+    let g = meta.as_ref().and_then(|m| m.galma.as_ref());
+    let cell = |scope, v: Option<&String>| ss(v.map(|t| logic::compat_label(scope, t)).unwrap_or_default());
+    ui.set_km_galma_on(g.is_some());
+    ui.set_km_galma_jung(cell(Scope::Jung, g.and_then(|g| g.jung.as_ref())));
+    ui.set_km_galma_jong(cell(Scope::Jong, g.and_then(|g| g.jong.as_ref())));
+    ui.set_km_galma_join(cell(Scope::Jung, g.and_then(|g| g.jung_join.as_ref())));
+    ui.set_km_galma_visible(g.is_some() || ed.can_use_galma());
     drop(b);
     open_dialog(
         app,
@@ -1922,7 +2189,8 @@ fn update_key_meta_problem(app: &Shared) {
         ui.get_km_ctx_on(),
         &ui.get_km_to(),
         &ui.get_km_fallback(),
-    );
+    )
+    .or(galma_input(&ui).err());
     ui.set_km_problem(ss(problem.map(|p| t!(p).to_string()).unwrap_or_default()));
 }
 
@@ -1941,8 +2209,15 @@ fn open_duplicate(app: &Shared) {
         let Some(ed) = b.editor.as_ref() else { return };
         ed.buf.clone()
     };
+    // 이미 만든 사본이 있으면 `_copy2`, `_copy3` … 로 비어 있는 이름을 채워 둔다.
+    let first = format!("{}_copy", base.name);
+    let free = |n: &String| validate_new_name(n, &app.borrow().registry.borrow(), None) != NameConflict::UserExists;
+    let name = std::iter::once(first.clone())
+        .chain((2..100).map(|i| format!("{first}{i}")))
+        .find(free)
+        .unwrap_or(first);
     if let Some(ui) = app.borrow().ui() {
-        ui.set_dp_name(ss(format!("{}_copy", base.name)));
+        ui.set_dp_name(ss(name));
     }
     open_dialog(
         app,
@@ -2008,34 +2283,24 @@ fn import_json(app: &Shared) {
 }
 
 fn import_from_path(app: &Shared, path: &std::path::Path) {
-    let txt = match std::fs::read_to_string(path) {
-        Ok(t) => t,
+    let read = read_layout_file(path, &app.borrow().registry.borrow());
+    let profile = match read {
+        Ok(i) if i.replaces_existing => {
+            toast_err(app, name_conflict_text(NameConflict::UserExists));
+            return;
+        }
+        Ok(i) => i.profile,
         Err(e) => {
-            toast_err(app, t!("toast_import_read_failed", err = e.to_string()));
+            toast_err(app, match e {
+                ImportError::Read(e) => t!("toast_import_read_failed", err = e.to_string()).to_string(),
+                ImportError::TooBig => t!("toast_import_invalid", err = t!("import_too_big")).to_string(),
+                ImportError::Invalid(why) => t!("toast_import_invalid", err = why).to_string(),
+                ImportError::Name(c) => name_conflict_text(c),
+                ImportError::OtherKind => name_conflict_text(NameConflict::UserExists),
+            });
             return;
         }
     };
-    let profile = match unim::keystroke::profile::parse_profile_str(&txt) {
-        Ok(p) => p,
-        Err(e) => {
-            toast_err(app, t!("toast_import_invalid", err = e.to_string()));
-            return;
-        }
-    };
-    let check = {
-        let b = app.borrow();
-        let reg = b.registry.borrow();
-        unim_keymap_common::validate_profile(&profile, &reg)
-            .map_err(|why| t!("toast_import_invalid", err = why).to_string())
-            .and_then(|()| match validate_new_name(&profile.name, &reg, None) {
-                NameConflict::None => Ok(()),
-                c => Err(name_conflict_text(c)),
-            })
-    };
-    if let Err(msg) = check {
-        toast_err(app, msg);
-        return;
-    }
     match unim_keymap_common::save_profile_json(&profile) {
         Ok(_) => {
             toast(app, t!("toast_imported", name = profile.name.clone()));

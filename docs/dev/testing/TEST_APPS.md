@@ -254,8 +254,8 @@ check-runtime-x11` 이 문서화하는 경로. 이 타깃은 호스트 실세션
 GTK/Qt/X11 헤더만으로 매번 그 자리에서 직접 컴파일한다 — `make build-tests`
 가 끌어오는 전체 cargo 워크스페이스 빌드는 필요 없다.
 
-CI 배선: push/PR 마다 `linux-ci.yml` 의 `functional-x11` 잡이 우분투 24.04
-러너 네이티브에서(`make install` 로, 패키지 빌드 없이) 상시 검증하고,
+CI 배선: 릴리스 직전에 손으로 돌리는 `linux-ci.yml` 의 `functional-x11` 잡이 우분투 24.04
+러너 네이티브에서(`make install` 로, 패키지 빌드 없이) 검증하고,
 릴리스 매트릭스(`linux-deb.yml`/`linux-rpm.yml`)는 배포판별 실제 설치 패키지
 로 검증한다. 실패하면 앱별 JSONL 로그·실패 스텝 스크린샷이 두 워크플로 모두
 CI 아티팩트로 올라온다.

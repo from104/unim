@@ -29,7 +29,7 @@ pub fn check_reverse_outcome(
 
     // keycode → 영문 문자열 (지정된 영문 레이아웃 기준으로 복원)
     let eng = buffer.to_ascii_string(english_layout);
-    if eng.is_empty() || !eng.chars().all(|c| c.is_ascii_alphabetic()) {
+    if eng.is_empty() || !eng.chars().all(|c| c.is_ascii_alphabetic()) || buffer.has_ambiguous_key(english_layout) {
         return AtfOutcome::NoMatch;
     }
 

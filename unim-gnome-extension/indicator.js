@@ -16,6 +16,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import { unimLog, unimError } from './logging.js';
 import { voiceToggle } from './voice_settings.js';
+import { QuickSelect } from './quick_select.js';
+import { restartAll, restartInfo } from './upgrade.js';
 
 /** 메뉴 색상 모드 판정에 쓰는 GSettings (GNOME 기본 스키마) */
 const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
@@ -160,6 +162,9 @@ class UnimIndicator extends PanelMenu.Button {
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
+        // === 자판·음성 모델 빠른 선택 (메뉴를 열 때마다 다시 읽는다. 뒤에 구분선이 붙는다) ===
+        this._quickSelect = new QuickSelect(this.menu);
+
         // === UNIM 설정 앱 (unim-settings) ===
         const unimSettingsItem = new PopupMenu.PopupMenuItem(_('UNIM 설정 (Settings)...'));
         unimSettingsItem.connect('activate', () => this._openUnimSettings());
@@ -178,12 +183,13 @@ class UnimIndicator extends PanelMenu.Button {
 
         // === 부속 앱: 실행 파일이 있을 때만 보인다 (메뉴를 열 때 다시 확인) ===
         this._appItems = [];
-        for (const [label, program] of [
+        for (const [label, program, ...args] of [
             [_('키맵 스튜디오 (Keymap Studio)...'), 'unim-keymap-studio'],
             [_('타자 연습 (Typing Practice)...'), 'unim-typing-practice'],
+            [_('화면 키보드 (On-Screen Keyboard)'), 'unim-osk', '--toggle'],
         ]) {
             const item = new PopupMenu.PopupMenuItem(label);
-            item.connect('activate', () => this._launchProgram(program));
+            item.connect('activate', () => this._launchProgram(program, ...args));
             this.menu.addMenuItem(item);
             this._appItems.push({ item, program });
         }
@@ -192,6 +198,15 @@ class UnimIndicator extends PanelMenu.Button {
         const helpItem = new PopupMenu.PopupMenuItem(_('도움말 (Help)'));
         helpItem.connect('activate', () => this._openHelp());
         this.menu.addMenuItem(helpItem);
+
+        // === 확장·데몬·팝업·음성을 모두 다시 시작. 새 판이 깔려 있으면 그 판으로 바뀐다 ===
+        this._restartItem = new PopupMenu.PopupMenuItem('');
+        this._restartItem.connect('activate', () =>
+            restartAll(this._extension.uuid).catch(e => {
+                unimError('INDICATOR', ` 다시 시작 실패: ${e.message}`);
+                Main.notifyError('UNIM', _('UNIM 을 다시 시작하지 못했습니다.'));
+            }));
+        this.menu.addMenuItem(this._restartItem);
 
         // === 데몬 다시 연결: 연결이 없을 때만 보인다 ===
         this._reconnectSeparator = new PopupMenu.PopupSeparatorMenuItem();
@@ -204,9 +219,12 @@ class UnimIndicator extends PanelMenu.Button {
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (!open || this._destroyed) return;
             this._refreshAutoTypeFix();
+            this._quickSelect.refresh(this._connected ? this._dbusProxy : null);
             this._refreshAppItems();
+            this._refreshRestartItem();
         });
         this._refreshAppItems();
+        this._refreshRestartItem();
 
         // 초기 메뉴 상태 업데이트
         this._updateMenuItems();
@@ -224,6 +242,14 @@ class UnimIndicator extends PanelMenu.Button {
         this._voiceItem.visible = GLib.find_program_in_path('unim-voice') !== null;
         for (const { item, program } of this._appItems)
             item.visible = GLib.find_program_in_path(program) !== null;
+    }
+
+    /** 새 판이 깔려 있으면 「다시 시작」 이름에 적는다. 적재기 없이 올린 개발용 설치에서는 숨긴다. */
+    _refreshRestartItem() {
+        const info = restartInfo(this._extension.uuid);
+        this._restartItem.visible = info !== null;
+        this._restartItem.label.text = info?.newVersion
+            ? _('UNIM 다시 시작 (새 판으로 바꾸기)') : _('UNIM 다시 시작 (Restart)');
     }
 
     /** 상태 문구·색 클래스·접근성 이름을 현재 상태에서 정한다. */
@@ -342,9 +368,9 @@ class UnimIndicator extends PanelMenu.Button {
     }
 
     /** 부속 앱을 띄운다. 실패하면 알린다. */
-    _launchProgram(program) {
+    _launchProgram(program, ...args) {
         try {
-            GLib.spawn_async(null, [program], null, GLib.SpawnFlags.SEARCH_PATH, null);
+            GLib.spawn_async(null, [program, ...args], null, GLib.SpawnFlags.SEARCH_PATH, null);
         } catch (e) {
             unimError('INDICATOR', ` ${program} 실행 실패: ${e.message}`);
             Main.notify('UNIM', _('프로그램을 실행하지 못했습니다: %s').replace('%s', program));
@@ -544,6 +570,7 @@ class UnimIndicator extends PanelMenu.Button {
         this._atfEnabled = null; // 끊긴 동안 값이 바뀔 수 있다
         this._atfSeq++;
         this._atfPending = false;
+        this._quickSelect.refresh(null);
         
         // UI 업데이트 (연결 안됨 상태 표시)
         this._updateIcon();
@@ -579,6 +606,7 @@ class UnimIndicator extends PanelMenu.Button {
                 this._connected = true;
                 unimLog('INDICATOR', ' DBus proxy connected');
                 this._refreshAutoTypeFix();
+                this._quickSelect.refresh(this._dbusProxy);
                 
                 // 초기 상태 조회
                 this._fetchInitialMode();
@@ -792,6 +820,7 @@ class UnimIndicator extends PanelMenu.Button {
         this._destroyed = true;
         this._cancellable?.cancel();
         this._cancellable = null;
+        this._quickSelect?.destroy();
         if (this._reconnectTimeoutId) {
             GLib.Source.remove(this._reconnectTimeoutId);
             this._reconnectTimeoutId = 0;

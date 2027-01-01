@@ -1,0 +1,1247 @@
+# unim-cli 의 모든 글(rust-i18n 2판 형식: 키마다 두 언어를 나란히).
+# 빠진 번역은 `cargo test -p unim-cli` 가 잡는다.
+_version: 2
+
+# 공통
+error_label:
+  ko: "오류"
+  en: "Error"
+warning_label:
+  ko: "경고: %{warning}"
+  en: "Warning: %{warning}"
+allowed_label:
+  ko: "가능한 값"
+  en: "Allowed values"
+path_label:
+  ko: "경로"
+  en: "Path"
+list_empty:
+  ko: "비어 있습니다."
+  en: "Nothing here yet."
+value_empty:
+  ko: "(비어 있음)"
+  en: "(empty)"
+added:
+  ko: "추가했습니다: %{item}"
+  en: "Added: %{item}"
+edited:
+  ko: "바꿨습니다: %{item}"
+  en: "Updated: %{item}"
+removed:
+  ko: "지웠습니다: %{item}"
+  en: "Removed: %{item}"
+cleared:
+  ko: "%{count}개를 모두 지웠습니다."
+  en: "Removed all %{count} entries."
+not_found:
+  ko: "없습니다: %{item}"
+  en: "Not found: %{item}"
+already_exists:
+  ko: "이미 있습니다: %{item}"
+  en: "Already exists: %{item}"
+backup_kept:
+  ko: "원래 파일은 여기에 남겨 두었습니다: %{path}"
+  en: "The original file was kept at: %{path}"
+cancelled:
+  ko: "취소했습니다. 바뀐 것은 없습니다."
+  en: "Cancelled. Nothing was changed."
+confirm_needs_yes:
+  ko: "물어볼 수 없는 자리라 아무것도 하지 않았습니다. 그대로 하려면 -y 를 붙이세요."
+  en: "Cannot ask for confirmation here, so nothing was done. Add -y to go ahead."
+remove_confirm:
+  ko: "%{count}개를 지울까요?"
+  en: "Remove %{count} entries?"
+clear_confirm:
+  ko: "%{count}개를 모두 지울까요? 되돌릴 수 없습니다."
+  en: "Remove all %{count} entries? This cannot be undone."
+clear_broken_confirm:
+  ko: |-
+    파일을 읽을 수 없습니다: %{path}
+    다른 이름으로 치워 두고 새로 시작할까요?
+  en: |-
+    This file cannot be read: %{path}
+    Set it aside under another name and start fresh?
+did_you_mean:
+  ko: "혹시 '%{name}' 입니까?"
+  en: "Did you mean '%{name}'?"
+did_you_mean_command:
+  ko: "명령을 쓰려던 것이면: unim-cli %{name}"
+  en: "If you meant a command: unim-cli %{name}"
+invalid_value:
+  ko: "쓸 수 없는 값입니다: '%{value}'"
+  en: "Invalid value: '%{value}'"
+invalid_json:
+  ko: "JSON 을 읽을 수 없습니다: %{error}"
+  en: "Cannot parse the JSON: %{error}"
+not_utf8:
+  ko: "입력이 UTF-8 이 아닙니다."
+  en: "The input is not UTF-8."
+file_not_found:
+  ko: "파일이 없습니다: %{file}"
+  en: "No such file: %{file}"
+error_path_not_found:
+  ko: "설정 폴더의 위치를 알 수 없습니다."
+  en: "Cannot determine the configuration folder."
+error_save_failed:
+  ko: "저장하지 못했습니다(%{path}): %{error}"
+  en: "Could not save %{path}: %{error}"
+error_unreadable:
+  ko: |-
+    파일을 읽을 수 없어 그대로 두었습니다: %{path}
+    파일을 고치거나, 같은 명령의 clear 로 치워 두고 새로 시작하세요.
+  en: |-
+    This file cannot be read, so it was left as is: %{path}
+    Fix it, or run the matching clear command to set it aside and start fresh.
+error_busy:
+  ko: "다른 프로그램이 이 파일을 쓰고 있습니다: %{path}. 잠시 뒤 다시 하세요."
+  en: "Another program is using this file: %{path}. Try again shortly."
+
+# 변환
+warning_multiple_stdin:
+  ko: "표준 입력('-')이 여러 번 지정되었습니다. 중복된 항목은 무시됩니다."
+  en: "Standard input ('-') was specified multiple times. Duplicates are ignored."
+convert_text_hint:
+  ko: "글을 바로 바꾸려면: unim-cli convert --text '%{text}'"
+  en: "To convert text directly: unim-cli convert --text '%{text}'"
+
+# 설정
+config_file_label:
+  ko: "설정 파일"
+  en: "Config File"
+config_file_absent:
+  ko: "(아직 없음, 기본값)"
+  en: "(not created yet, defaults)"
+config_changed:
+  ko: "%{key}: %{old} → %{new}"
+  en: "%{key}: %{old} → %{new}"
+config_unchanged:
+  ko: "%{key} 는 이미 '%{value}' 입니다."
+  en: "%{key} is already '%{value}'."
+config_already_default:
+  ko: "이미 기본값입니다."
+  en: "Already at the default."
+config_unknown_key:
+  ko: "모르는 설정 키입니다: %{key}"
+  en: "Unknown setting key: %{key}"
+config_keys_hint:
+  ko: "키 목록: unim-cli config keys"
+  en: "List the keys: unim-cli config keys"
+config_set_hint:
+  ko: "받는 값 보기: unim-cli config keys %{key}"
+  en: "See what it accepts: unim-cli config keys %{key}"
+config_broken:
+  ko: |-
+    설정 파일을 읽을 수 없어 그대로 두었습니다: %{path}
+    %{error}
+  en: |-
+    The settings file cannot be read, so it was left as is: %{path}
+    %{error}
+config_broken_hint:
+  ko: "파일을 고치거나, 사본을 남기고 기본값으로 되돌리려면: unim-cli config reset"
+  en: "Fix the file, or go back to defaults (a copy is kept): unim-cli config reset"
+config_reset_confirm:
+  ko: "모든 설정을 기본값으로 되돌릴까요? 지금 파일은 사본으로 남깁니다(%{path})."
+  en: "Reset every setting to its default? A copy of the current file is kept (%{path})."
+config_reset_done:
+  ko: "모든 설정을 기본값으로 되돌렸습니다."
+  en: "All settings are back to their defaults."
+keys_type:
+  ko: "값의 모양"
+  en: "Type"
+keys_default:
+  ko: "기본값"
+  en: "Default"
+app_rules_hint:
+  ko: "예: [{\"app_pattern\":\"kitty\",\"default_category\":\"english\"}]"
+  en: "Example: [{\"app_pattern\":\"kitty\",\"default_category\":\"english\"}]"
+unknown_rule_set:
+  ko: "이 자판에 없는 규칙 묶음입니다: %{name}"
+  en: "This layout has no such rule set: %{name}"
+unknown_shortcut:
+  ko: "모르는 키 이름입니다: %{key}"
+  en: "Unknown key name: %{key}"
+shortcut_required:
+  ko: "키가 하나 이상 있어야 합니다."
+  en: "At least one key is required."
+switch_key_hint:
+  ko: "한/영·한자 키는 하나짜리 키만 받습니다. 예: Korean, RightAlt, Hanja, F9"
+  en: "These accept single keys only, for example: Korean, RightAlt, Hanja, F9"
+auto_english_key_hint:
+  ko: "예: key:Escape, char:/, key:Ctrl+B"
+  en: "Examples: key:Escape, char:/, key:Ctrl+B"
+hotkey_hint:
+  ko: "예: F10, Shift+F8, Ctrl+Shift+Insert"
+  en: "Examples: F10, Shift+F8, Ctrl+Shift+Insert"
+shortcut_warn_input_key:
+  ko: "'%{key}' 로는 이제 글을 칠 수 없습니다. F1~F12 나 Shift+F8 같은 조합을 권합니다."
+  en: "'%{key}' can no longer be used for typing. Prefer F1-F12 or a combination such as Shift+F8."
+shortcut_warn_duplicate:
+  ko: "'%{key}' 는 다른 기능에도 지정돼 있어 한쪽만 동작할 수 있습니다."
+  en: "'%{key}' is also assigned to another function, so only one of them may work."
+snippet_trigger_invalid:
+  ko: "트리거는 공백·글자·숫자가 아닌 1~%{max}자여야 합니다."
+  en: "The trigger must be 1-%{max} characters that are not spaces, letters or digits."
+notify_show_text_warning:
+  ko: "비밀번호 칸을 감지하지 못하는 환경에서는 입력 일부가 알림에 보일 수 있습니다."
+  en: "in environments that cannot detect password fields, part of what you type may appear in notifications."
+voice_backend_no_gpu_warn:
+  ko: "GPU 를 쓸 수 없습니다(GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음) — 음성 입력은 CPU 로 받아씁니다(저장은 했습니다)."
+  en: "the GPU cannot be used (no GPU, or this unim-voice build has no GPU support) — voice input will use the CPU (the setting was saved)."
+voice_microphone_invalid:
+  ko: "마이크 이름이 올바르지 않습니다(제어 문자 불가, 256자 이하)."
+  en: "Invalid microphone name (no control characters, up to 256 characters)."
+voice_microphone_unknown_warn:
+  ko: "'%{value}' 라는 마이크를 찾지 못했습니다 — 저장은 했습니다. 듣기 시작할 때 없으면 시스템 기본 마이크로 받습니다. 이름은 `pactl list short sources` 로 볼 수 있습니다."
+  en: "no microphone named '%{value}' was found — saved anyway. If it is missing when listening starts, the system default microphone is used. See names with `pactl list short sources`."
+interactive_needs_terminal:
+  ko: "대화형 설정은 터미널에서만 쓸 수 있습니다."
+  en: "Interactive settings need a terminal."
+interactive_hint:
+  ko: "스크립트에서는 config set <키> <값> 을 쓰세요."
+  en: "In scripts, use config set <KEY> <VALUE>."
+interactive_pick:
+  ko: "바꿀 항목 (↑↓ 로 고르고 Enter, Esc 는 끝내기)"
+  en: "Choose a setting (↑↓ and Enter, Esc to leave)"
+interactive_quit:
+  ko: "끝내기"
+  en: "Leave"
+
+# 설정 묶음 이름 — `config show` 의 제목
+group.layout:
+  ko: "자판"
+  en: "Layouts"
+group.mode:
+  ko: "한/영 전환과 조합"
+  en: "Mode switching and composition"
+group.hanja:
+  ko: "한자·특수문자"
+  en: "Hanja and symbols"
+group.typefix:
+  ko: "자동 오타 교정"
+  en: "Automatic typo correction"
+group.snippet:
+  ko: "상용구"
+  en: "Snippets"
+group.voice:
+  ko: "음성 입력"
+  en: "Voice input"
+group.notify:
+  ko: "상황 알림"
+  en: "Notifications"
+
+# 설정 키 설명 — `key.<키 이름>`
+key.korean-layout:
+  ko: "한글 자판"
+  en: "Korean layout"
+key.korean-active-rule-sets:
+  ko: "한글 자판에서 켤 규칙 묶음 (쉼표 구분, default = 자판이 정한 대로, 빈 값 = 모두 끔)"
+  en: "Rule sets to enable in the Korean layout (comma-separated; default = as the layout says, empty = all off)"
+key.korean-bidirectional-combine:
+  ko: "모아치기에서 자모 순서를 바꿔 쳐도 합침 (모아치기 자판 전용)"
+  en: "Combine jamo typed in either order (chorded layouts only)"
+key.korean-chord-window-ms:
+  ko: "모아치기로 볼 시간 간격(ms), 0 = 끔 (모아치기 자판 전용)"
+  en: "Time window for chords in ms, 0 = off (chorded layouts only)"
+key.korean-vowel-pull-stretch-cancel:
+  ko: "끌어오기 자판에서 늘여 쓰면 끌어오기를 되돌림"
+  en: "Undo vowel pulling when a vowel is stretched (layouts that support it)"
+key.korean-unpack-lone-double:
+  ko: "홀로 있는 쌍자음에서 Space 를 누르면 낱자음 둘로 풂 (layout = 자판이 정한 대로)"
+  en: "Space turns a lone double consonant into two single ones (layout = as the layout says)"
+key.korean-keypad-layout:
+  ko: "숫자패드로 한글을 치는 자판, NumLock 이 켜졌을 때만 동작"
+  en: "Hangul layout for the numeric keypad, active only while NumLock is on"
+key.korean-keypad-arrangement:
+  ko: "숫자패드에 놓는 방법 (position = 7·8·9 가 휴대폰 맨 윗줄, digit = 같은 숫자끼리)"
+  en: "Keypad placement (position = 7 8 9 act as the top phone row, digit = same digits)"
+key.korean-keypad-repeat-timeout-ms:
+  ko: "이만큼(ms) 쉬었다 누르면 같은 글쇠도 새 글자로 봄, 0 = 끔"
+  en: "After a pause this long (ms) the same key starts a new letter, 0 = off"
+key.korean-keypad-popup:
+  ko: "숫자패드로 한글을 칠 때 배열을 작은 창으로 보여 줌"
+  en: "Show the layout in a small window while the numeric keypad types Hangul"
+key.korean-keypad-popup-opacity:
+  ko: "그 창이 비치지 않는 정도(%), 100 이면 비치지 않음"
+  en: "Opacity of that window in percent; 100 is solid"
+key.english-layout:
+  ko: "영문 자판"
+  en: "English layout"
+key.toggle-keys:
+  ko: "한/영 전환 키 (쉼표 구분, 예: Korean,RightAlt)"
+  en: "Korean/English switch keys (comma-separated, e.g. Korean,RightAlt)"
+key.default-category:
+  ko: "처음 입력 상태"
+  en: "Initial input mode"
+key.mode-sharing:
+  ko: "한/영 상태를 모든 앱이 함께 쓸지(global) 앱마다 따로 둘지(per-app)"
+  en: "Share the mode across apps (global) or keep it per app (per-app)"
+key.commit-unit:
+  ko: "조합을 확정하는 단위, smart = word-mode-apps 의 앱만 단어 단위 (터미널·XIM 은 항상 음절)"
+  en: "Commit unit; smart = by word only in word-mode-apps (terminals and XIM always use syllables)"
+key.word-mode-apps:
+  ko: "commit-unit 이 smart 일 때 단어로 조합할 앱 (쉼표 구분, 실행 파일 이름)"
+  en: "Apps composed by word when commit-unit is smart (comma-separated executable names)"
+key.app-rules:
+  ko: "앱별 처음 입력 상태 (JSON 배열)"
+  en: "Initial mode per app (JSON array)"
+key.auto-english:
+  ko: "정해 둔 키를 누르면 영문으로 바꿈"
+  en: "Switch to English when a trigger key is pressed"
+key.auto-english-keys:
+  ko: "영문으로 바꿀 키 (쉼표 구분, 예: key:Escape,char:/,key:Ctrl+B)"
+  en: "Keys that switch to English (comma-separated, e.g. key:Escape,char:/,key:Ctrl+B)"
+key.toggle-announce-beep:
+  ko: "한/영 전환을 소리로 알림 (한글 높은 음 2번, 영문 낮은 음 1번)"
+  en: "Announce mode switches by sound (Korean = two high beeps, English = one low beep)"
+key.ignore-key-repeat:
+  ko: "글쇠를 누르고 있어도 한 번만 입력"
+  en: "Ignore repeats while a composing key is held down"
+key.hanja-keys:
+  ko: "한자·특수문자 키 (쉼표 구분, 예: Hanja,F9)"
+  en: "Hanja/symbol keys (comma-separated, e.g. Hanja,F9)"
+key.hanja-output-format:
+  ko: "한자로 바꿀 때의 모양: 漢字 / 한자(漢字) / 漢字(한자)"
+  en: "Hanja output form: 漢字 / 한자(漢字) / 漢字(한자)"
+key.auto-typefix:
+  ko: "자동 오타 교정 전체"
+  en: "Automatic typo correction as a whole"
+key.auto-typefix-forward:
+  ko: "영문으로 잘못 친 한글을 고침 (dkssud → 안녕)"
+  en: "Fix Korean typed in English mode (dkssud → 안녕)"
+key.auto-typefix-reverse:
+  ko: "한글로 잘못 친 영어를 고침 (ㅈㅁㅍㄷ → wave)"
+  en: "Fix English typed in Korean mode (ㅈㅁㅍㄷ → wave)"
+key.auto-typefix-toggle-keys:
+  ko: "교정 전체를 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that turn correction on and off (comma-separated, empty = none)"
+key.auto-typefix-forward-toggle-keys:
+  ko: "영→한 교정만 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts for English-to-Korean correction only (comma-separated, empty = none)"
+key.auto-typefix-reverse-toggle-keys:
+  ko: "한→영 교정만 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts for Korean-to-English correction only (comma-separated, empty = none)"
+key.auto-typefix-kor-threshold:
+  ko: "한글이 몇 음절 이상일 때 고칠지"
+  en: "Minimum Korean syllables before correcting"
+key.auto-typefix-eng-min-length:
+  ko: "영단어가 몇 글자 이상일 때 고칠지"
+  en: "Minimum English word length before correcting"
+key.auto-typefix-forward-time-window-ms:
+  ko: "영→한 교정에서 한 단어로 볼 입력 간격(ms)"
+  en: "Typing gap still treated as one word, English to Korean (ms)"
+key.auto-typefix-reverse-time-window-ms:
+  ko: "한→영 교정에서 한 단어로 볼 입력 간격(ms)"
+  en: "Typing gap still treated as one word, Korean to English (ms)"
+key.auto-typefix-skip-english-word:
+  ko: "실제 영단어면 고치지 않음"
+  en: "Leave real English words alone"
+key.auto-typefix-skip-complete-syllable:
+  ko: "온전한 한글 음절이면 고치지 않음"
+  en: "Leave complete Korean syllables alone"
+key.auto-typefix-rollback-detection:
+  ko: "되돌린 교정을 기억해 다시 고치지 않음"
+  en: "Remember corrections you undo and stop repeating them"
+key.auto-typefix-observation-timeout-secs:
+  ko: "교정 뒤 되돌리는지 지켜보는 시간(초)"
+  en: "How long to watch for an undo after a correction (seconds)"
+key.auto-typefix-tentative-expiry-hours:
+  ko: "임시로 억제한 단어를 잊는 시간"
+  en: "Hours until a tentatively suppressed word is forgotten"
+key.auto-typefix-user-dict:
+  ko: "한→영 교정에 내 단어 목록(dict user-dict)을 씀"
+  en: "Use your word list (dict user-dict) for Korean-to-English correction"
+key.snippet-enabled:
+  ko: "상용구 기능"
+  en: "Snippets"
+key.snippet-trigger:
+  ko: "약어 뒤에 치면 상용구로 바뀌는 글자 (공백·글자·숫자가 아닌 1~4자)"
+  en: "Characters that expand an abbreviation (1-4, no spaces, letters or digits)"
+key.snippet-exclude-apps:
+  ko: "상용구를 쓰지 않을 앱 (쉼표 구분, 앱 ID 나 실행 파일 이름)"
+  en: "Apps without snippets (comma-separated app IDs or executable names)"
+key.snippet-register-keys:
+  ko: "상용구 등록 창을 여는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that open the snippet window (comma-separated, empty = none)"
+key.snippet-undo-keys:
+  ko: "방금 바뀐 상용구를 되돌리는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that undo the last expansion (comma-separated, empty = none)"
+key.screen-keyboard-keys:
+  ko: "화면 키보드를 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that show and hide the on-screen keyboard (comma-separated, empty = none)"
+key.keypad-enabled:
+  ko: "숫자패드로 글자 입력 (고른 숫자패드 자판은 꺼도 남음)"
+  en: "Type letters on the numeric keypad (the chosen keypad layout is kept when off)"
+key.keypad-keys:
+  ko: "숫자패드 글자 입력을 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that turn typing on the numeric keypad on and off (comma-separated, empty = none)"
+key.voice-toggle-keys:
+  ko: "음성 입력을 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that start and stop voice input (comma-separated, empty = none)"
+key.voice-engine:
+  ko: "음성 인식 엔진, 고르면 모델도 그 엔진의 것으로 좁힘"
+  en: "Speech engine; choosing one narrows the models to it"
+key.voice-model:
+  ko: "음성 인식 모델 (auto, `voice model list` 의 id, local:<파일 이름>)"
+  en: "Speech model (auto, an id from `voice model list`, or local:<file name>)"
+key.voice-backend:
+  ko: "음성 인식에 쓸 장치 (auto = 별도 그래픽카드가 있으면 GPU)"
+  en: "Device for speech recognition (auto = GPU when a dedicated card is present)"
+key.voice-bar-visible:
+  ko: "화면에 작은 음성 막대를 늘 띄움"
+  en: "Always show the small voice bar"
+key.voice-beep:
+  ko: "음성 입력을 켜고 끌 때 신호음"
+  en: "Beep when voice input starts and stops"
+key.voice-microphone:
+  ko: "마이크 장치 이름 (빈 값 = 시스템 기본)"
+  en: "Microphone device name (empty = system default)"
+key.voice-key-interrupt:
+  ko: "듣는 중에 키를 치면 멈출지(stop) 계속 들을지(continue)"
+  en: "When you type while it listens: stop or continue"
+key.notify-enabled:
+  ko: "자동 교정·비밀번호 칸 같은 상황을 짧게 알림"
+  en: "Short notifications about corrections, password fields and so on"
+key.notify-duration-ms:
+  ko: "알림을 띄워 두는 시간(ms), GNOME 배너에는 적용 안 됨"
+  en: "How long notifications stay (ms); not used by GNOME banners"
+key.notify-language:
+  ko: "알림 문구의 언어 (auto = 시스템 언어)"
+  en: "Notification language (auto = system language)"
+key.notify-show-text:
+  ko: "알림에 고친 글을 보임"
+  en: "Show the corrected text in notifications"
+key.notify-corner:
+  ko: "알림이 뜨는 모서리 (Windows 전용)"
+  en: "Screen corner for notifications (Windows only)"
+key.notify-events:
+  ko: "알릴 상황 (쉼표 구분, 빈 값 = 모두 끔)"
+  en: "Events to notify about (comma-separated, empty = none)"
+
+# 자판
+layout_name_label:
+  ko: "이름"
+  en: "Name"
+layout_display_name_label:
+  ko: "표시 이름"
+  en: "Display name"
+layout_type_label:
+  ko: "타입"
+  en: "Type"
+layout_language_label:
+  ko: "언어"
+  en: "Language"
+layout_schema_label:
+  ko: "스키마"
+  en: "Schema"
+layout_author_label:
+  ko: "제작자"
+  en: "Author"
+layout_version_label:
+  ko: "버전"
+  en: "Version"
+layout_license_label:
+  ko: "라이선스"
+  en: "License"
+layout_description_label:
+  ko: "설명"
+  en: "Description"
+layout_tags_label:
+  ko: "태그"
+  en: "Tags"
+layout_source_builtin:
+  ko: "내장"
+  en: "built-in"
+layout_source_user:
+  ko: "사용자"
+  en: "user"
+layout_user_dir_label:
+  ko: "내 자판을 두는 폴더"
+  en: "Folder for your own layouts"
+layout_combinations_label:
+  ko: "조합"
+  en: "Combinations"
+layout_combinations_default:
+  ko: "(기본 조합)"
+  en: "(default combinations)"
+layout_combinations_count:
+  ko: "초성 %{cho}, 중성 %{jung}, 종성 %{jong}"
+  en: "initial %{cho}, medial %{jung}, final %{jong}"
+layout_rule_sets_label:
+  ko: "규칙 묶음"
+  en: "Rule sets"
+layout_not_found:
+  ko: "자판이 없습니다: %{name}"
+  en: "No such layout: %{name}"
+layout_list_hint:
+  ko: "자판 목록: unim-cli layout list"
+  en: "List layouts: unim-cli layout list"
+layout_resolve_failed:
+  ko: "자판의 상속(inherits)을 풀지 못했습니다: %{error}"
+  en: "Could not resolve what this layout inherits: %{error}"
+layout_validate_ok:
+  ko: "%{file}: 문제가 없습니다 (%{name}, v%{version})."
+  en: "%{file}: no problems (%{name}, v%{version})."
+layout_validate_warned:
+  ko: "%{file}: 쓸 수는 있지만 경고가 %{count}개 있습니다."
+  en: "%{file}: usable, but with %{count} warning(s)."
+layout_validate_inherits_warn:
+  ko: "상속(inherits)을 풀지 못했습니다: %{error}"
+  en: "Could not resolve inherits: %{error}"
+layout_validate_combinations_err:
+  ko: "조합 표를 만들 수 없습니다: %{error}"
+  en: "Cannot build the combination table: %{error}"
+
+# 단어 목록
+words_invalid:
+  ko: "'%{word}': 영문 알파벳만 넣을 수 있습니다."
+  en: "'%{word}': only English letters are allowed."
+words_duplicate:
+  ko: "이미 있습니다: %{word}"
+  en: "Already exists: %{word}"
+blacklist_col.index:
+  ko: "번호"
+  en: "No."
+blacklist_col.ascii:
+  ko: "친 글쇠"
+  en: "Keys"
+blacklist_col.direction:
+  ko: "방향"
+  en: "Direction"
+blacklist_col.status:
+  ko: "상태"
+  en: "Status"
+blacklist_col.korean_layout:
+  ko: "한글 자판"
+  en: "Korean layout"
+blacklist_col.english_layout:
+  ko: "영문 자판"
+  en: "English layout"
+blacklist_col.hit_count:
+  ko: "횟수"
+  en: "Hits"
+
+# 한자 사전
+hanja_dict_corrupt:
+  ko: |-
+    사전 파일을 읽을 수 없어 그대로 두었습니다(%{place}): %{path}
+    파일을 고치거나, 치워 두고 새로 시작하려면: unim-cli dict hanja clear
+  en: |-
+    The dictionary file cannot be read, so it was left as is (%{place}): %{path}
+    Fix it, or set it aside and start fresh: unim-cli dict hanja clear
+hanja_dict_loc:
+  ko: "%{line}행 %{col}열"
+  en: "line %{line}, column %{col}"
+hanja_dict_loc_unknown:
+  ko: "위치 모름"
+  en: "unknown position"
+hanja_dict_newer_version:
+  ko: "더 새 UNIM 이 만든 파일(version %{version})이라 수정하지 않습니다."
+  en: "This file was made by a newer UNIM (version %{version}), so it will not be modified."
+hanja_edit_nothing:
+  ko: "바꿀 것이 없습니다. --hangul, --hanja, --meaning 중 하나 이상을 주세요."
+  en: "Nothing to change. Give at least one of --hangul, --hanja, --meaning."
+hanja_entry_ignored:
+  ko: "입력기가 쓰지 않는 항목입니다: %{pair} (%{reason})"
+  en: "This entry is not used: %{pair} (%{reason})"
+hanja_err_hangul_empty:
+  ko: "한글이 비어 있습니다. 완성형 한글 1~%{max}자를 쓰세요."
+  en: "The Hangul is empty. Use 1-%{max} complete Hangul syllables."
+hanja_err_hangul_not_syllable:
+  ko: "한글 '%{text}': 완성형 한글 1~%{max}자만 쓸 수 있습니다. (%{pos}번째 글자 '%{ch}'은 완성 음절이 아님)"
+  en: "Hangul '%{text}': only 1-%{max} complete Hangul syllables are allowed. (character %{pos}, '%{ch}', is not a complete syllable)"
+hanja_err_hangul_too_long:
+  ko: "한글 '%{text}'은(는) %{len}자입니다 — %{max}자 이하여야 합니다."
+  en: "Hangul '%{text}' is %{len} characters - it must be %{max} or fewer."
+hanja_err_hanja_len:
+  ko: "한자 '%{text}'는 %{hanja_len}자입니다 — 한글(%{hangul_len}자)과 글자 수가 같아야 합니다."
+  en: "Hanja '%{text}' is %{hanja_len} characters - it must match the Hangul (%{hangul_len} characters)."
+hanja_err_hanja_not_han:
+  ko: "한자 '%{text}'의 %{pos}번째 글자 '%{ch}'(U+%{code})는 한자가 아닙니다."
+  en: "Character %{pos} of Hanja '%{text}', '%{ch}' (U+%{code}), is not a Hanja character."
+hanja_err_meaning_too_long:
+  ko: "뜻은 %{max}자 이하, 줄바꿈 없이 써 주세요. (지금 %{len}자)"
+  en: "The meaning must be %{max} characters or fewer, without line breaks. (now %{len})"
+hanja_err_meaning_control:
+  ko: "뜻은 %{max}자 이하, 줄바꿈 없이 써 주세요."
+  en: "The meaning must be %{max} characters or fewer, without line breaks."
+
+# 상용구
+snippet_err_abbr_too_short:
+  ko: "약어는 2자 이상이어야 합니다"
+  en: "the abbreviation must be at least 2 characters"
+snippet_err_abbr_too_long:
+  ko: "약어는 32자 이하여야 합니다"
+  en: "the abbreviation must be at most 32 characters"
+snippet_err_abbr_has_dot:
+  ko: "약어에는 '.' 을 쓸 수 없습니다"
+  en: "the abbreviation cannot contain '.'"
+snippet_err_abbr_has_space:
+  ko: "약어에는 공백·제어 문자를 쓸 수 없습니다"
+  en: "the abbreviation cannot contain whitespace or control characters"
+snippet_err_text_empty:
+  ko: "내용이 비었습니다"
+  en: "the text is empty"
+snippet_err_text_too_long:
+  ko: "내용은 10000자 이하여야 합니다"
+  en: "the text must be at most 10000 characters"
+snippet_err_duplicate:
+  ko: "같은 약어가 이미 있습니다"
+  en: "that abbreviation already exists"
+snippet_err_not_found:
+  ko: "없는 약어입니다"
+  en: "no such abbreviation"
+snippet_err_trigger_invalid:
+  ko: "트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다"
+  en: "the trigger must be 1-4 characters that are not whitespace, letters or digits"
+snippet_force_hint:
+  ko: "내용을 바꾸려면 --force 를 붙이세요."
+  en: "Add --force to replace its text."
+snippet_stdin_hint:
+  ko: "내용을 입력하고 줄 맨 앞에서 Ctrl+D 로 끝내세요 (Windows 는 Ctrl+Z, Enter)."
+  en: "Type the text and finish with Ctrl+D at the start of a line (Ctrl+Z then Enter on Windows)."
+snippet_no_match:
+  ko: "맞는 상용구가 없습니다."
+  en: "No snippet matches."
+snippet_mark_invalid:
+  ko: "[규칙에 안 맞음]"
+  en: "[breaks the rules]"
+snippet_mark_duplicate:
+  ko: "[약어 겹침]"
+  en: "[duplicate abbreviation]"
+snippet_ignored_warn:
+  ko: "%{count}개는 규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않습니다."
+  en: "%{count} entries are not used because they break the rules or repeat an abbreviation."
+snippet_import_too_large:
+  ko: "가져올 입력이 너무 큽니다(최대 16MiB)."
+  en: "The input to import is too large (max 16 MiB)."
+snippet_import_line_error:
+  ko: "%{line}번째 줄: %{reason}"
+  en: "line %{line}: %{reason}"
+snippet_tsv_missing_tab:
+  ko: "약어와 내용을 나누는 탭이 없습니다"
+  en: "no tab between abbreviation and text"
+snippet_import_report:
+  ko: "추가 %{added}, 바꿈 %{updated}, 건너뜀 %{skipped}, 그대로 %{unchanged}, 거절 %{rejected}"
+  en: "added %{added}, updated %{updated}, skipped %{skipped}, unchanged %{unchanged}, rejected %{rejected}"
+snippet_import_skipped_hint:
+  ko: "이미 있는 약어는 건너뛰었습니다. 내용을 바꾸려면 --overwrite 를 붙이세요."
+  en: "Existing abbreviations were skipped. Add --overwrite to replace their text."
+snippet_import_rejected:
+  ko: "%{count}개는 가져오지 못했습니다. 나머지는 저장했습니다."
+  en: "%{count} entries could not be imported. The rest were saved."
+snippet_import_all_rejected:
+  ko: "%{count}개를 가져오지 못했습니다. 바뀐 것은 없습니다."
+  en: "%{count} entries could not be imported. Nothing was changed."
+snippet_exported:
+  ko: "상용구 %{count}개를 내보냈습니다: %{file}"
+  en: "Exported %{count} snippets: %{file}"
+
+# 데몬
+usage_missing_command:
+  ko: "하위 명령이 빠졌습니다. --help 로 목록을 보세요."
+  en: "A subcommand is missing. See --help for the list."
+daemon_unreachable:
+  ko: "데몬에 연결할 수 없습니다: %{error}"
+  en: "Cannot reach the daemon: %{error}"
+daemon_hint:
+  ko: "켜져 있는지 보기: unim-cli daemon status"
+  en: "Check whether it is running: unim-cli daemon status"
+daemon_running:
+  ko: "데몬이 켜져 있습니다. 연결된 프런트엔드: %{frontends}"
+  en: "The daemon is running. Connected frontends: %{frontends}"
+daemon_not_running:
+  ko: "데몬이 꺼져 있습니다."
+  en: "The daemon is not running."
+frontends_none:
+  ko: "(없음)"
+  en: "(none)"
+frontends_failed:
+  ko: "프런트엔드 목록을 받지 못했습니다: %{error}"
+  en: "Could not get the list of frontends: %{error}"
+trigger_unknown:
+  ko: "모르는 동작입니다: %{action}"
+  en: "Unknown action: %{action}"
+trigger_sent:
+  ko: "데몬에 보냈습니다: %{action}"
+  en: "Sent to the daemon: %{action}"
+trigger_failed:
+  ko: "'%{action}' 동작을 보내지 못했습니다: %{error}"
+  en: "Could not send '%{action}': %{error}"
+commit_text_waiting:
+  ko: "%{secs}초 뒤에 넣습니다. 지금 넣을 입력칸으로 옮겨 가세요."
+  en: "Inserting in %{secs}s. Focus the target field now."
+commit_text_success:
+  ko: "활성 입력칸에 %{chars}자를 넣었습니다."
+  en: "Inserted %{chars} characters into the active field."
+commit_text_refused:
+  ko: "넣지 않았습니다. 글이 비었거나, 활성 입력칸이 없거나, 비밀번호·PIN 칸입니다."
+  en: "Not inserted: the text is empty, no field is focused, or it is a password/PIN field."
+commit_text_failed:
+  ko: "글을 넣지 못했습니다: %{error}"
+  en: "Could not insert the text: %{error}"
+windows_unsupported:
+  ko: "'%{cmd}' 명령은 Windows 에서 쓸 수 없습니다."
+  en: "The '%{cmd}' command is not available on Windows."
+
+# 음성 입력
+voice_call_sent:
+  ko: "음성 입력 서비스에 보냈습니다: %{action}"
+  en: "Sent to the voice input service: %{action}"
+voice_call_failed:
+  ko: "음성 입력 서비스에 %{action} 를 보내지 못했습니다: %{error}"
+  en: "Could not send %{action} to the voice input service: %{error}"
+voice_call_hint:
+  ko: "음성 입력 패키지가 설치돼 있는지, 모델을 받았는지 보세요: unim-cli voice model list"
+  en: "Check that the voice package is installed and a model is downloaded: unim-cli voice model list"
+windows_unsupported_voice_hint:
+  ko: "음성 입력은 음성 막대의 마이크 버튼이나 음성 단축키(기본 Ctrl+Shift+Insert)로 켜고 끕니다."
+  en: "Turn voice input on and off with the microphone button on the voice bar or the voice shortcut (default Ctrl+Shift+Insert)."
+voice_model_unknown:
+  ko: "받을 수 있는 모델이 아닙니다: %{id}"
+  en: "Not a downloadable model: %{id}"
+voice_dl_err_unknown:
+  ko: "설치된 unim-voice 가 모르는 모델입니다"
+  en: "The installed unim-voice does not know this model"
+voice_dl_confirm:
+  ko: "받을까요? (%{size})"
+  en: "Download now? (%{size})"
+voice_dl_consent_body:
+  ko: "음성 입력에 쓸 인식 모델을 인터넷에서 받습니다. 받은 뒤에는 인터넷 없이 이 컴퓨터 안에서만 인식합니다."
+  en: "This downloads the speech recognition model for voice input from the internet. After that, recognition runs only on this computer, with no internet."
+voice_dl_consent_dest:
+  ko: "저장 위치: %{dir}"
+  en: "Saved to: %{dir}"
+voice_dl_consent_license:
+  ko: "라이선스: %{license}"
+  en: "License: %{license}"
+voice_dl_consent_model:
+  ko: "모델: %{title} (%{file})"
+  en: "Model: %{title} (%{file})"
+voice_dl_consent_note:
+  ko: "데이터 요금제라면 요금이 들 수 있어요. 받는 중에 취소해도(Ctrl+C) 다시 실행하면 이어 받습니다. 프록시를 쓰면 HTTPS_PROXY 를 설정하세요."
+  en: "On a metered connection this may cost data. If you cancel while downloading (Ctrl+C), running it again resumes. Behind a proxy, set HTTPS_PROXY."
+voice_dl_consent_size:
+  ko: "크기: %{size}"
+  en: "Size: %{size}"
+voice_dl_consent_source:
+  ko: "출처: %{source}"
+  en: "Source: %{source}"
+voice_dl_done:
+  ko: "받았습니다: %{path}"
+  en: "Downloaded: %{path}"
+voice_dl_err_busy:
+  ko: "다른 창에서 받는 중이에요"
+  en: "Another window is already downloading it"
+voice_dl_err_checksum:
+  ko: "받은 파일이 손상됐어요 — 다시 받아 주세요"
+  en: "The downloaded file is damaged. Please download it again."
+voice_dl_err_http:
+  ko: "서버가 거절했어요 (HTTP %{code})"
+  en: "The server refused the request (HTTP %{code})"
+voice_dl_err_io:
+  ko: "파일을 쓰지 못했어요"
+  en: "Could not write the file"
+voice_dl_err_missing_binary:
+  ko: "음성 입력 패키지(unim-voice)가 없어요 — 설치한 뒤 다시 시도하세요"
+  en: "The voice input package (unim-voice) is not installed. Install it and try again."
+voice_dl_err_network:
+  ko: "인터넷에 연결하지 못했어요 (프록시를 쓰면 HTTPS_PROXY 를 확인하세요)"
+  en: "Could not reach the internet (behind a proxy, check HTTPS_PROXY)"
+voice_dl_err_no_space:
+  ko: "디스크 공간이 모자라요 (%{need} 필요)"
+  en: "Not enough disk space (%{need} needed)"
+voice_dl_err_no_space_unknown:
+  ko: "디스크 공간이 모자라요"
+  en: "Not enough disk space"
+voice_dl_err_outdated:
+  ko: "설치된 unim-voice 가 오래돼 받을 수 없어요 — 새 버전으로 업데이트해 주세요"
+  en: "The installed unim-voice is too old to download. Please update it."
+voice_dl_interrupted:
+  ko: "받기가 중간에 멈췄습니다. 다시 실행하면 이어 받습니다."
+  en: "The download stopped partway. Run it again to resume."
+voice_dl_progress:
+  ko: "받는 중 %{pct}% (%{done}/%{total} MB)"
+  en: "Downloading %{pct}% (%{done}/%{total} MB)"
+voice_dl_resuming:
+  ko: "이어 받습니다 (%{from} / %{total})"
+  en: "Resuming (%{from} of %{total})"
+voice_dl_verifying:
+  ko: "받은 파일을 확인하는 중…"
+  en: "Checking the downloaded file…"
+voice_model_already:
+  ko: "%{title} 은(는) 이미 설치돼 있습니다."
+  en: "%{title} is already installed."
+voice_model_engine_missing:
+  ko: "이 설치본에 엔진 없음"
+  en: "engine not in this install"
+voice_model_engine_missing_dl:
+  ko: "설치된 unim-voice 에 %{engine} 엔진이 없어 이 모델을 쓸 수 없습니다."
+  en: "The installed unim-voice lacks the %{engine} engine, so this model cannot be used."
+voice_model_folder:
+  ko: "저장 위치: %{dir}"
+  en: "Folder: %{dir}"
+voice_model_local_title:
+  ko: "모델 폴더에 직접 넣은 파일 (local:<파일 이름> 으로 고른다):"
+  en: "Files placed in the model folder (choose with local:<file name>):"
+voice_model_recommend_unknown:
+  ko: "(이 컴퓨터의 연산 장치를 확인하지 못해 권장 표시는 생략했습니다 — unim-voice 가 설치돼 있나요?)"
+  en: "(Could not check this computer's compute device, so no recommendation is shown. Is unim-voice installed?)"
+voice_model_recommended:
+  ko: "이 컴퓨터에 권장"
+  en: "recommended for this computer"
+voice_model_remove_confirm:
+  ko: "%{title} 모델 파일(%{size})을 지웁니다. 다시 쓰려면 다시 받아야 해요. 지울까요?"
+  en: "This deletes the %{title} model file (%{size}). You will need to download it again to use it. Delete it?"
+voice_model_remove_none:
+  ko: "%{title} 은(는) 받아 둔 파일이 없습니다."
+  en: "There is no downloaded file for %{title}."
+voice_model_remove_system:
+  ko: "시스템 폴더에 설치된 모델은 여기서 지울 수 없습니다: %{path}"
+  en: "A model installed in the system folder cannot be deleted here: %{path}"
+voice_model_state_installed:
+  ko: "설치됨"
+  en: "installed"
+voice_model_state_missing:
+  ko: "받지 않음"
+  en: "not downloaded"
+voice_model_state_partial:
+  ko: "받다 멈춤 (%{pct}%)"
+  en: "paused (%{pct}%)"
+voice_model_state_system:
+  ko: "설치됨 (시스템)"
+  en: "installed (system)"
+voice_keyword_full:
+  ko: "키워드는 %{max}개까지 넣을 수 있습니다"
+  en: "You can keep up to %{max} keywords"
+voice_keyword_models:
+  ko: "키워드를 받는 모델: %{models}"
+  en: "Models that take keywords: %{models}"
+voice_option_bad_model:
+  ko: "옵션을 둘 수 없는 모델: %{id} (카탈로그 id 또는 local:<파일 이름>)"
+  en: "Model cannot take options: %{id} (catalog id or local:<file name>)"
+voice_option_no_local:
+  ko: "모델 폴더에서 찾지 못한 파일: %{file} (voice model list 의 local: 이름을 쓴다)"
+  en: "File not found in the model folder: %{file} (use a local: name from voice model list)"
+
+# 도움말 — `help.<명령>`, 인자는 `help.<명령>.<인자>` 또는 `help.arg.<인자>`, 덧붙임은 `.more`
+help:
+  ko: "UNIM 입력기의 명령줄 도구. 한/영 자판 변환, 설정, 단어 목록, 상용구, 데몬 제어"
+  en: "Command-line tool for the UNIM input method: conversion, settings, word lists, snippets and daemon control"
+help.more:
+  ko: |-
+    자주 쓰는 명령:
+      unim-cli convert --text dkssud            안녕
+      unim-cli convert -d --text 안녕           dkssud
+      unim-cli 글.txt -o 결과.txt               명령 이름을 빼면 convert
+      unim-cli config show                      지금 설정 모두 보기
+      unim-cli config set toggle-keys Korean,RightAlt
+      unim-cli snippet add mail me@example.com  상용구 등록
+
+    스크립트와 AI 에이전트:
+      --json 을 붙이면 표준 출력에 JSON 객체 하나만 냅니다.
+        성공 {"ok":true,"data":…,"warnings":[]}
+        실패 {"ok":false,"error":{"code":…,"message":…},"warnings":[]}
+      종료 코드는 0 성공, 1 실패, 2 잘못 쓴 명령입니다.
+      지우거나 되돌리는 명령은 터미널이 아니면 -y 가 있어야 합니다.
+      설정 키와 받는 값은 'unim-cli config keys --json' 으로 봅니다.
+
+    출력 언어는 LC_ALL, LANG 을 따릅니다(ko, en).
+  en: |-
+    Common commands:
+      unim-cli convert --text dkssud            안녕
+      unim-cli convert -d --text 안녕           dkssud
+      unim-cli in.txt -o out.txt                without a command name, this is convert
+      unim-cli config show                      show every setting
+      unim-cli config set toggle-keys Korean,RightAlt
+      unim-cli snippet add mail me@example.com  add a snippet
+
+    Scripts and AI agents:
+      With --json, standard output is exactly one JSON object.
+        success {"ok":true,"data":…,"warnings":[]}
+        failure {"ok":false,"error":{"code":…,"message":…},"warnings":[]}
+      Exit codes: 0 success, 1 failure, 2 wrong usage.
+      Commands that delete or reset need -y when there is no terminal.
+      List setting keys and accepted values with 'unim-cli config keys --json'.
+
+    The output language follows LC_ALL, then LANG (ko, en).
+help.arg.json:
+  ko: "결과를 JSON 객체 하나로 출력"
+  en: "Print the result as one JSON object"
+help.arg.yes:
+  ko: "묻지 않고 바로 실행"
+  en: "Do it without asking"
+help.convert:
+  ko: "한/영 자판 변환 (명령 이름을 빼도 됨)"
+  en: "Convert between Korean text and keystrokes (default command)"
+help.convert.more:
+  ko: |-
+    파일도 --text 도 없으면 표준 입력을 읽습니다. 입력과 출력이 같은 파일이어도 됩니다.
+    여기서 고른 자판은 이 변환에만 쓰며 설정은 바뀌지 않습니다.
+  en: |-
+    Without a file or --text, standard input is read. The output may be one of the input files.
+    Layouts chosen here apply to this conversion only and do not change your settings.
+help.convert.files:
+  ko: "바꿀 파일 (여러 개 가능, - 는 표준 입력)"
+  en: "Files to convert (several allowed, - is standard input)"
+help.convert.text:
+  ko: "파일 대신 바꿀 글"
+  en: "Text to convert instead of a file"
+help.convert.output:
+  ko: "결과를 쓸 파일 (- 는 표준 출력, 있던 파일은 덮어씀)"
+  en: "File to write (- is standard output; an existing file is replaced)"
+help.convert.compose:
+  ko: "영문 글쇠를 한글로 (기본)"
+  en: "Keystrokes to Korean (default)"
+help.convert.decompose:
+  ko: "한글을 영문 글쇠로"
+  en: "Korean to keystrokes"
+help.convert.korean_keyboard:
+  ko: "한글 자판 (2bul, 390, 391, noshift, anmatae 또는 `layout list` 의 이름)"
+  en: "Korean layout (2bul, 390, 391, noshift, anmatae or a name from `layout list`)"
+help.convert.english_keyboard:
+  ko: "영문 자판 (qwerty, dvorak, colemak, colemak_dh, workman 또는 `layout list` 의 이름)"
+  en: "English layout (qwerty, dvorak, colemak, colemak_dh, workman or a name from `layout list`)"
+help.config:
+  ko: "설정 보기와 바꾸기"
+  en: "Show and change settings"
+help.config.more:
+  ko: "바꾼 설정은 데몬이 알아서 다시 읽습니다."
+  en: "The daemon reloads changed settings by itself."
+help.config.show:
+  ko: "모든 설정 보기"
+  en: "Show every setting"
+help.config.get:
+  ko: "설정 하나의 값만 출력"
+  en: "Print the value of one setting"
+help.config.set:
+  ko: "설정 하나 바꾸기"
+  en: "Change one setting"
+help.config.set.more:
+  ko: |-
+    받는 값은 'unim-cli config keys <KEY>' 로 봅니다.
+    목록은 쉼표로 나누거나 JSON 배열로 적습니다. 틀린 값은 저장하지 않습니다.
+
+    예:
+      unim-cli config set korean-layout 3bul390
+      unim-cli config set toggle-keys Korean,RightAlt
+      unim-cli config set auto-typefix true
+  en: |-
+    See accepted values with 'unim-cli config keys <KEY>'.
+    Write lists separated by commas or as a JSON array. Invalid values are not saved.
+
+    Examples:
+      unim-cli config set korean-layout 3bul390
+      unim-cli config set toggle-keys Korean,RightAlt
+      unim-cli config set auto-typefix true
+help.config.unset:
+  ko: "설정을 기본값으로 되돌리기"
+  en: "Put settings back to their defaults"
+help.config.keys:
+  ko: "설정 키, 받는 값, 기본값 보기"
+  en: "List setting keys, accepted values and defaults"
+help.config.path:
+  ko: "설정 파일의 위치"
+  en: "Print where the settings file is"
+help.config.reset:
+  ko: "모든 설정을 기본값으로 (확인하고, 지금 파일은 사본으로 남김)"
+  en: "Reset every setting (asks first and keeps a copy of the current file)"
+help.config.interactive:
+  ko: "메뉴로 설정 바꾸기"
+  en: "Change settings from a menu"
+help.arg.key:
+  ko: "설정 키 (목록: `config keys`)"
+  en: "Setting key (list: `config keys`)"
+help.arg.keys:
+  ko: "설정 키 (여러 개 가능)"
+  en: "Setting keys (several allowed)"
+help.arg.value:
+  ko: "새 값"
+  en: "New value"
+help.layout:
+  ko: "자판 보기와 검사"
+  en: "Show and check keyboard layouts"
+help.layout.list:
+  ko: "쓸 수 있는 자판 목록"
+  en: "List available layouts"
+help.layout.describe:
+  ko: "자판 하나를 자세히 보기"
+  en: "Show one layout in detail"
+help.layout.describe.name:
+  ko: "자판 이름 (예: ko_3bul390)"
+  en: "Layout name (e.g. ko_3bul390)"
+help.layout.validate:
+  ko: "자판 파일 검사 (종료 코드 0 문제없음, 1 경고, 2 오류)"
+  en: "Check a layout file (exit code 0 fine, 1 warnings, 2 errors)"
+help.layout.validate.file:
+  ko: "자판 파일 (JSON)"
+  en: "Layout file (JSON)"
+help.dict:
+  ko: "내 단어 목록 관리"
+  en: "Manage your word lists"
+help.dict.user-dict:
+  ko: "한→영 교정에 쓰는 내 영단어 목록"
+  en: "Your English words for Korean-to-English correction"
+help.dict.user-dict.list:
+  ko: "단어 목록 보기"
+  en: "List the words"
+help.dict.user-dict.add:
+  ko: "단어 넣기 (영문 알파벳만)"
+  en: "Add words (English letters only)"
+help.dict.user-dict.add.note:
+  ko: "단어와 함께 적어 둘 메모"
+  en: "Note stored with the words"
+help.dict.user-dict.remove:
+  ko: "단어 지우기"
+  en: "Remove words"
+help.dict.user-dict.clear:
+  ko: "모두 지우기"
+  en: "Remove everything"
+help.dict.user-dict.path:
+  ko: "파일의 위치"
+  en: "Print where the file is"
+help.arg.words:
+  ko: "단어 (여러 개 가능)"
+  en: "Words (several allowed)"
+help.dict.blacklist:
+  ko: "되돌린 적이 있어 다시 고치지 않는 단어 목록"
+  en: "Words that are no longer corrected because you undid them"
+help.dict.blacklist.list:
+  ko: "목록 보기"
+  en: "List the entries"
+help.dict.blacklist.remove:
+  ko: "번호나 단어로 지우기"
+  en: "Remove entries by number or word"
+help.dict.blacklist.remove.entries:
+  ko: "목록의 번호 또는 친 글쇠 (여러 개 가능)"
+  en: "Numbers from the list, or the keys typed (several allowed)"
+help.dict.blacklist.clear:
+  ko: "모두 지우기"
+  en: "Remove everything"
+help.dict.blacklist.path:
+  ko: "파일의 위치"
+  en: "Print where the file is"
+help.dict.hanja:
+  ko: "내장 사전에 없는 한자를 직접 등록하는 사전"
+  en: "Your own Hanja entries that the built-in dictionary lacks"
+help.dict.hanja.list:
+  ko: "등록한 한자 보기"
+  en: "List your entries"
+help.dict.hanja.list.hangul:
+  ko: "이 한글의 항목만"
+  en: "Only entries for this Hangul"
+help.dict.hanja.add:
+  ko: "한자 등록"
+  en: "Add an entry"
+help.dict.hanja.edit:
+  ko: "등록한 한자 고치기"
+  en: "Change an entry"
+help.dict.hanja.edit.new_hangul:
+  ko: "새 한글"
+  en: "New Hangul"
+help.dict.hanja.edit.new_hanja:
+  ko: "새 한자"
+  en: "New Hanja"
+help.dict.hanja.remove:
+  ko: "등록한 한자 지우기"
+  en: "Remove entries"
+help.dict.hanja.remove.hanja:
+  ko: "지울 한자 (빼면 그 한글의 항목 모두)"
+  en: "Hanja to remove (leave out to remove every entry for the Hangul)"
+help.dict.hanja.clear:
+  ko: "모두 지우기"
+  en: "Remove everything"
+help.dict.hanja.path:
+  ko: "파일의 위치"
+  en: "Print where the file is"
+help.arg.hangul:
+  ko: "한글"
+  en: "Hangul"
+help.arg.hanja:
+  ko: "한자 (한글과 글자 수가 같아야 함)"
+  en: "Hanja (same number of characters as the Hangul)"
+help.arg.meaning:
+  ko: "뜻"
+  en: "Meaning"
+help.snippet:
+  ko: "상용구 관리: 약어와 트리거(기본 ..)를 치면 등록한 글로 바뀜"
+  en: "Manage snippets: an abbreviation plus the trigger (default ..) becomes the stored text"
+help.snippet.list:
+  ko: "상용구 목록 보기"
+  en: "List snippets"
+help.snippet.list.sort:
+  ko: "정렬 기준"
+  en: "Sort by"
+help.snippet.list.desc:
+  ko: "거꾸로 정렬"
+  en: "Reverse the order"
+help.snippet.list.search:
+  ko: "약어나 내용에 이 글이 든 것만"
+  en: "Only snippets whose abbreviation or text contains this"
+help.snippet.list.full:
+  ko: "내용을 줄이지 않고 모두 보기"
+  en: "Show the whole text"
+help.snippet.get:
+  ko: "상용구 하나의 내용만 그대로 출력"
+  en: "Print the exact text of one snippet"
+help.snippet.add:
+  ko: "상용구 등록"
+  en: "Add a snippet"
+help.snippet.add.more:
+  ko: |-
+    내용을 빼거나 - 로 적으면 표준 입력에서 읽습니다(여러 줄 가능).
+
+    예:
+      unim-cli snippet add mail me@example.com
+      unim-cli snippet add addr < 주소.txt
+  en: |-
+    Leave the text out, or give -, to read it from standard input (may span lines).
+
+    Examples:
+      unim-cli snippet add mail me@example.com
+      unim-cli snippet add addr < address.txt
+help.snippet.add.force:
+  ko: "이미 있는 약어면 내용을 바꿈"
+  en: "Replace the text if the abbreviation exists"
+help.snippet.edit:
+  ko: "약어나 내용 고치기"
+  en: "Change an abbreviation or its text"
+help.snippet.edit.new_abbr:
+  ko: "새 약어"
+  en: "New abbreviation"
+help.snippet.edit.text:
+  ko: "새 내용"
+  en: "New text"
+help.snippet.edit.text_stdin:
+  ko: "새 내용을 표준 입력에서 읽음"
+  en: "Read the new text from standard input"
+help.snippet.remove:
+  ko: "상용구 지우기 (먼저 확인)"
+  en: "Remove snippets (asks first)"
+help.snippet.remove.abbrs:
+  ko: "약어 (여러 개 가능)"
+  en: "Abbreviations (several allowed)"
+help.snippet.import:
+  ko: "탭으로 나눈 파일(TSV)에서 가져오기"
+  en: "Import from a tab-separated file (TSV)"
+help.snippet.import.file:
+  ko: "가져올 파일 (- 는 표준 입력)"
+  en: "File to import (- is standard input)"
+help.snippet.import.overwrite:
+  ko: "이미 있는 약어의 내용도 바꿈"
+  en: "Also replace the text of existing abbreviations"
+help.snippet.export:
+  ko: "탭으로 나눈 파일(TSV)로 내보내기"
+  en: "Export as a tab-separated file (TSV)"
+help.snippet.export.file:
+  ko: "쓸 파일 (빼거나 - 면 표준 출력)"
+  en: "File to write (left out or - means standard output)"
+help.snippet.path:
+  ko: "파일의 위치"
+  en: "Print where the file is"
+help.arg.abbr:
+  ko: "약어"
+  en: "Abbreviation"
+help.snippet.add.text:
+  ko: "등록할 내용"
+  en: "Text to store"
+help.voice:
+  ko: "음성 입력 켜고 끄기, 모델 관리"
+  en: "Control voice input and manage its models"
+help.voice.toggle:
+  ko: "음성 입력을 켜거나 끄기"
+  en: "Start voice input, or stop it if listening"
+help.voice.start:
+  ko: "음성 입력 시작"
+  en: "Start voice input"
+help.voice.stop:
+  ko: "음성 입력 중지"
+  en: "Stop voice input"
+help.voice.model:
+  ko: "음성 인식 모델 관리"
+  en: "Manage speech recognition models"
+help.voice.model.list:
+  ko: "받을 수 있는 모델과 설치 상태"
+  en: "List models and whether they are installed"
+help.voice.model.download:
+  ko: "모델 받기 (출처·라이선스·크기를 보이고 확인)"
+  en: "Download a model (shows source, license and size, then asks)"
+help.voice.model.download.yes:
+  ko: "출처·라이선스·크기에 동의한 것으로 보고 바로 받음"
+  en: "Accept the source, license and size, and download right away"
+help.voice.model.remove:
+  ko: "받은 모델 지우기"
+  en: "Delete a downloaded model"
+help.voice.model.option:
+  ko: "모델 옵션 보기와 바꾸기"
+  en: "Show or change the options of a model"
+help.voice.model.option.punctuation:
+  ko: "문장부호: keep 그대로, strip_end 끝 마침표만 뺌, strip_all 모두 뺌"
+  en: "Punctuation: keep, strip_end (drop the final period), strip_all"
+help.voice.model.option.language:
+  ko: "받아쓰기 언어: ko, en, auto (모델이 되는 것만)"
+  en: "Language: ko, en, auto (only what the model supports)"
+help.voice.model.option.itn:
+  ko: "숫자 변환: on, off, default (되는 모델만)"
+  en: "Number conversion: on, off, default (only models that support it)"
+help.voice.model.option.keywords:
+  ko: "음성 키워드를 이 모델에 알려 줄지: on, off (되는 모델만)"
+  en: "Give this model the voice keywords: on, off (only models that support it)"
+help.voice.keyword:
+  ko: "음성 키워드 관리: 이름·전문 용어처럼 모델에 미리 알려 줄 낱말"
+  en: "Manage voice keywords: names and terms to tell the speech model in advance"
+help.voice.keyword.list:
+  ko: "키워드와 키워드를 받는 모델 보기"
+  en: "List the keywords and the models that take them"
+help.voice.keyword.add:
+  ko: "키워드 넣기 (쉼표로도 나눔)"
+  en: "Add keywords (commas also separate them)"
+help.voice.keyword.remove:
+  ko: "키워드 지우기"
+  en: "Remove keywords"
+help.voice.keyword.clear:
+  ko: "모두 지우기"
+  en: "Remove everything"
+help.arg.id:
+  ko: "모델 id (`voice model list` 참고)"
+  en: "Model id (see `voice model list`)"
+help.daemon:
+  ko: "데몬 상태 보기"
+  en: "Check the daemon"
+help.daemon.status:
+  ko: "데몬이 켜져 있는지 보기"
+  en: "Show whether the daemon is running"
+help.daemon.frontends:
+  ko: "데몬에 연결된 프런트엔드 목록"
+  en: "List the frontends connected to the daemon"
+help.trigger:
+  ko: "데몬에 동작 보내기 (데스크톱 단축키에 묶어 쓰는 용도)"
+  en: "Send an action to the daemon (for desktop shortcuts)"
+help.trigger.more:
+  ko: |-
+    동작:
+      emoji_popup  이모지 창 열기
+  en: |-
+    Actions:
+      emoji_popup  open the emoji window
+help.trigger.action:
+  ko: "보낼 동작"
+  en: "Action to send"
+help.commit-text:
+  ko: "활성 입력칸에 글 넣기 (진단용)"
+  en: "Insert text into the focused field (for diagnosis)"
+help.commit-text.more:
+  ko: |-
+    터미널에서 바로 실행하면 그 터미널에 들어갑니다. 다른 앱에 넣으려면 --delay 를 주고 그동안 옮겨 가세요.
+    비밀번호·PIN 칸이거나 활성 입력칸이 없으면 넣지 않고 종료 코드 2 로 끝납니다.
+  en: |-
+    Run directly, the text goes into this terminal. To reach another app, give --delay and focus it meanwhile.
+    It refuses password and PIN fields, or when no field is focused, with exit code 2.
+help.commit-text.text:
+  ko: "넣을 글"
+  en: "Text to insert"
+help.commit-text.delay:
+  ko: "넣기 전에 기다릴 시간(초)"
+  en: "Seconds to wait first"
+help.commit-text.source:
+  ko: "데몬 로그에 남길 이름"
+  en: "Name recorded in the daemon log"

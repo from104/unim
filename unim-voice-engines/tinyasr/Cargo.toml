@@ -1,0 +1,33 @@
+# 스스로 작업 공간의 뿌리다. rpm 빌드처럼 저장소 안에 소스를 다시 푼 곳에서 바깥 작업 공간을 찾아 올라가지 않게 한다.
+[workspace]
+
+[package]
+name = "unim-voice-engine-tinyasr"
+# 워크스페이스 밖이라 값 상속을 못 쓴다 — 버전은 릴리스 때 함께 올린다.
+version = "0.5.3"
+rust-version = "1.95"
+edition = "2024"
+description = "UNIM voice input: TinyASR speech engine as a separate program (INT4, CPU)"
+# TinyASR 이 GPL-3.0-or-later 라서 이 프로그램도 그렇다. UNIM 본체(MIT)는 이 크레이트를 링크하지 않고
+# 별도 프로세스로 띄워 파이프로만 말한다. 본체의 크레이트가 이것을 의존성으로 넣으면 안 된다.
+# 전문: LICENSES/tinyasr.LICENSE
+license = "GPL-3.0-or-later"
+repository = "https://github.com/from104/unim"
+authors = ["from104 <from104@github.com>"]
+
+[dependencies]
+unim-voice-api = { path = "../../unim-voice-api" }
+unim-voice-ipc = { path = "../../unim-voice-ipc" }
+# 모델은 상류 저장소가 준 .gz 그대로 받아 둔다. 순수 Rust 구현(miniz_oxide).
+flate2 = "1"
+# 판올림은 코드를 읽고 나서만 한다.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "39021c5372df3d311c9968583c60331e03ab097b" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+# TinyASR 의 정수 계산이 넘치면 틀린 글을 내지 말고 멈춘다. 멈춰도 이 프로세스만 죽는다.
+overflow-checks = true
+panic = "abort"
