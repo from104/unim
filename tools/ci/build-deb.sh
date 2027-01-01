@@ -60,6 +60,8 @@ fi
 FULL="${DEB_VER}-${DEB_REV}${SUFFIX}"
 
 # ── 3. 빌드 ─────────────────────────────────────────────────────────────────
+# 로컬 매트릭스만 보관함을 준다. CI 와 배포본은 늘 처음부터 빌드한다.
+[ -z "${UNIM_BUILD_CACHE:-}" ] || PATH="$HOME/.cargo/bin:$PATH" python3 tools/ci/build-cache.py "$UNIM_BUILD_CACHE"
 make deb
 
 # ── 4. 게이트 ───────────────────────────────────────────────────────────────

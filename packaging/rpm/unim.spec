@@ -297,6 +297,8 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
 
 %prep
 %autosetup -n %{name}-%{version}
+# 로컬 매트릭스(tools/build-linux-matrix.sh)만 지난 컴파일 결과를 잇는다. CI 와 배포본은 늘 처음부터.
+[ -z "${UNIM_BUILD_CACHE:-}" ] || python3 tools/ci/build-cache.py "$UNIM_BUILD_CACHE"
 
 %build
 # 배포판 기본 RUSTFLAGS 는 디버그 정보를 끝까지 만든다(-Cdebuginfo=2). debug_package 를 꺼 둬서
