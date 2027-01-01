@@ -202,3 +202,28 @@ fn test_sun_arae_3bul391_same_rules() {
         }
     }
 }
+
+/// 비밀번호 칸이 쓰는 글자 찾기: 고른 영문 자판대로 내고 엔진에는 남기지 않는다.
+#[test]
+fn english_key_char_follows_layout_and_leaves_nothing() {
+    use crate::keycode::{KeyCode as K, ModifierState};
+    let mut config = crate::config::Config::default();
+    config.engine.english.layout = "colemak".to_string();
+    let engine = super::InputEngine::new(&config);
+    let m = |shift, caps_lock| ModifierState { shift, caps_lock, ..ModifierState::default() };
+    for (key, shift, caps, want) in [
+        (K::S, false, false, Some('r')),
+        (K::S, true, false, Some('R')),
+        (K::S, false, true, Some('R')),
+        (K::S, true, true, Some('r')),
+        (K::Semicolon, false, true, Some('O')), // 글자 자리가 아니어도 글자를 내면 CapsLock 을 따른다
+        (K::P, false, true, Some(';')),
+        (K::Num1, false, true, Some('1')),
+        (K::Num1, true, false, Some('!')),
+        (K::Space, false, false, None),
+        (K::Enter, false, false, None),
+    ] {
+        assert_eq!(engine.english_key_char(key, m(shift, caps)), want, "{key:?} shift={shift} caps={caps}");
+    }
+    assert!(engine.commit_str().is_empty() && engine.preedit_str().is_empty());
+}

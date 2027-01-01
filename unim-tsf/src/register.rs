@@ -20,7 +20,7 @@ use crate::globals::{UNIM_CLSID, UNIM_IME_NAME, UNIM_PROFILE_GUID, UNIM_LANGID_K
 
 use unim_windows_common::registry::{set_reg_value, set_reg_dword};
 
-fn get_dll_path() -> Result<String> {
+pub(crate) fn get_dll_path() -> Result<String> {
     unim_windows_common::registry::get_module_path(crate::dll_instance())
 }
 

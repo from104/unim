@@ -248,9 +248,10 @@ Windows has a compatibility layer (CUAS) that draws the composition string on be
 
 ### Why this is a false positive
 
-- The binary itself has no hooking APIs (`SetWindowsHookEx`, `GetAsyncKeyState`), no process-injection APIs (`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`), and ordinary entropy (~6.6 bits/byte — not packed or obfuscated).
+- The binary itself has no hooking API (`SetWindowsHookEx`), no process-injection APIs (`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`), and ordinary entropy (~6.6 bits/byte — not packed or obfuscated).
 - What actually trips the detector is **distribution hygiene, not behavior**: the DLL currently ships **without an Authenticode signature** (its `VERSIONINFO` metadata is filled in). Combined with low prevalence (few installs worldwide) and the "a DLL appears under Program Files and gets `regsvr32`'d" installation pattern, that combination alone is enough to cross an ML detector's threshold for a keyboard-adjacent DLL — no actual malicious behavior is required.
 - Signing `unim_tsf.dll` / `unim_tsf32.dll` with Authenticode is still to be done.
+- The hooking API is only in a small separate file, `unim_charhook.dll` / `unim_charhook32.dll`. It makes password fields use the English layout you chose, and it is loaded only when that layout is not QWERTY. It hooks only the thread of the app you are typing in, and it never remembers, logs or sends what you type. If your antivirus quarantines only this file, the input method keeps working and just password fields go back to the Windows layout.
 
 ### Fix (Administrator required — **the order below matters**; reversing it causes immediate re-quarantine)
 
@@ -748,6 +749,7 @@ The default path is `C:\Program Files\UNIM\`.
 |------|------|
 | `unim_tsf.dll` | The input method itself, for 64-bit apps |
 | `unim_tsf32.dll` | The input method itself, for 32-bit apps (KakaoTalk, Hancom, …) |
+| `unim_charhook.dll`, `unim_charhook32.dll` | Makes password fields use the English layout you chose. Used only when that layout is not QWERTY |
 | `unim-settings.exe` | Settings app |
 | `unim-popup-win.exe` | Renderer for the Hanja / special-character / emoji popups |
 | `register-tsf.bat` / `unregister-tsf.bat` | Register / unregister the input method (Administrator) |
@@ -1166,7 +1168,7 @@ Windows support was newly added in v0.4.0. Below are the limitations known as of
 | Item | Status | Notes |
 |------|--------|-------|
 | Composition breaks / previous character lost in some apps | ⚠️ Known limitation | Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W |
-| Windows Defender flags `unim_tsf.dll` as a trojan (`*.B!ml` ML heuristic) | ⚠️ Known false positive | No hooking/injection APIs in the binary — the trigger is an unsigned DLL, not actual behavior. See §4-W |
+| Windows Defender flags `unim_tsf.dll` as a trojan (`*.B!ml` ML heuristic) | ⚠️ Known false positive | No hooking/injection APIs in this file — the trigger is an unsigned DLL, not actual behavior. See §4-W |
 | Console / terminal-style apps | ⚠️ Varies by app | Depends on which input mechanism the app uses. Standard text apps (Notepad, Edge) are the reference behavior |
 | 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |

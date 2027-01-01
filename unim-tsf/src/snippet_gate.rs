@@ -296,26 +296,28 @@ pub fn selection_from_read(surrounding_text: &str, cursor: u32, anchor: u32) -> 
 /// 부르지 않아 엔진이 영문 글자를 못 본다). 상용구는 영문으로 친 약어도 보아야 하므로, 켜져
 /// 있고(`snippet_enabled` — 색인이 비면 호스트가 꺼 둔다) 비밀번호 칸이 아니면 소비한다.
 /// 영문 자판이 QWERTY 가 아니면 교정·상용구가 꺼져 있어도 소비한다([`remaps_english`]).
-/// `excluded` 는 비밀번호·PIN 칸이거나 UNIM 자체 설정 창일 때 참이다.
+///
+/// 비밀번호·PIN 칸(`secret`)에서는 소비하지 않는다. 그 칸의 영문 자판은 `char_hook` 이 맡는다.
+/// UNIM 설정 창(`own_gui`)에서는 글자를 바꿔 넣어야 할 때만 소비하고, 그 밖에는 앱이 직접 받는다.
 #[must_use]
 pub fn english_char_consumed(
     engine_config: &unim::config::EngineConfig,
     snippet_enabled: bool,
-    excluded: bool,
+    secret: bool,
+    own_gui: bool,
 ) -> bool {
     let atf = &engine_config.auto_typefix;
-    !excluded
-        && (atf.watches_english()
-            || snippet_enabled
-            || remaps_english(&engine_config.english.layout))
+    !secret
+        && (remaps_english(&engine_config.english.layout)
+            || (!own_gui && (atf.watches_english() || snippet_enabled)))
 }
 
 /// 영문 자판이 글자 자리를 바꾸는가(Colemak·Dvorak·사용자 영문 자판). 앱에 키를 그대로 넘기면
 /// Windows 자판(QWERTY)대로 들어가므로 엔진이 글자를 넣어야 한다.
 #[must_use]
 pub fn remaps_english(layout: &str) -> bool {
-    let layout = layout.trim();
-    !layout.is_empty() && !layout.eq_ignore_ascii_case(unim::config::ENGLISH_LAYOUT_QWERTY)
+    let layout = layout.trim().to_ascii_lowercase();
+    !matches!(layout.as_str(), "" | "en_qwerty" | unim::config::ENGLISH_LAYOUT_QWERTY)
 }
 
 /// 되돌리기 키(Shift+Backspace)를 `OnTestKeyDown` 에서 소비할지.
@@ -559,20 +561,23 @@ mod tests {
         let mut c = unim::config::Config::default().engine;
         c.auto_typefix.enabled = true;
         c.auto_typefix.forward = true;
-        assert!(english_char_consumed(&c, false, false));
+        assert!(english_char_consumed(&c, false, false, false));
         c.auto_typefix.forward = false;
         // 역방향만 켜도 고친 영어에 붙인 조사를 보아야 한다.
-        assert!(english_char_consumed(&c, false, false));
+        assert!(english_char_consumed(&c, false, false, false));
         c.auto_typefix.reverse = false;
-        assert!(english_char_consumed(&c, true, false));
-        assert!(!english_char_consumed(&c, false, false));
+        assert!(english_char_consumed(&c, true, false, false));
+        assert!(!english_char_consumed(&c, false, false, false));
         // 오타 교정과 상용구가 모두 꺼져도 Colemak 등은 엔진이 글자를 넣어야 한다.
         c.english.layout = "colemak".to_string();
-        assert!(english_char_consumed(&c, false, false));
-        assert!(!remaps_english("qwerty") && !remaps_english("QWERTY") && !remaps_english(""));
-        // 비밀번호 칸·자체 설정 창에서는 어느 이유로도 소비하지 않는다.
+        assert!(english_char_consumed(&c, false, false, false));
+        assert!(!remaps_english("qwerty") && !remaps_english("QWERTY") && !remaps_english("en_qwerty") && !remaps_english(""));
+        // 비밀번호 칸에서는 어느 이유로도 소비하지 않는다. 설정 창은 자판이 글자를 바꿀 때만 소비한다.
         c.auto_typefix.forward = true;
-        assert!(!english_char_consumed(&c, true, true));
+        assert!(!english_char_consumed(&c, true, true, false));
+        assert!(english_char_consumed(&c, true, false, true));
+        c.english.layout = "qwerty".to_string();
+        assert!(!english_char_consumed(&c, true, false, true));
     }
 
     #[test]

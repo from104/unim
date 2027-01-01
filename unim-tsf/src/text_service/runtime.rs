@@ -125,11 +125,7 @@ impl UnimTextService_Impl {
             // 활성화되므로 그 칸에서 규칙이 빠지고 다른 창에 갔다 와야 적용됐다(VM 실측 2026-12-16,
             // unim-settings.exe 영문 규칙). OnSetFocus 와 같은 순서: 밀린 설정 리로드 → Global 채택 →
             // 규칙(채택이 맞춘 순번을 규칙이 기억해야 다음 포커스의 채택이 규칙을 덮지 않는다).
-            if self.config.lock().unwrap().engine.mode_sharing
-                == unim::config::ModeSharingMode::Global
-            {
-                self.maybe_reload_config(true);
-            }
+            self.maybe_reload_config(true);
             self.adopt_shared_mode(true);
             self.apply_app_rule_once();
             let is_korean =

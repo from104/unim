@@ -27,7 +27,7 @@ if errorlevel 1 (
 )
 
 REM 2. Build release DLL
-cargo build -p unim-tsf --target x86_64-pc-windows-msvc --release
+cargo build -p unim-tsf -p unim-charhook --target x86_64-pc-windows-msvc --release
 if errorlevel 1 exit /b 1
 
 REM 2b. Build release settings GUI (Slint). Same WIN_OUT_DIR as the DLL.
@@ -47,7 +47,7 @@ REM
 REM     The i686 build requires a 32-bit MSVC env (vcvarsamd64_x86 = cross from
 REM     the host x64 machine). We re-initialise the environment in a child cmd
 REM     so it doesn't pollute the outer x64 environment used by candle below.
-cmd /c "call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul && cargo build -p unim-tsf --target i686-pc-windows-msvc --release"
+cmd /c "call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul && cargo build -p unim-tsf -p unim-charhook --target i686-pc-windows-msvc --release"
 if errorlevel 1 exit /b 1
 
 REM 3. Extract workspace version

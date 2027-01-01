@@ -823,6 +823,7 @@ Digit 1   만세 大韓民國| 만만세
 <p>In password and PIN fields, AutoTypeFix <strong>turns off automatically.</strong> When the app reports "this field is a password" (<code>content_purpose</code>), UNIM stops both forward and reverse correction while you are in that field, and also clears any keystroke-observation buffer and undo history already accumulated. This keeps a password typed like <code>dkssud</code> from being auto-corrected into Korean and corrupted.</p>
 <ul>
 <li>It returns to normal the moment you leave the field. Any on/off state you set manually is preserved — password protection is only a temporary safety layer laid on top of it.</li>
+<li>If you chose an English layout other than QWERTY (Dvorak, Colemak, one you made yourself and so on), password fields use it too. What you type there is never remembered or logged. If the first field you enter after starting an app is a password field, it may still use the Windows layout; click another text field once and come back. If you change the layout while you are in a password field, leave the field and come back for it to take effect.</li>
 <li>This protection works when the app reports the field as a password. Some apps do not report it (programs that handle input themselves, and some web forms that do not mark the field as a password), so auto-detection may fail there → see <a href="#faq">FAQ</a> Q9.</li>
 <li><strong>Reports are wanted.</strong> Which applications report password fields correctly, and which do not, is not yet well mapped — on Windows and Linux alike — so per-application handling is incomplete. If you find an app where correction fires inside a password field, report it with the <strong>app name and version</strong> on <a href="https://github.com/from104/unim/issues">GitHub Issues</a> and it can be added to the handled list.</li>
 </ul>
@@ -1854,9 +1855,10 @@ setx UNIM_DEBUG_LOG 1
 </ul>
 <h4 id="troubleshooting--why-this-is-a-false-positive">Why this is a false positive</h4>
 <ul>
-<li>The binary itself has no hooking APIs (<code>SetWindowsHookEx</code>, <code>GetAsyncKeyState</code>), no process-injection APIs (<code>VirtualAllocEx</code>, <code>CreateRemoteThread</code>, <code>WriteProcessMemory</code>), and ordinary entropy (~6.6 bits/byte — not packed or obfuscated).</li>
+<li>The binary itself has no hooking API (<code>SetWindowsHookEx</code>), no process-injection APIs (<code>VirtualAllocEx</code>, <code>CreateRemoteThread</code>, <code>WriteProcessMemory</code>), and ordinary entropy (~6.6 bits/byte — not packed or obfuscated).</li>
 <li>What actually trips the detector is <strong>distribution hygiene, not behavior</strong>: the DLL currently ships <strong>without an Authenticode signature</strong> (its <code>VERSIONINFO</code> metadata is filled in). Combined with low prevalence (few installs worldwide) and the "a DLL appears under Program Files and gets <code>regsvr32</code>'d" installation pattern, that combination alone is enough to cross an ML detector's threshold for a keyboard-adjacent DLL — no actual malicious behavior is required.</li>
 <li>Signing <code>unim_tsf.dll</code> / <code>unim_tsf32.dll</code> with Authenticode is still to be done.</li>
+<li>The hooking API is only in a small separate file, <code>unim_charhook.dll</code> / <code>unim_charhook32.dll</code>. It makes password fields use the English layout you chose, and it is loaded only when that layout is not QWERTY. It hooks only the thread of the app you are typing in, and it never remembers, logs or sends what you type. If your antivirus quarantines only this file, the input method keeps working and just password fields go back to the Windows layout.</li>
 </ul>
 <h4 id="troubleshooting--fix-administrator-required--the-order-below-matters-reversing-it-causes-immediate-re-quarantine">Fix (Administrator required — <strong>the order below matters</strong>; reversing it causes immediate re-quarantine)</h4>
 <p>Open PowerShell <strong>as Administrator</strong> and run, in this exact order:</p>
@@ -2025,6 +2027,7 @@ taskkill /f /im ctfmon.exe
 <div class="tablewrap"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
 <tr><td><code>unim_tsf.dll</code></td><td>The input method itself, for 64-bit apps</td></tr>
 <tr><td><code>unim_tsf32.dll</code></td><td>The input method itself, for 32-bit apps (KakaoTalk, Hancom, …)</td></tr>
+<tr><td><code>unim_charhook.dll</code>, <code>unim_charhook32.dll</code></td><td>Makes password fields use the English layout you chose. Used only when that layout is not QWERTY</td></tr>
 <tr><td><code>unim-settings.exe</code></td><td>Settings app</td></tr>
 <tr><td><code>unim-popup-win.exe</code></td><td>Renderer for the Hanja / special-character / emoji popups</td></tr>
 <tr><td><code>register-tsf.bat</code> / <code>unregister-tsf.bat</code></td><td>Register / unregister the input method (Administrator)</td></tr>
@@ -2124,7 +2127,7 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 <p>Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.3. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Status</th><th>Notes</th></tr></thead><tbody>
 <tr><td>Composition breaks / previous character lost in some apps</td><td>⚠️ Known limitation</td><td>Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W</td></tr>
-<tr><td>Windows Defender flags <code>unim_tsf.dll</code> as a trojan (<code>*.B!ml</code> ML heuristic)</td><td>⚠️ Known false positive</td><td>No hooking/injection APIs in the binary — the trigger is an unsigned DLL, not actual behavior. See §4-W</td></tr>
+<tr><td>Windows Defender flags <code>unim_tsf.dll</code> as a trojan (<code>*.B!ml</code> ML heuristic)</td><td>⚠️ Known false positive</td><td>No hooking/injection APIs in this file — the trigger is an unsigned DLL, not actual behavior. See §4-W</td></tr>
 <tr><td>Console / terminal-style apps</td><td>⚠️ Varies by app</td><td>Depends on which input mechanism the app uses. Standard text apps (Notepad, Edge) are the reference behavior</td></tr>
 <tr><td>32-bit apps such as KakaoTalk and Hancom Office</td><td>✅ Supported (limited verification)</td><td>Covered by also installing the 32-bit input method (<code>unim_tsf32.dll</code>). If it does not appear, see §2-W</td></tr>
 <tr><td>Individual symptoms inside 32-bit apps</td><td>❓ Unverified</td><td>Hangul input itself is confirmed, but per-app details are outside what has been tested</td></tr>

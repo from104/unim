@@ -42,6 +42,58 @@ pub fn keyboard_disabled_allows(
     false
 }
 
+/// `WM_CHAR` 를 낸 글쇠(가상 키와, 확장 비트를 포함한 스캔 코드).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CharSource {
+    pub vk: u16,
+    pub scan: u16,
+}
+
+impl CharSource {
+    /// 글자를 직접 실어 보내는 가상 키(`SendInput` 의 `KEYEVENTF_UNICODE`).
+    const VK_PACKET: u16 = 0xE7;
+
+    /// 키 메시지 `lParam` 의 16~24번 비트.
+    #[must_use]
+    pub fn scan_of(lparam: isize) -> u16 {
+        u16::try_from((lparam >> 16) & 0x1FF).unwrap_or(0)
+    }
+
+    /// `WM_KEYDOWN` 의 `wParam`·`lParam` 에서 읽는다.
+    #[must_use]
+    pub fn from_message(wparam: usize, lparam: isize) -> Self {
+        Self { vk: u16::try_from(wparam & 0xFFFF).unwrap_or(0), scan: Self::scan_of(lparam) }
+    }
+}
+
+/// 입력기를 끈 칸에 온 `WM_CHAR` 의 글자를 고른 영문 자판의 글자 `layout_char` 로 바꿀지 정한다.
+///
+/// 방금 눌린 글쇠(`key`)가 낸 글자일 때만 바꾼다. 프로그램이 부친 글자, `VK_PACKET`, 스캔 코드 없이
+/// 만든 글쇠는 이미 넣을 글자가 정해진 것이라 그대로 둔다. 제어 문자와 Ctrl·Alt(`AltGr`)·Win 조합도
+/// 그대로 둔다. ASCII 가 아닌 글자는 죽은 키로 만든 것일 수 있어 건드리지 않는다. `unicode` 가 거짓인 창은 글자가 ANSI 로 가므로 ASCII 만 바꾼다.
+#[must_use]
+pub fn replaced_char(
+    key: CharSource,
+    char_scan: u16,
+    original: usize,
+    modifiers: ModifierState,
+    layout_char: Option<char>,
+    unicode: bool,
+) -> Option<u16> {
+    if char_scan == 0
+        || char_scan != key.scan
+        || key.vk == CharSource::VK_PACKET
+        || !(0x20..0x7F).contains(&original)
+        || modifiers.control
+        || modifiers.alt
+        || modifiers.super_key
+    {
+        return None;
+    }
+    let ch = layout_char.filter(|c| unicode || c.is_ascii())?;
+    u16::try_from(u32::from(ch)).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +135,34 @@ mod tests {
         let mut m = mods();
         m.control = true;
         assert!(keyboard_disabled_allows(false, false, true, m));
+    }
+
+    #[test]
+    fn replaced_char_only_for_the_key_just_pressed() {
+        const S: isize = 0x1F << 16 | 1;
+        let key = CharSource::from_message(0x53, S);
+        let scan = CharSource::scan_of(S);
+        let f = |key, scan, original, m, ch, unicode| replaced_char(key, scan, original, m, ch, unicode);
+        let r = Some('r');
+        assert_eq!(f(key, scan, 0x73, mods(), r, true), Some(u16::from(b'r')));
+        // 자동 반복(이전 상태 비트)도 같은 글쇠다.
+        let held = CharSource::scan_of(S | 0x4000_0000);
+        assert_eq!(f(key, held, 0x73, mods(), r, false), Some(u16::from(b'r')));
+        // 프로그램이 부친 글자, 다른 글쇠, VK_PACKET, 확장 글쇠(숫자패드 `/`)는 그대로.
+        assert_eq!(f(key, 0, 0x73, mods(), r, true), None);
+        assert_eq!(f(CharSource::default(), 0, 0x73, mods(), r, true), None);
+        assert_eq!(f(key, 0x20, 0x73, mods(), r, true), None);
+        assert_eq!(f(CharSource { vk: 0xE7, scan }, scan, 0x73, mods(), r, true), None);
+        assert_eq!(f(key, scan | 0x100, 0x73, mods(), r, true), None);
+        // 제어 문자·단축키·자판에 없는 글쇠.
+        assert_eq!(f(key, scan, 0x13, mods(), r, true), None);
+        assert_eq!(f(key, scan, 0xE9, mods(), r, true), None);
+        let mut m = mods();
+        m.alt = true;
+        assert_eq!(f(key, scan, 0x73, m, r, true), None);
+        assert_eq!(f(key, scan, 0x20, mods(), None, true), None);
+        // ANSI 창에는 ASCII 만 넣는다.
+        assert_eq!(f(key, scan, 0x73, mods(), Some('é'), false), None);
+        assert_eq!(f(key, scan, 0x73, mods(), Some('é'), true), Some(0xE9));
     }
 }

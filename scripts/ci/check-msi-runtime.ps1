@@ -4,8 +4,9 @@
 .DESCRIPTION
     CI 러너에는 런타임이 늘 깔려 있어 설치·실행 시험으로는 누락이 드러나지 않는다.
       - 런타임 DLL 은 요구하는 파일과 같은 폴더에 있어야 한다(지연 로드도 본다).
-      - unim_tsf*.dll 은 남의 프로세스에 올라가므로 런타임 DLL 을 아예 요구하지 않아야 한다.
+      - unim_tsf*.dll·unim_charhook*.dll 은 남의 프로세스에 올라가므로 런타임 DLL 을 아예 요구하지 않아야 한다.
         함께 정적으로 링크하는 팝업·CLI 도 같이 본다(windows-msi.yml 의 crt-static 빌드).
+      - unim_tsf*.dll 은 메시지 훅 API 를 가져오지 않아야 한다(백신 오탐). unim_charhook*.dll 에만 둔다.
 .PARAMETER Dir
     MSI 를 이미 풀어 둔 폴더. MsiPath 대신 준다.
 #>
@@ -18,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 
 # msvcrt.dll 과 api-ms-win-crt-*(UCRT)는 Windows 에 들어 있다.
 $RUNTIME = '^(vcruntime|msvcp|msvcr|concrt|vccorlib|vcomp|vcamp|mfc|atl)\d'
-$STATIC = 'unim_tsf.dll', 'unim_tsf32.dll', 'unim-popup-win.exe', 'unim-cli.exe'
+$STATIC = 'unim_tsf.dll', 'unim_tsf32.dll', 'unim_charhook.dll', 'unim_charhook32.dll', 'unim-popup-win.exe', 'unim-cli.exe'
 
 function Get-PeImports([string] $Path) {
     $b = [System.IO.File]::ReadAllBytes($Path)
@@ -74,6 +75,10 @@ foreach ($f in $files) {
         Write-Host "::error::$($f.Name) 이 요구하는 런타임이 MSI 에 없거나 정적으로 링크되지 않았다: $($wrong -join ', ')"
         $bad++
     }
+}
+foreach ($f in $files | Where-Object { $_.Name -like 'unim_tsf*.dll' }) {
+    $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($f.FullName))
+    if ($text.Contains('SetWindowsHookEx')) { throw "$($f.Name) 이 메시지 훅 API 를 가져온다" }
 }
 if ($bad) { throw "Visual C++ 런타임 검사 실패: 파일 $bad 개" }
 Write-Host "check-msi-runtime: exe·DLL $($files.Count)개 통과"

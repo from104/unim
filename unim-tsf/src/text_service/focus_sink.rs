@@ -179,12 +179,9 @@ impl ITfThreadMgrEventSink_Impl for UnimTextService_Impl {
         // (set_content_purpose 뒤 — 비밀번호 칸이면 임시 영문을 깨지 않고, 칸을 벗어났으면 옛 저장값 대신 공유값).
         // 밀린 설정 리로드를 채택보다 먼저 한다 — 채택이 순번을 최신으로 맞춘 뒤 첫 키에서 리로드하면
         // 리로드의 "기본 한/영 변경" 순번 가드를 통과해 그 사이 다른 앱의 전환을 옛 기본값으로 덮는다.
-        // (PerApp 은 예전처럼 키 경로에서만 리로드. 락 밖, 300ms 스로틀 공유.)
-        if self.config.lock().unwrap().engine.mode_sharing
-            == unim::config::ModeSharingMode::Global
-        {
-            self.maybe_reload_config(true);
-        }
+        // 비밀번호 칸에서는 글쇠가 우리에게 오지 않아 바꾼 영문 자판을 여기서만 알아챌 수 있으므로 PerApp 도
+        // 읽는다. 락 밖, 300ms 스로틀 공유.
+        self.maybe_reload_config(true);
         self.adopt_shared_mode(true);
         // 앱별 기본 모드 — Global 채택 뒤, 이 앱(프로세스)을 처음 볼 때만(리눅스와 같은 순서).
         if pdimfocus.is_some() {

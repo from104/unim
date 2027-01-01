@@ -6316,6 +6316,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "unim-charhook"
+version = "0.5.3"
+dependencies = [
+ "embed-resource",
+ "windows",
+]
+
+[[package]]
 name = "unim-cli"
 version = "0.5.3"
 dependencies = [
