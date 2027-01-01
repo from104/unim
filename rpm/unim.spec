@@ -505,7 +505,7 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
-* Thu Dec 31 2026 from104 <from104@gmail.com> - 0.5.3-1
+* Fri Jan 01 2027 from104 <from104@gmail.com> - 0.5.3-1
 - Screen keyboard (new package unim-osk): mouse, touch, dwell, switch
   scanning and gamepad; Ctrl+Shift+F12 shows and hides it.
 - Typing with the numeric keypad: Korean phone layouts (Cheonjiin,

@@ -15,7 +15,7 @@ unim (0.5.3-1) unstable; urgency=medium
     message (RUSTSEC-2026-0724), hanja favorites and settings overwritten by
     concurrent writers, Ctrl+Z right after an automatic correction.
 
- -- Seo Kihyun <from104@gmail.com>  Thu, 31 Dec 2026 09:00:00 +0900
+ -- Seo Kihyun <from104@gmail.com>  Fri, 01 Jan 2027 09:00:00 +0900
 
 unim (0.5.2-1) unstable; urgency=medium
 

@@ -1660,4 +1660,4 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 
 ---
 
-Doc version: 0.5.3 / 2026-12-31 / License: same as the project.
+Doc version: 0.5.3 / 2027-01-01 / License: same as the project.
