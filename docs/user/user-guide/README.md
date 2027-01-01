@@ -338,7 +338,7 @@ flatpak override --user --env=QT_IM_MODULE=ibus <앱 ID>
 
 > 시스템에서 진짜 `ibus-daemon` 이 돌고 있으면 IBus 포털을 그쪽이 차지해 이 경로가 UNIM 을 거치지 않는다. 입력기를 UNIM 하나로 쓸 때만 위 설정이 맞다.
 
-Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건부로 환경변수를 비우는 스크립트를 추가한다 — [README §1.7](../../../README.md) 참고.
+Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건부로 환경변수를 비우는 스크립트를 추가한다 — [트러블슈팅 §13](../troubleshooting/README.md#13-snap-앱에서-한글-안-됨) 참고.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->

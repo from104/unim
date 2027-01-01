@@ -13,10 +13,10 @@
 원본 마크다운을 고치고 재생성한다.
 
 ```
-docs/user/user-guide/README-ko.md          docs/user/user-guide/README.md
-docs/user/keyboard-shortcuts/README-ko.md  docs/user/keyboard-shortcuts/README.md
-docs/user/faq/README-ko.md                 docs/user/faq/README.md
-docs/user/troubleshooting/README-ko.md     docs/user/troubleshooting/README.md
+docs/user/user-guide/README.md             docs/user/user-guide/README-en.md
+docs/user/keyboard-shortcuts/README.md     docs/user/keyboard-shortcuts/README-en.md
+docs/user/faq/README.md                    docs/user/faq/README-en.md
+docs/user/troubleshooting/README.md        docs/user/troubleshooting/README-en.md
 ```
 
 ```sh

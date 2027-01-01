@@ -298,7 +298,7 @@ engine:
 | GTK 설정 (0.5.0 에서 제거) | `unim-settings-gtk/src/settings_dialog.rs` + `unim-gui-common/src/settings_helpers.rs` + `unim-settings-gtk/locales/{ko,en}.yml` | "알림" 그룹: 전역 스위치, `gtk::Scale`(duration, tick), 언어 콤보, `show_text` 스위치(경고 문구), 이벤트별 스위치 9개(리스트로 직렬화), corner 는 "(Windows)" 표기 |
 | Slint 설정(크로스 플랫폼) | `unim-settings/src/main.rs` + `unim-settings/ui/settings.slint` (Linux `platform/linux.rs` 도 존재 — Windows 전용 아님) | 동일 항목 |
 | 잔존 TSF 탭 | `unim-tsf/src/settings_dialog.rs` | 동일 항목(해당 탭이 살아 있는 동안) |
-| 도움말 | `help/unim-help-{ko,en}.html`, `help/windows/unim-help-{ko,en}.html`, `docs/user/user-guide/README{,-ko}.md` | 알림 절·설정 표 |
+| 도움말 | `help/unim-help-{ko,en}.html`, `help/windows/unim-help-{ko,en}.html`, `docs/user/user-guide/README{,-en}.md` | 알림 절·설정 표 |
 | Slint 번역 | `unim-settings/translations/en/LC_MESSAGES/unim-settings.po` | 알림 그룹 문자열 en 번역(Slint 원문은 한국어) |
 | DBus 규격 | `unim-dbus/SPEC.md` §5.4 키 표 | 6행 추가(E2 승인됨) |
 

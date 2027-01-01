@@ -338,7 +338,7 @@ List app IDs with `flatpak list --app --columns=application`. A per-app override
 
 > If a real `ibus-daemon` is running, it owns the IBus portal and this path bypasses UNIM. The setting above applies only when UNIM is the only input method.
 
-Snap has no global override mechanism. Add a conditional snippet to `~/.profile` that empties the IM vars on GNOME+Wayland — see [README §1.7](../../../README.md).
+Snap has no global override mechanism. Add a conditional snippet to `~/.profile` that empties the IM vars on GNOME+Wayland — see [Troubleshooting §13](../troubleshooting/README-en.md#13-korean-broken-in-snap-apps).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->

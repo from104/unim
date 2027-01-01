@@ -13,7 +13,7 @@ Windows에서 UNIM은 **TSF**(Text Services Framework — 윈도우가 앱에 �
 팝업 안 이동·확정·취소, 조합 중 백스페이스처럼 **입력 엔진이 처리하는 키는 리눅스와 완전히 동일**합니다. 그 목록은 [사용자 매뉴얼 §6 키 매핑 치트시트](../user-guide/README.md#6-키-매핑-치트시트)를 보세요.
 <!-- @endplatform -->
 
-> 영문 버전: [`README.md`](README-en.md)
+> 영문 버전: [`README-en.md`](README-en.md)
 
 ---
 
