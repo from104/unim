@@ -964,20 +964,20 @@ mod tests {
 
     #[test]
     fn reverse_undo_restores_hangul_not_empty() {
-        use KeyCode::{E, H, L};
-        let state = type_until_fix(InputCategory::Korean, &[H, E, L, L]);
-        assert_eq!(state.undo_target(UndoKey::CtrlZ, "").as_deref(), Some("hell"));
+        use KeyCode::{E, H, L, O};
+        let state = type_until_fix(InputCategory::Korean, &[H, E, L, L, O]);
+        assert_eq!(state.undo_target(UndoKey::CtrlZ, "").as_deref(), Some("hello"));
         // 빈 문자열이면 교정문만 지워져 글이 사라진다.
-        assert_eq!(restored_text(&state, UndoKey::CtrlZ).as_deref(), Some("ㅗ디ㅣ"));
+        assert_eq!(restored_text(&state, UndoKey::CtrlZ).as_deref(), Some("ㅗ디ㅣㅐ"));
     }
 
     /// 앱에 넘긴 Backspace 는 한 글쇠가 여러 번 와도 한 번만 세고, 조합이 밖에서 끝나면 되돌리지 않는다.
     #[test]
     fn app_backspace_counts_once_per_key() {
-        use KeyCode::{E, H, L};
+        use KeyCode::{E, H, L, O};
         let at = |time| KeyStamp { time, ..KeyStamp::default() };
-        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L]);
-        state.note_committed("o!");
+        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L, O]);
+        state.note_committed("a!");
         for _ in 0..3 {
             state.note_passthrough(KeyCode::Backspace, ModifierState::default(), at(1));
         }
@@ -986,7 +986,7 @@ mod tests {
         state.note_passthrough(KeyCode::Backspace, ModifierState::default(), at(2));
         assert!(state.undo_target(UndoKey::Backspace { stamp: at(2) }, "").is_none());
         std::thread::sleep(Duration::from_millis(100));
-        assert_eq!(state.undo_target(UndoKey::Backspace { stamp: at(3) }, "").as_deref(), Some("hell"));
+        assert_eq!(state.undo_target(UndoKey::Backspace { stamp: at(3) }, "").as_deref(), Some("hello"));
         // 시각이 같아도 사이에 뗐으면 다른 글쇠다. 누르고 있는 글쇠는 되돌리지 않는다.
         let again = KeyStamp { releases: 1, ..at(2) };
         assert!(state.undo_target(UndoKey::Backspace { stamp: again }, "").is_some());

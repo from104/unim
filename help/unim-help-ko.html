@@ -750,7 +750,7 @@ unim-cli dict hanja path                                   # 파일 위치
 <li><strong><code>Backspace</code></strong>: 교정된 자리까지 지운 뒤 한 번 더 누르면 친 글이 돌아온다. 교정된 줄 모르고 몇 글자를 더 쳤어도 된다. 예를 들어 <code>dks</code> 가 <code>안</code> 으로 바뀐 뒤 <code>안녀</code> 까지 쳤다면, <code>안</code> 까지 지우고 한 번 더 눌러 <code>dks</code> 로 되돌린다.</li>
 <li><strong><code>Ctrl+Z</code></strong>: 교정 직후, 다른 키를 치기 전에 누르면 바로 돌아온다.</li>
 </ul>
-<p><code>Backspace</code> 로 되돌리는 것은 교정 뒤 15번까지다. 고친 낱말에 이어 두 낱말쯤 더 친 뒤 돌아올 수 있는 수다. <code>Backspace</code> 를 누르고 있거나, 클릭·화살표·Enter 로 커서를 옮겼거나, 10초 넘게 쉬었으면 되돌리지 않고 지우기만 한다. 다만 GTK·XIM 앱은 키를 누르고 있는지 알려 주지 않아, 한 글자만 더 친 뒤 바로 누르고 있으면 되돌리고 나서 지울 수 있다. 커서 앞이 교정된 글인지 확인할 수 없으면 키를 앱에 그대로 넘긴다.</p>
+<p><code>Backspace</code> 로 되돌리는 것은 교정 뒤 15번까지다. 고친 낱말에 이어 두 낱말쯤 더 친 뒤 돌아올 수 있는 수다. <code>Backspace</code> 를 누르고 있거나, 클릭·화살표·Enter 로 커서를 옮겼거나, 10초 넘게 쉬었으면 되돌리지 않고 지우기만 한다. 다만 GTK·XIM 앱은 키를 누르고 있는지 알려 주지 않아, 한 글자만 더 친 뒤 바로 누르고 있으면 되돌리고 나서 지울 수 있다. 커서 앞이 교정된 글인지 확인할 수 없으면 키를 앱에 그대로 넘긴다. Windows 10 의 옛 메모장처럼 커서 앞 글을 입력기에 보여 주지 않는 앱이 그렇다. 이런 앱에서는 교정 바로 뒤 조합 중일 때만 <code>Backspace</code> 로 되돌아가고, 더 친 뒤에는 글자만 지워진다.</p>
 <h5 id="user-guide--한영-키-없이-쓰기">한/영 키 없이 쓰기</h5>
 <p>한/영 키를 누르지 않고 이어서 치는 방식이다. 기본은 꺼져 있다. 설정 앱 「오타 교정」의 「한/영 키 없이 쓰기」나 다음 명령으로 켠다.</p>
 <pre><code class="language-bash">unim-cli config set auto-typefix-keyless true
