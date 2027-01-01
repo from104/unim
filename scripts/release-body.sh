@@ -58,8 +58,8 @@ def known_first(body, *titles):
     other = [b for b in blocks if b not in known]
     return "\n\n".join("\n".join(b).strip() for b in known + other if any(x.strip() for x in b))
 
-heading, ko = section("CHANGELOG-ko.md")
-_,       en = section("CHANGELOG.md")
+heading, ko = section("CHANGELOG.md")
+_,       en = section("CHANGELOG-en.md")
 ko = known_first(ko, "알려진 문제", "알려진 이슈")
 en = known_first(en, "Known issues")
 
@@ -115,7 +115,7 @@ irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 > 태그를 막 올린 직후라면 몇 분 뒤에 나타납니다 — 설치 스크립트가 릴리스에서 MSI 를 내려받습니다.
 > 아직 코드 서명이 없어 SmartScreen 경고가 뜹니다. "추가 정보 → 실행" 으로 넘어가 주세요.
 
-변경 이력 / Changelog: [CHANGELOG-ko.md](https://github.com/from104/unim/blob/main/CHANGELOG-ko.md) · [CHANGELOG.md](https://github.com/from104/unim/blob/main/CHANGELOG.md)
+변경 이력 / Changelog: [한국어](https://github.com/from104/unim/blob/${TAG}/CHANGELOG.md) · [English](https://github.com/from104/unim/blob/${TAG}/CHANGELOG-en.md)
 EOF
 
 if [ -n "$PREV" ]; then

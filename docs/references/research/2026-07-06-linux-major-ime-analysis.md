@@ -72,7 +72,7 @@ UNIM Linux는 "단일 코어를 5개 입력 환경에 그대로 꽂는 아키텍
 
 ### 3.2 강점
 
-- **단일 코어 5환경 공유:** "어떤 앱에서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 교정"(user-guide/README-ko.md:12). `src/*.rs`에 `cfg(windows)` 전수 grep=0, 플랫폼 cfg는 `src/build.rs:2-3` 단 1건 — Windows 포팅에도 코어 무수정 유지(r5a §1.4, §1.6).
+- **단일 코어 5환경 공유:** "어떤 앱에서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 교정"(user-guide/README.md:12). `src/*.rs`에 `cfg(windows)` 전수 grep=0, 플랫폼 cfg는 `src/build.rs:2-3` 단 1건 — Windows 포팅에도 코어 무수정 유지(r5a §1.4, §1.6).
 - **팝업 단일 SoT:** daemon이 `PopupRender` view-model을 산출하고 렌더러(popup-service GTK4 / GNOME St 위젯)는 소비만 — 프런트엔드별 중복 렌더링 코드 제거 이력이 문서화됨(POPUP_SPEC.md:630-739, :632-636; AGENTS.md:64-73).
 - **동작 명세의 문서화 수준:** `IME_BEHAVIOR.md`가 키 분류별 동작(§3)·포커스 시퀀스(§8.2-8.3)·이중 커밋 방지(§6)를 프런트엔드 공통 규격으로 못박고, 새 프런트엔드 체크리스트까지 보유(IME_BEHAVIOR.md:239-257). gedit "늘늘"·영문 Space 특례 등 사고가 명세로 승격됨(IME_BEHAVIOR.md:30-33, 46-49).
 - **장수 프로세스 메모리 규율:** jemalloc 고정 + `MALLOC_ARENA_MAX=2` + 60초 malloc_trim + per-context HashMap 5종 일괄 해제 + zbus `object_server` remove 짝 강제 — RSS 2GB 사건 이후 회귀 금지 규칙(AGENTS.md:115-158).
@@ -161,7 +161,7 @@ r5a §2.5 중 결함 10건을 전재하고, 정상 동작으로 문서화된 특
 
 ### 5.1 기능 대조표
 
-> 아래 표는 저장소 자체 문서(faq/README-ko.md:8-27, Q1)를 재구성한 **프로젝트 자체 평가**이며, 경쟁 IME별 셀 값 자체는 **미검증**이다(r5b §4.1).
+> 아래 표는 저장소 자체 문서(faq/README.md:8-27, Q1)를 재구성한 **프로젝트 자체 평가**이며, 경쟁 IME별 셀 값 자체는 **미검증**이다(r5b §4.1).
 
 | 기능 | ibus-hangul | fcitx5-hangul | kime | nimf | **UNIM** | 격차 |
 |------|:----:|:----:|:----:|:----:|:----:|------|
@@ -178,7 +178,7 @@ r5a §2.5 중 결함 10건을 전재하고, 정상 동작으로 문서화된 특
 
 ### 5.2 결정적 격차 상세 (근거)
 
-- **격차는 기능이 아니라 유통이다.** 기능 축에서 UNIM은 AutoTypeFix·즐겨찾기·자판 JSON 단독 우위이나(faq/README-ko.md Q1 하단 요약), 결정적 결손은 **배포 채널 0**이다: ibus-hangul·fcitx5-hangul은 모든 주요 배포판 공식 저장소에 존재하고 `im-config`/`im-chooser`가 기본 인지하지만, UNIM은 공식 repo·PPA·Flatpak 매니페스트가 없어(find 실측, r5b §2.4) 로컬 deb 빌드가 전제다(최대 채택 장벽, 미검증 딱지: 배포판 수록 현황은 일반 지식).
+- **격차는 기능이 아니라 유통이다.** 기능 축에서 UNIM은 AutoTypeFix·즐겨찾기·자판 JSON 단독 우위이나(faq/README.md Q1 하단 요약), 결정적 결손은 **배포 채널 0**이다: ibus-hangul·fcitx5-hangul은 모든 주요 배포판 공식 저장소에 존재하고 `im-config`/`im-chooser`가 기본 인지하지만, UNIM은 공식 repo·PPA·Flatpak 매니페스트가 없어(find 실측, r5b §2.4) 로컬 deb 빌드가 전제다(최대 채택 장벽, 미검증 딱지: 배포판 수록 현황은 일반 지식).
 - **한국어 전용의 전환 비용:** IBus/Fcitx5는 CJK+다국어 엔진 호스트라 배포판 기본 스택으로 선택되나, UNIM은 한국어 특화라 기존 IM 프레임워크 제거("IBus 제거 필수", FAQ Q2)라는 파괴적 전환 비용이 발생(r5b §4.2, 미검증).
 - **kime 대비:** 같은 Rust·한국어 전용 포지션. kime은 GitHub 배포·AUR 수록(미검증)로 유통에서 선행. UNIM 차별점은 AutoTypeFix·팝업 UX·GNOME 확장·자판 도구 등 기능 폭(FAQ 표 기준 kime은 Wayland △·GNOME ✗).
 - **공유 코어 결손 4건은 Linux에도 동일 적용(교차 참조):** Windows판 §5.1-5.2가 공유 코어(`src/`) 근거로 '결정적 결손'으로 판정한 4건은 플랫폼 공유 코어라 Linux에도 그대로 적용된다 — ① **옛한글/고어**(코어가 현대 자모만·U+AC00 완성형만 생성, `hangul/char.rs:60-67`·`hangul/jamo/cho.rs:60-91`), ② **한자 단어 단위 변환**(`input_engine/candidates.rs:22-29`가 `preedit.chars().last()` 마지막 1음절만 대상, 사전 다음절 키 275,021줄 존재하나 `search_word` 경로 부재), ③ **범용 사용자 낱말/상용구 사전**(`typefix_userdict.rs:199` `is_ascii_alphabetic()`로 비영문 거부 → 한글/한자/구절 등록 차단), ④ **한자 후보 사용빈도 자동 학습**(수동 북마크만). §5.1 표는 Windows 경쟁제품(MS/날개셋/새나루) 기준이라 이 4행을 옮기지 않았으나, 특히 옛한글은 ibus-hangul(libhangul)이 지원하므로 **Linux 경쟁 구도(ibus-hangul·fcitx5-hangul)에서는 오히려 더 뚜렷한 격차**다. 우선순위는 Windows판 §5.3과 동일(단어단위 한자·범용 사용자사전 P1, 빈도 학습·옛한글 P2)이며, 이를 §1.3·§9.1 매트릭스·§9.2(중기 P1: 단어단위 한자·사용자사전 / 장기 P2: 옛한글·빈도학습)에 배치한다. ※ Windows판의 5번째 결손 ITfFnReconversion(재변환)은 TSF 고유라 공유 코어 이슈가 아니므로 제외.
@@ -492,8 +492,8 @@ critical │ [P0] ignore_key_repeat 집행(M~L)  [P0] Linux CI(S~M)
 - `docs/dev/specs/POPUP_SPEC.md:229, 364-405, 567-573, 630-739, 769, 780-789` — Wayland ◀/▶ 클릭 불가, §5 Catppuccin Mocha 규범 팔레트·폰트, dismiss 휴리스틱, 팝업 단일 SoT, 첫 팝업 지연, 렌더러 3분기
 - `docs/dev/architecture/IME_BEHAVIOR.md:30-33, 46-49, 239-257, 266-280` — gedit "늘늘"·영문 Space 특례, 새 프런트 체크리스트, 키 hot-path DBus 왕복
 - `docs/dev/architecture/AGENTS.md:21, 35-43, 64-73, 85-87, 115-158`(루트 `AGENTS.md`는 6줄 redirect stub이므로 반드시 이 경로로 대조) — 구명칭 드리프트, DBus 구조, 팝업 SoT, call_sync 키 큐, 메모리 규율
-- `docs/user/troubleshooting`(README-ko):537-539·564·566 — GNOME Wayland 이중 표시, Chrome preedit SKIP, XIM ON-THE-SPOT 누락
-- `docs/user/faq/README-ko.md`(Q1-Q2, :8-27) · `docs/user/user-guide/README-ko.md:12` — 자사 비교표(경쟁 셀 미검증), 단일 코어 서술
+- `docs/user/troubleshooting`(README):537-539·564·566 — GNOME Wayland 이중 표시, Chrome preedit SKIP, XIM ON-THE-SPOT 누락
+- `docs/user/faq/README.md`(Q1-Q2, :8-27) · `docs/user/user-guide/README.md:12` — 자사 비교표(경쟁 셀 미검증), 단일 코어 서술
 - `docs/dev/linux/toggle-key-frontend-config-bypass.md:15-25` — 5프런트 Alt_R 하드코딩 추적(프런트엔드 그룹에도 수록)
 
 **Windows 원본(이식 참조):**
@@ -511,7 +511,7 @@ critical │ [P0] ignore_key_repeat 집행(M~L)  [P0] Linux CI(S~M)
 - 국제화: rust-i18n · gettext(.po) · GSettings/gschema
 
 **경쟁제품:**
-- ibus-hangul(IBus 기반, 배포판 기본 수록) · fcitx5-hangul(Fcitx5 호스트) · kime(Rust·한국어 전용, GitHub/AUR 유통) · nimf(단일 코어 다중 프론트, 포크 유지) — 자사 비교표(faq/README-ko.md Q1)는 프로젝트 자체 평가·경쟁 셀 미검증.
+- ibus-hangul(IBus 기반, 배포판 기본 수록) · fcitx5-hangul(Fcitx5 호스트) · kime(Rust·한국어 전용, GitHub/AUR 유통) · nimf(단일 코어 다중 프론트, 포크 유지) — 자사 비교표(faq/README.md Q1)는 프로젝트 자체 평가·경쟁 셀 미검증.
 
 ### 11.3 검증 메모
 

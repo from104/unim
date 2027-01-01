@@ -312,7 +312,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 ### 7.3 사용자 가이드
 
 - 한국어: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md)
-- 영어: [`docs/user/keymaps/anmatae.en.md`](../../user/keymaps/anmatae.en.md)
+- 영어: [`docs/user/keymaps/anmatae-en.md`](../../user/keymaps/anmatae-en.md)
 
 ---
 
@@ -440,7 +440,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 
 - v1 베이스: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md)
 - v2 베이스: [`docs/archive/plans/LAYOUT_PROFILE_V2.md`](../../archive/plans/LAYOUT_PROFILE_V2.md)
-- 사용자 가이드: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md) · [`anmatae.en.md`](../../user/keymaps/anmatae.en.md)
+- 사용자 가이드: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md) · [`anmatae-en.md`](../../user/keymaps/anmatae-en.md)
 - 자판 JSON: [`src/keystroke/keymap/ko_3bul_anmatae.json`](../../../src/keystroke/keymap/ko_3bul_anmatae.json)
 - 사전 조사: `docs/references/research/안마태 자판 조사.md`, `쿼티형 세벌식 초안.md` (옵시디언 vault)
 - 안마태 신부, 김진형 (2003), "모아치기 한글 입력 자판 설계"

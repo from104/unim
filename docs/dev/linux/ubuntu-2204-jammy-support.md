@@ -2,7 +2,7 @@
 
 **조사일**: 2026-07-27 · **결론**: 기술적으로 가능하나 착수 보류. 현행 정책(noble 이상)은 유지.
 
-공식 지원은 **Ubuntu 24.04 (noble) 이상**이다(`README.md`, `docs/user/user-guide/README-ko.md`).
+공식 지원은 **Ubuntu 24.04 (noble) 이상**이다(`README.md`, `docs/user/user-guide/README.md`).
 이 문서는 jammy 지원을 검토할 때 같은 조사를 반복하지 않기 위한 기록이다.
 
 ## 1. 흔한 오판 — libadwaita 1.4 는 하드 블로커가 **아니다**

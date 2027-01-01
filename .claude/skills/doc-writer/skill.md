@@ -15,7 +15,7 @@ description: UNIM 사용자/엔드유저 문서 + GUI 라이브 도움말 작성
 ## 산출물 6종
 
 ### 1. 사용자 매뉴얼
-`docs/user/user-guide/{README.md, README-ko.md}`
+`docs/user/user-guide/{README.md, README-en.md}`
 - 무엇/왜/누가
 - 5분 빠른 시작 (Ubuntu/Arch/Debian)
 - 환경별 설정 (X11/Wayland × GNOME/KDE/Sway)
@@ -36,7 +36,7 @@ row.set_tooltip_text(Some(&t!("settings_autotypefix_tooltip")));
 페이지·그룹에도 1-2줄 안내. Qt는 `ToolTip { text: qsTr(...) }`. GNOME prefs는 `Adw.ActionRow.subtitle`.
 
 ### 3. 트러블슈팅
-`docs/user/troubleshooting/{README.md, README-ko.md}`
+`docs/user/troubleshooting/{README.md, README-en.md}`
 증상별 진단 트리:
 | 증상 | 1차 진단 | 2차 명령 |
 |------|---------|---------|
@@ -47,7 +47,7 @@ row.set_tooltip_text(Some(&t!("settings_autotypefix_tooltip")));
 | 키 잠김 | 로그 | `journalctl --user -u unim -f` |
 
 ### 4. FAQ
-`docs/user/faq/{README.md, README-ko.md}`
+`docs/user/faq/{README.md, README-en.md}`
 - 다른 IME(ibus-hangul, fcitx, kime, nimf)와 차이
 - 동시 설치 가능?
 - 어떤 환경이 가장 안정?
@@ -56,7 +56,7 @@ row.set_tooltip_text(Some(&t!("settings_autotypefix_tooltip")));
 - 설정 백업/복원
 
 ### 5. 릴리즈 노트
-`CHANGELOG.md` / `CHANGELOG-ko.md` — 별도 릴리즈 노트 문서는 두지 않는다.
+`CHANGELOG-en.md` / `CHANGELOG.md` — 별도 릴리즈 노트 문서는 두지 않는다.
 GitHub 릴리스 본문은 `scripts/release-body.sh` 가 이 두 파일에서 뽑는다.
 - 사용자 가시 변경 highlight (`### 수정됨` / `### 추가됨` / `### 변경됨`)
 - Breaking changes (없으면 명시)
@@ -82,7 +82,7 @@ GitHub 릴리스 본문은 `scripts/release-body.sh` 가 이 두 파일에서 �
 - 한국어 우선 작성 (사용자 모국어, 의미 정확도 ↑)
 - 영어 짝은 동일 구조·동일 깊이로 번역
 - 코드블록·명령은 양쪽 동일 (번역 안 함)
-- 파일명 컨벤션: 영어 `README.md`, 한국어 `README-ko.md`
+- 파일명 컨벤션: 한국어 `README.md`, 영어 `README-en.md`
 
 ## 검증
 - 깨진 링크 없는지: `grep -rn '](\\..*\\.md)' docs/`

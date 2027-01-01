@@ -14,7 +14,7 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 - [ ] `make build` — 경고 0 (C/C++ 프론트엔드 포함)
 - [ ] `cargo test --workspace` — 전체 통과
 - [ ] `cargo clippy --workspace -- -D warnings` — 에러 0
-- [ ] `CHANGELOG.md` / `CHANGELOG-ko.md` — `[Unreleased]` 항목이 해당 버전으로 확정
+- [ ] `CHANGELOG-en.md` / `CHANGELOG.md` — `[Unreleased]` 항목이 해당 버전으로 확정
 - [ ] `CHANGELOG` 해당 버전 절에 `### 알려진 문제` / `### Known issues` 가 있다
       (릴리스 본문 맨 위로 올라가는 절이다 — 남은 제약이 없으면 절 자체를 뺀다)
 - [ ] `scripts/release-body.sh vX.Y.Z` 가 오류 없이 본문을 뽑는다
@@ -31,8 +31,8 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 version = "X.Y.Z"
 # unim-voice-engines/{sherpa-onnx,tinyasr}/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
 
-# CHANGELOG.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
-# CHANGELOG-ko.md: 동일 처리
+# CHANGELOG-en.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
+# CHANGELOG.md: 동일 처리
 
 # debian/changelog 새 엔트리 (X.Y.Z-1)
 
@@ -62,7 +62,7 @@ grep -rn "X\.Y\.Z" README.md README-en.md install.sh install.ps1 docs/user/ .git
 
 ```bash
 VER=0.5.0 OLD=2026-12-13 NEW=2026-12-20   # NEW = 태그 치는 날
-sed -i "s/^## \[$VER\] $OLD/## [$VER] $NEW/" CHANGELOG.md CHANGELOG-ko.md
+sed -i "s/^## \[$VER\] $OLD/## [$VER] $NEW/" CHANGELOG-en.md CHANGELOG.md
 sed -i "0,/^ -- .*/s//\ -- Seo Kihyun <from104@gmail.com>  $(LC_ALL=C date -d $NEW '+%a, %d %b %Y') 09:00:00 +0900/" debian/changelog
 sed -i "0,/^\* .* - $VER-1\$/s//* $(LC_ALL=C date -d $NEW '+%a %b %d %Y') from104 <from104@gmail.com> - $VER-1/" rpm/unim.spec
 sed -i "1s/\"[A-Za-z]* [0-9]\{4\}\"/\"$(LC_ALL=C date -d $NEW '+%B %Y')\"/" docs/man/*.1
@@ -150,7 +150,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
       print(len(bad)); [print(*b) for b in bad]
       PY
       ```
-- [ ] 문서 한/영 짝 누락 0 (`docs/` 아래 `*.en.md`·`*-ko.md` 는 짝이 되는 `*.md` 가 있어야 한다)
+- [ ] 문서 한/영 짝 누락 0 (한국어판은 접미사 없는 `이름.md`, 영어판은 `이름-en.md`. `*-en.md` 에는 짝이 되는 `이름.md` 가 있어야 하고 `*-ko.md`·`*.en.md` 는 쓰지 않는다)
 
 ---
 
@@ -217,7 +217,7 @@ deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu
 ```
 ## [X.Y.Z] YYYY-MM-DD
 ### 알려진 문제 → ### 수정됨 / 추가됨 / 변경됨
-<details>English (CHANGELOG.md 의 같은 절)</details>
+<details>English (CHANGELOG-en.md 의 같은 절)</details>
 ---
 설치 안내 (Linux · Windows)
 **전체 변경 이력 / Full Changelog**: compare/<이전태그>...<태그>
@@ -268,6 +268,6 @@ gh release upload "v$V" "$D.tar.xz"
 
 ## 릴리스 후 작업
 
-- [ ] `develop` 브랜치에서 `[Unreleased]` 섹션 초기화 (CHANGELOG.md, CHANGELOG-ko.md)
+- [ ] `develop` 브랜치에서 `[Unreleased]` 섹션 초기화 (CHANGELOG-en.md, CHANGELOG.md)
 - [ ] 버전 번호 다음 개발 버전으로 올리기 (예: `0.3.0` → `0.4.0-dev`)
 - [ ] 작업 일지 작성: `~/obsidian/생각 모음/2 Projects/ATIT/unim/일지/`
