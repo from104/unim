@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::config::{
-    normalize_english_layout_name, normalize_korean_layout_name, EnglishLayout, KoreanLayout,
+    normalize_english_layout_name, normalize_korean_layout_name, EnglishLayout, InputCategory, KoreanLayout,
 };
 
 /// 레거시 enum 변종(`Dubeolsik` 등)·별칭(`2bul` 등)을 정식 이름으로 승격해 저장한다.
@@ -39,6 +39,11 @@ where
     Ok(normalize_english_layout_name(&s))
 }
 
+/// 되돌린 횟수를 이보다 많이 쳐 주지 않는다. 몇 번 되돌렸다고 뚜렷한 오타까지 못 고치게 되지 않게 한다.
+pub const MAX_UNDONE: u32 = 3;
+/// 이보다 짧은 기록은 그 기록으로 시작하는 다른 낱말(`안녕` 과 `안녕하세요`)에 쓰지 않는다. 짧으면 상관없는 낱말이 너무 많다.
+const MIN_UNDONE_PREFIX: usize = 5;
+
 /// 교정 방향.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +52,17 @@ pub enum Direction {
     Forward,
     /// 한글 모드 → 영어 교정
     Reverse,
+}
+
+impl Direction {
+    /// `mode` 에서 친 글을 고치는 방향.
+    #[must_use]
+    pub fn of(mode: InputCategory) -> Self {
+        match mode {
+            InputCategory::English => Self::Forward,
+            InputCategory::Korean => Self::Reverse,
+        }
+    }
 }
 
 /// `AutoTypeFix` 감지 경로에서 blacklist와 소통하기 위한 추상 게이트.
@@ -69,6 +85,26 @@ pub trait BlacklistGate {
         english_layout: &str,
     ) -> bool;
 
+    /// 치고 있는 `ascii` 가 억제하는 낱말로 이어질 수 있는가(그 낱말의 앞부분인가).
+    fn may_become_suppressed(
+        &self,
+        ascii: &str,
+        direction: Direction,
+        korean_layout: &str,
+        english_layout: &str,
+    ) -> bool;
+
+    /// 이 낱말이나 이 낱말의 앞부분을 사용자가 되돌린 횟수(많아도 [`MAX_UNDONE`]). 아직 치는 중이면(`ended` 가 아니면)
+    /// 이 글로 시작하는 낱말도 센다. 억제 기간이 지난 기록도 센다.
+    fn times_undone(
+        &self,
+        ascii: &str,
+        ended: bool,
+        direction: Direction,
+        korean_layout: &str,
+        english_layout: &str,
+    ) -> u32;
+
     /// 임시(tentative) 엔트리를 등록하거나 기존 엔트리의 hit을 누적한다.
     fn add_or_hit_tentative(
         &mut self,
@@ -88,6 +124,46 @@ impl BlacklistGate for Blacklist {
         english_layout: &str,
     ) -> bool {
         Blacklist::is_suppressed(self, ascii, direction, korean_layout, english_layout)
+    }
+
+    fn may_become_suppressed(
+        &self,
+        ascii: &str,
+        direction: Direction,
+        korean_layout: &str,
+        english_layout: &str,
+    ) -> bool {
+        self.entries.iter().any(|e| {
+            e.status.is_active()
+                && e.direction == direction
+                && e.korean_layout == korean_layout
+                && e.english_layout == english_layout
+                && e.ascii.len() > ascii.len()
+                && e.ascii.starts_with(ascii)
+        })
+    }
+
+    fn times_undone(
+        &self,
+        ascii: &str,
+        ended: bool,
+        direction: Direction,
+        korean_layout: &str,
+        english_layout: &str,
+    ) -> u32 {
+        self.entries
+            .iter()
+            .filter(|e| {
+                e.direction == direction
+                    && e.korean_layout == korean_layout
+                    && e.english_layout == english_layout
+                    && (e.ascii == ascii
+                        || !ended && e.ascii.starts_with(ascii)
+                        || e.ascii.chars().count() >= MIN_UNDONE_PREFIX && ascii.starts_with(&e.ascii))
+            })
+            .map(|e| e.hit_count)
+            .fold(0, u32::saturating_add)
+            .min(MAX_UNDONE)
     }
 
     fn add_or_hit_tentative(

@@ -8,7 +8,7 @@ use super::auto_typefix::{
 };
 use super::notify::{NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN};
 use super::{Config, ConfigError, ConfigLoadStatus};
-use super::auto_typefix::{AtfSuppress, AutoTypeFixConfig};
+use super::auto_typefix::{AtfMethod, AtfSuppress, AutoTypeFixConfig};
 use super::korean::KoreanConfig;
 use super::layout::{KOREAN_LAYOUT_BUILTINS, KOREAN_LAYOUT_DUBEOLSIK, english_layout_keymap_name, english_layout_top_row_labels, is_sebeolsik_layout, korean_layout_display_name, normalize_english_layout_name, normalize_korean_layout_name};
 use super::mode::{CommitUnit, InputCategory, ModeSharingMode};
@@ -688,7 +688,7 @@ fn test_auto_typefix_defaults() {
     assert_eq!(c.forward_time_window_ms, 5000);
     assert_eq!(c.reverse_time_window_ms, 5000);
     assert_eq!(c.kor_syllable_threshold, 2);
-    assert_eq!(c.eng_word_min_length, 5);
+    assert_eq!(c.eng_word_min_length, 3);
     assert!(c.forward);
     assert!(c.reverse);
     assert!(c.suppress.english_word);
@@ -696,6 +696,18 @@ fn test_auto_typefix_defaults() {
     assert!(c.suppress.rollback);
     assert_eq!(c.tentative_expiry_hours, 4);
     assert_eq!(c.observation_timeout_secs, 10);
+    assert_eq!(c.method, AtfMethod::Model);
+    assert!(!c.keyless);
+}
+
+/// 판정 방법은 파일에 `model`·`rules` 로 적고, 없으면 모델이다. 키 없는 쓰기는 방법과 상관없이 모델을 쓴다.
+#[test]
+fn atf_method_round_trips() {
+    let mut c: AutoTypeFixConfig = serde_json::from_str(r#"{"method":"rules"}"#).unwrap();
+    assert!(!c.uses_model());
+    c.keyless = true;
+    let c: AutoTypeFixConfig = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    assert!(c.method == AtfMethod::Rules && c.keyless && c.uses_model());
 }
 
 #[test]

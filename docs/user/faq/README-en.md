@@ -146,9 +146,7 @@ As soon as the *other* track has produced a meaningful word, propose a correctio
 
 ### Learning (suppression dictionary)
 
-If the user rejects a correction with BS+mode-switch → marked Pending. The *next* time the same word triggers, the engine suppresses that attempt **and** registers it as Tentative. Pressing Confirm in the GUI promotes it to Confirmed (permanent).
-
-> Key insight: registration happens at retrigger time, not rollback time. This keeps a one-off mode mistake from becoming a permanent suppression.
+Undoing a correction with `Backspace` or `Ctrl+Z` registers the word as Tentative. If you delete the text, switch modes and type the same word again, the engine suppresses the second correction **and** registers the word. Pressing Confirm in the GUI promotes it to Confirmed (permanent). The record stays on this computer.
 
 ---
 

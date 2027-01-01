@@ -1,6 +1,6 @@
 //! 순방향 (영어모드 → 한글) 오타 감지
 
-use crate::config::{AutoTypeFixConfig, Config};
+use crate::config::{AutoTypeFixConfig, Config, InputCategory};
 use crate::keycode::{KeyCode, ModifierState};
 use crate::typefix::KoreanSimulator;
 use crate::typefix_blacklist::{BlacklistGate, Direction};
@@ -189,9 +189,24 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
             replay_keys: Vec::new(),
             replace_composition: buffer.word_mode,
             at_boundary: true,
+            mode_after: InputCategory::Korean,
+            committed_before_key: None,
         });
     }
 
+    replayed_fix(buffer, ascii, converted, &mut sim, english_layout)
+        .map_or(AtfOutcome::NoMatch, AtfOutcome::Fix)
+}
+
+/// 치는 중의 영→한 교정: 마지막 글자는 확정하지 않고, 그 글자를 만든 글쇠를 다시 넣어 조합을 잇게 한다.
+/// `converted` 는 `ascii` 를 `sim` 으로 바꾼 글이다. 글쇠를 앞뒤로 나눌 수 없으면 `None`.
+pub(super) fn replayed_fix(
+    buffer: &KeystrokeBuffer,
+    ascii: String,
+    converted: String,
+    sim: &mut KoreanSimulator,
+    english_layout: &str,
+) -> Option<AutoTypeFixResult> {
     // 마지막 음절 분리: commit할 부분 + preedit으로 replay할 부분
     // converted의 앞 (n-1)글자를 target_prefix로 두고,
     // partial eng_to_kor가 정확히 target_prefix와 일치하는 가장 큰 i를 찾는다.
@@ -201,12 +216,18 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
     let entries = buffer.entries_vec();
     let total_keys = entries.len();
     let conv_chars: Vec<char> = converted.chars().collect();
-    let target_prefix: String = if conv_chars.len() > 1 {
-        conv_chars[..conv_chars.len() - 1].iter().collect()
+    let last_syllable_start = if let [head @ .., _] = conv_chars.as_slice()
+        && !head.is_empty()
+    {
+        find_last_syllable_start(
+            &entries,
+            sim,
+            &head.iter().collect::<String>(),
+            english_layout,
+        )
     } else {
-        String::new()
+        0
     };
-    let last_syllable_start = find_last_syllable_start(&entries, &mut sim, &target_prefix, english_layout);
 
     // commit 부분과 replay 키 결정
     // converted(전체 eng_to_kor 결과)에서 마지막 글자를 제외하면 받침 분리가 자연스럽게 반영됨.
@@ -231,7 +252,7 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
             .collect();
         let last: String = conv_chars[conv_chars.len() - 1..].iter().collect();
         if sim.convert(&replay_ascii) != last {
-            return AtfOutcome::NoMatch;
+            return None;
         }
 
         (commit_only, replay)
@@ -239,7 +260,7 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
         (converted.clone(), Vec::new())
     };
 
-    AtfOutcome::Fix(AutoTypeFixResult {
+    Some(AutoTypeFixResult {
         delete_chars: u32::try_from(ascii.chars().count()).unwrap_or(u32::MAX),
         commit_text,
         corrected: converted,
@@ -252,6 +273,8 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
         // 음절 모드(word_mode=false)면 false → 기존 replace_surrounding 경로 바이트 동일.
         replace_composition: buffer.word_mode,
         at_boundary: false,
+        mode_after: InputCategory::Korean,
+        committed_before_key: None,
     })
 }
 

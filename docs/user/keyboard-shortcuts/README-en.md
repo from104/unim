@@ -225,7 +225,7 @@ The Windows build of UNIM runs without a background daemon: it is a single **TSF
 
 Select the text first; with nothing selected the key does nothing. UNIM **decides the direction** (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys `Super+K` / `Shift+Super+K` merged into one.
 
-UNIM also intercepts these keys, only when they apply: `Ctrl+Z` right after an automatic correction (back to what you typed), `Shift+Backspace` right after a snippet expands (undo), and `Ctrl+Shift+F8` while snippets are on (add-snippet window).
+UNIM also intercepts these keys, only when they apply: `Ctrl+Z` right after an automatic correction, and `Backspace` once you have deleted back to it (back to what you typed), `Shift+Backspace` right after a snippet expands (undo), and `Ctrl+Shift+F8` while snippets are on (add-snippet window).
 
 `Ctrl + Shift + Space` is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README-en.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Select a word that automatic correction left alone and press it.
 

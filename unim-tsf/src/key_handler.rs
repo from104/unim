@@ -10,7 +10,7 @@ use unim::config::{Config, InputCategory};
 use unim::input_engine::{HanjaReplacement, HanjaSource, InputEngine, InputResult};
 use unim::keycode::{KeyCode, ModifierState};
 
-use crate::auto_typefix::{self, AutoFixApply, AutoTypeFixState};
+use crate::auto_typefix::{self, AutoFixApply, AutoTypeFixState, UndoKey};
 use crate::compartment;
 use crate::composition::{self, CompositionManager, ReplaceOutcome};
 use crate::popup_ipc::{to_render_state, PopupClient, RevEnvelope, RevEvent};
@@ -523,8 +523,14 @@ pub struct KeyDown<'a> {
 
 impl KeyDown<'_> {
     /// 키 하나를 처리한다.
-    #[allow(clippy::too_many_lines)] // 키 처리 단계를 차례대로 적는다
     pub fn handle(mut self) -> KeyDownOutcome {
+        let outcome = self.process();
+        self.atf_state.remember_live(self.engine.preedit_str());
+        outcome
+    }
+
+    #[allow(clippy::too_many_lines)] // 키 처리 단계를 차례대로 적는다
+    fn process(&mut self) -> KeyDownOutcome {
         let vk = unim_num::loword(self.wparam.0);
         let keycode = KeyCode::from_win32_vk(vk);
         let modifiers = get_modifier_state();
@@ -542,6 +548,9 @@ impl KeyDown<'_> {
         if modifiers.control && modifiers.shift && keycode == KeyCode::Space {
             return self.manual_typefix();
         }
+        if atf_active {
+            self.atf_state.continue_learning(keycode, modifiers);
+        }
         if let Some(outcome) = self.undo_typefix(k) {
             return outcome;
         }
@@ -553,8 +562,6 @@ impl KeyDown<'_> {
         // 비번 필드(atf_active=false)에서는 관찰 금지 — recent_corrections 에 잔류 방지.
         if k.atf_active && k.keycode == KeyCode::Backspace {
             auto_typefix::observe_backspace(self.atf_state, &self.config.engine.auto_typefix);
-            // 교정문 일부를 지웠으므로 커서 앞이 더는 교정문이 아니다.
-            self.atf_state.discard_undo();
         }
 
         let (hanja_key_read, reconv_word) = self.feed_hanja_surrounding(k);
@@ -642,7 +649,8 @@ impl KeyDown<'_> {
             // 있다. OnTestKeyDown 을 부르지 않는 앱은 여기서만 알 수 있다. 수정자만 누른 것은 Ctrl+Z 의
             // 앞 단계라 뺀다.
             if !leaves_text_alone(k.vk) {
-                self.atf_state.forget_after_passthrough();
+                self.atf_state
+                    .note_passthrough(k.keycode, k.modifiers, crate::caret_guard::key_stamp());
             }
             // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
             return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
@@ -754,19 +762,28 @@ impl KeyDown<'_> {
         KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() }
     }
 
-    /// Ctrl+Z: 방금 한 교정을 되돌린다. 되돌릴 교정이 없으면 `None`.
+    /// Ctrl+Z 나 Backspace 로 교정을 되돌린다. 되돌릴 교정이 없거나 그럴 차례가 아니면 `None`.
     fn undo_typefix(&mut self, k: Key) -> Option<KeyDownOutcome> {
-        // ── Ctrl+Z AutoTypeFix 되돌리기 (press_key 전에 먼저 검사) ──
+        // ── AutoTypeFix 되돌리기 (press_key 전에 먼저 검사) ──
         // 비번 필드(atf_active=false)에서는 진입 자체를 차단한다 — undo_states 는 이미
         // 클리어됐고 관찰도 게이트돼 새 undo 가 형성되지 않으나, 방어적으로 try_undo 호출
         // (내부 undo.take)까지 막아 일반 Ctrl+Z 로 자연 폴백시킨다.
         if !k.atf_active {
             return None;
         }
-        if !auto_typefix::is_undo_key(k.keycode, k.modifiers) {
+        let stamp = crate::caret_guard::key_stamp();
+        let key = UndoKey::of(k.keycode, k.modifiers, stamp)?;
+        let live = live_text(self.engine);
+        if key != UndoKey::CtrlZ && (self.popup.is_active() || self.composition_unsupported) {
+            // 후보 창의 글쇠이거나, 확정한 글을 세지 못하는 폴백 화면이다.
+            self.atf_state.discard_undo();
             return None;
         }
-        let corrected = self.atf_state.undo_target()?.to_string();
+        let target = self.atf_state.undo_target(key, &live);
+        if key != UndoKey::CtrlZ {
+            self.atf_state.count_backspace(stamp, &live);
+        }
+        let corrected = target?;
         let delete_chars = match undo_delete_span(
             self.context,
             self.tid,
@@ -781,7 +798,7 @@ impl KeyDown<'_> {
                 return None;
             }
         };
-        let apply = auto_typefix::try_undo(self.atf_state, k.keycode, k.modifiers)?;
+        let restored = auto_typefix::restored_text(self.atf_state, key)?;
         // 문서가 바뀐다 — 엔진이 기억한 커서 앞 글이 낡는다.
         self.engine.forget_text_before_caret();
         // 이 키 직전에 단어 모드가 꺼졌으면(`reapply_word_gate`) 떠 있던 조합이 확정 대기 글로 옮겨져
@@ -794,7 +811,13 @@ impl KeyDown<'_> {
             self.engine.remove_preedit();
             if whole {
                 // 교정문 전체가 조합이다(Word 는 확정 글 삭제를 막는다) — 조합만 원문으로 바꿔 확정한다.
-                self.comp_mgr.end_composition_with_text(self.context, self.tid, &apply.commit_text);
+                self.comp_mgr.end_composition_with_text(self.context, self.tid, &restored);
+                if self.comp_mgr.take_edit_failed() {
+                    crate::register::dbg_log("ATF undo: 조합 바꾸기 실패 → 앱에 전달");
+                    self.atf_state.discard_undo();
+                    return Some(KeyDownOutcome { eaten: false, ..Default::default() });
+                }
+                self.atf_state.finish_undo(self.engine, &self.config.engine.auto_typefix, &restored);
                 return Some(KeyDownOutcome { eaten: true, ..Default::default() });
             }
             self.comp_mgr.end_composition_keep_text(self.context, self.tid);
@@ -803,17 +826,18 @@ impl KeyDown<'_> {
             self.context,
             self.tid,
             delete_chars,
-            &apply.commit_text,
-            &apply.replay_preedit,
+            &restored,
+            "",
             self.comp_sink,
         );
         if self.comp_mgr.take_edit_failed() {
             // 앱이 편집을 거부했다 — 문서에는 교정문이 확정된 채 남았고 엔진 조합도 비어 서로 맞는다.
             // 되돌리지 못했으므로 키를 앱에 돌려준다.
             crate::register::dbg_log("ATF undo: 편집 세션 실패 → 앱에 전달");
+            self.atf_state.discard_undo();
             return Some(KeyDownOutcome { eaten: false, ..Default::default() });
         }
-        // undo 는 replay_preedit="" 라 Normal(native) 또는 SynthBatch(synth)만 발생한다
+        // undo 는 preedit="" 라 Normal(native) 또는 SynthBatch(synth)만 발생한다
         // (PhaseSplit 은 미발생 — exhaustive 위해 arm 만 존재).
         let mut schedule_flush = false;
         match outcome {
@@ -821,11 +845,12 @@ impl KeyDown<'_> {
             ReplaceOutcome::PhaseSplit => schedule_flush = true,
             ReplaceOutcome::SynthBatch => self.engine.remove_preedit(),
             ReplaceOutcome::SynthHeadTail => {
-                // replay_preedit="" 경로라 미발생(방어적). 엔진 preedit 클리어 + 슬롯 폐기.
+                // preedit="" 경로라 미발생(방어적). 엔진 preedit 클리어 + 슬롯 폐기.
                 let _ = crate::synth_input::discard_pending_tail();
                 self.engine.remove_preedit();
             }
         }
+        self.atf_state.finish_undo(self.engine, &self.config.engine.auto_typefix, &restored);
         Some(KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() })
     }
 
@@ -1310,7 +1335,7 @@ impl KeyDown<'_> {
         let commit_for_atf = if commit.is_empty() { None } else { Some(commit.clone()) };
         let preedit_for_atf = if result.preedit_changed { Some(preedit.clone()) } else { None };
 
-        // 영문 모드 + word 게이트(winword) + 협조앱(!known_cuas) + ATF 순방향 ON 이고,
+        // 영문 모드 + word 게이트(winword) + 협조앱(!known_cuas) + ATF 가 영문 글쇠를 보고,
         // 코어가 막 확정한 출력이 단일 영문 알파벳이면, 문서에 즉시 삽입(insert_text)하지 않고
         // committed=0 라이브 조합으로 누적한다(hold_english). 그래야 ATF 순방향이 이 조합을
         // 교정 한글로 SetText 치환할 수 있다(아래 word_live_forward). 게이트 불충족(비-word/
@@ -1318,8 +1343,7 @@ impl KeyDown<'_> {
         let hold_eligible = self.engine.is_word_mode()
             && !self.known_cuas
             && k.atf_active // 비번 필드에서는 순방향 교정용 영문 라이브 보유 금지
-            && self.config.engine.auto_typefix.enabled
-            && self.config.engine.auto_typefix.forward
+            && self.config.engine.auto_typefix.watches_english()
             && self.engine.input_category() == InputCategory::English
             && before.prev_mode == InputCategory::English
             && preedit.is_empty()
@@ -1471,6 +1495,15 @@ impl KeyDown<'_> {
             // 않으나, 만에 하나 보유가 잔존하면 후속 confirm_english_hold 가 중복 삽입할
             // 수 있어 방어적으로 비운다(보유 없으면 no-op).
             self.comp_mgr.clear_english_hold();
+            if self.comp_mgr.take_edit_failed() {
+                // 문서는 한글 그대로다. 되돌리기를 남기면 다음 Backspace 가 들어간 적 없는 글을 지운다.
+                self.atf_state.discard_last_correction();
+                self.engine.reset();
+                self.engine.set_input_category(before.prev_mode);
+                self.engine.snippet_reset();
+                crate::register::dbg_log("ATF word-rev: 편집 세션 실패 → 교정 철회·모드 복원");
+                return false;
+            }
             crate::register::dbg_log_ev!(
                 "ATF word-rev: 라이브 조합 → SetText 치환·확정(delete=0, no SendInput)",
                 "ATF word-rev: 라이브 조합 → '{}' SetText 치환·확정(delete=0, no SendInput)",
@@ -1526,6 +1559,8 @@ impl KeyDown<'_> {
             // 길이/형태 불일치(주로 expiry desync — 희귀) → 손상 0 안전책: 보유 영문 그대로
             // 확정하고 교정 스킵(replace_surrounding 미진입 — committed 삭제 오작동 방지).
             self.comp_mgr.confirm_english_hold(self.context, self.tid);
+            // 문서에 들어가지 않은 교정이다. 남기면 다음 Backspace 가 친 글을 한 번 더 넣는다.
+            self.atf_state.discard_last_correction();
             // S2: process_after_key 가 엔진을 이미 한글 word(전체 한글 word_buffer +
             // 음절 preedit)로 리셋해둔 상태다. 영문만 확정하고 떠나면 문서=영문/엔진=한글
             // word 가 어긋나, 다음 키가 엔진의 잔존 한글 word 를 연장해 "english한글"
@@ -1601,6 +1636,7 @@ impl KeyDown<'_> {
                 // 단일배치가 교정문 전체(commit+마지막음절)를 확정했다 →
                 // 보존돼 있던 마지막음절 preedit("기")까지 비워 문서=엔진 동기.
                 // schedule_flush 는 false 유지(타이머/Phase2 미진입).
+                self.atf_state.note_committed(&apply.replay_preedit);
                 self.engine.preedit_committed_by_host();
                 crate::register::dbg_log("synth 단일배치 → 엔진 preedit 클리어(no flush)");
                 false
@@ -1620,6 +1656,11 @@ impl KeyDown<'_> {
     }
 }
 
+/// 문서에 떠 있는 조합 글. 이 키 직전에 단어 모드가 꺼졌으면 확정 대기 글에 들어 있다.
+pub(crate) fn live_text(engine: &InputEngine) -> String {
+    format!("{}{}", engine.commit_str(), engine.preedit_str())
+}
+
 /// 커서 앞 글이 교정문(`corrected`)과 같은지 문서에서 읽어 보고, 되돌릴 때 지울 글자 수를 돌려준다.
 ///
 /// 클릭이나 앱이 처리한 키로 캐럿이 옮겨졌을 수 있어 글자 수만 믿고 지우면 엉뚱한 글이 사라진다.
@@ -1634,6 +1675,10 @@ pub(crate) fn undo_delete_span(
     comp_mgr: &CompositionManager,
     corrected: &str,
 ) -> Result<u32, &'static str> {
+    // 지우는 쪽은 UTF-16 단위로 센다(`snippet_gate::plan_replace` 와 같은 까닭).
+    if corrected.chars().any(|c| c.len_utf16() > 1) {
+        return Err("non_bmp");
+    }
     let by_count = || u32::try_from(corrected.chars().count()).unwrap_or(u32::MAX);
     // 조합이 있으면 selection 은 조합 range 이므로 선택으로 보지 않는다.
     let collapse = comp_mgr.is_active();

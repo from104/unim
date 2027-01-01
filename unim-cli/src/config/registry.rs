@@ -15,7 +15,7 @@ use unim::config::{
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX,
     AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
     AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX,
-    AUTO_TYPEFIX_TIME_WINDOW_MIN, AppRule, CommitUnit, Config, ENGLISH_LAYOUT_BUILTINS, HanjaOutputFormat,
+    AUTO_TYPEFIX_TIME_WINDOW_MIN, AppRule, AtfMethod, CommitUnit, Config, ENGLISH_LAYOUT_BUILTINS, HanjaOutputFormat,
     InputCategory, KeypadArrangement, KoreanConfig, ModeSharingMode, NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN,
     NOTIFY_EVENT_NAMES, NotifyCorner, NotifyLanguage, UnpackLoneDouble, VoiceBackend, VoiceEngine, VoiceKeyInterrupt,
     VoiceModel, normalize_english_layout_name,
@@ -231,6 +231,14 @@ pub static KEYS: &[Key] = &[
     shortcut!("hanja", "hanja-keys", hanja_keys, Role::Hanja),
     choice!("hanja", "hanja-output-format", korean.hanja_output_format, HANJA_FORMATS),
     flag!("typefix", "auto-typefix", auto_typefix.enabled),
+    named!(
+        "typefix",
+        "auto-typefix-method",
+        auto_typefix.method,
+        AtfMethod,
+        &["model", "rules"]
+    ),
+    flag!("typefix", "auto-typefix-keyless", auto_typefix.keyless),
     flag!("typefix", "auto-typefix-forward", auto_typefix.forward),
     flag!("typefix", "auto-typefix-reverse", auto_typefix.reverse),
     shortcut!("typefix", "auto-typefix-toggle-keys", auto_typefix.toggle_enabled_keys, Role::Typefix),

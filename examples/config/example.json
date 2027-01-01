@@ -12,8 +12,10 @@
     "hanja_keys": ["Hanja", "F9"],
     "auto_typefix": {
       "enabled": true,
+      "method": "model",
+      "keyless": false,
       "kor_syllable_threshold": 2,
-      "eng_word_min_length": 5,
+      "eng_word_min_length": 3,
       "forward": true,
       "reverse": true,
       "suppress": {

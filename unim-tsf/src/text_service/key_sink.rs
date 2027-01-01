@@ -181,6 +181,11 @@ impl UnimTextService_Impl {
     /// 떠 있는 화면 키보드·숫자패드 팝업에 실제로 누른 글쇠를 알린다. 비밀번호 칸과 입력기를 끈 칸
     /// (Chromium 의 비밀번호 칸이 그렇다)의 글쇠는 넘기지 않는다. 락을 쥐지 않고 부른다.
     fn echo_key(&self, context: Option<&ITfContext>, wparam: WPARAM, lparam: LPARAM, up: bool) {
+        if up {
+            crate::caret_guard::note_key_up();
+        } else {
+            crate::caret_guard::note_key_down(is_key_repeat(lparam));
+        }
         if !unim_windows_common::key_echo::watched()
             || context.is_none()
             || compartment::context_keyboard_disabled(context)
@@ -324,7 +329,14 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             if !key_handler::leaves_text_alone(raw_vk) {
                 self.engine.lock().unwrap().forget_text_before_caret();
                 // 자동 교정도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문도, 방금 친 글도 아닐 수 있다.
-                self.atf_state.lock().unwrap().forget_after_passthrough();
+                self.atf_state
+                    .lock()
+                    .unwrap()
+                    .note_passthrough(
+                        unim::keycode::KeyCode::from_win32_vk(raw_vk),
+                        key_handler::get_modifier_state(),
+                        crate::caret_guard::key_stamp(),
+                    );
             }
         }
         if crate::voice_commit::active() && !eaten {

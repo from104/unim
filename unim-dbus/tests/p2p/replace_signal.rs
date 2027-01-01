@@ -21,7 +21,6 @@ const G: u32 = 34;
 const Y: u32 = 21;
 const D: u32 = 32;
 const S: u32 = 31;
-const U: u32 = 22;
 const Z: u32 = 44;
 const LEFT_CTRL: u32 = 29;
 const CTRL_MASK: u32 = 1 << 2;
@@ -29,6 +28,8 @@ const CTRL_MASK: u32 = 1 << 2;
 async fn setup(category: InputCategory, layout: Option<&str>) -> (P2p, String, MessageStream) {
     let mut config = Config::default();
     config.engine.default_category = category;
+    // 되돌린 낱말은 모든 시험이 함께 쓰는 파일에 남는다
+    config.engine.auto_typefix.suppress.rollback = false;
     if let Some(l) = layout {
         config.engine.korean.layout = l.into();
     }
@@ -106,7 +107,7 @@ async fn ctrl_z(p: &P2p, path: &str) -> (bool, String, String) {
 async fn ctrl_z_right_after_a_correction_restores_the_typed_text() {
     type Case = (InputCategory, &'static [u32], (&'static str, &'static str), (u32, &'static str));
     let cases: [Case; 3] = [
-        (InputCategory::English, &[D, K, S, S, U], ("안", "녀"), (1, "dkssu")),
+        (InputCategory::English, &[D, K, S], ("", "안"), (0, "dks")),
         (InputCategory::Korean, &[H, E, L, L, O], ("hello", ""), (5, "ㅗ디ㅣㅐ")),
         (InputCategory::English, &[T, H, R, O, SPACE], ("소개 ", ""), (3, "thro ")),
     ];
@@ -158,25 +159,29 @@ async fn ctrl_z_goes_to_the_app_when_the_corrected_word_is_not_at_the_cursor() {
         }
         .expect("교정 뒤 사건");
         assert_eq!(ctrl_z(&p, &path).await.0, undone, "{since:?}");
-        assert_eq!(atf_signals(&mut sig).await.len(), usize::from(undone), "{since:?}");
+        // 교정 바로 뒤의 Backspace 는 그 자체가 되돌리기다.
+        let signals = usize::from(undone || matches!(since, Since::Backspace));
+        assert_eq!(atf_signals(&mut sig).await.len(), signals, "{since:?}");
     }
 }
 
 /// 순수 Wayland 는 지울 글을 바이트로 센다. 한글과 공백이 섞여도 정확해야 한다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ctrl_z_on_wayland_sends_the_exact_byte_count() {
+    async fn byte_signals(sig: &mut MessageStream) -> Vec<(u32, String, String)> {
+        let msgs = drain(sig).await;
+        assert!(msgs.iter().all(|m| member(m) != "AutoTypefixApply"), "글자 수로 보내면 추정해 지운다");
+        msgs.iter()
+            .filter(|m| member(m) == "AutoTypefixApplyBytes")
+            .map(|m| m.body().deserialize().expect("본문"))
+            .collect()
+    }
     let (p, path, mut sig) = setup(InputCategory::English, None).await;
     p.ic_call(&path, "FocusIn", &("unim-wayland",)).await.expect("FocusIn");
     p.type_keys(&path, &[T, H, R, O, SPACE]).await;
-    assert_eq!(atf_signals(&mut sig).await.len(), 1);
+    assert_eq!(byte_signals(&mut sig).await, vec![(4, "소개 ".to_string(), String::new())]);
     assert!(ctrl_z(&p, &path).await.0);
-    let bytes: Vec<(u32, String, String)> = drain(&mut sig)
-        .await
-        .iter()
-        .filter(|m| member(m) == "AutoTypefixApplyBytes")
-        .map(|m| m.body().deserialize().expect("본문"))
-        .collect();
-    assert_eq!(bytes, vec![(7, "thro ".to_string(), String::new())]);
+    assert_eq!(byte_signals(&mut sig).await, vec![(7, "thro ".to_string(), String::new())]);
 }
 
 /// 키패드 자판의 `-`: 조합 중이면 마지막 누름을 되돌리고, 조합이 없으면 `(1, "", "")` 로 앱에

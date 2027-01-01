@@ -306,6 +306,8 @@ fn debug_of_result_and_outcome_never_prints_text() {
         replay_keys: vec![(KeyCode::A, ModifierState::default())],
         replace_composition: false,
         at_boundary: false,
+        mode_after: InputCategory::Korean,
+        committed_before_key: None,
     };
     for d in [format!("{fix:?}"), format!("{:?}", AtfOutcome::Fix(fix.clone()))] {
         for secret in ["비밀", "COMMIT", "CORRECTED", "ORIGINAL", "xyz"] {
@@ -404,4 +406,32 @@ fn test_forward_boundary_ignores_english_prefix_wait() {
         assert_eq!(r.delete_chars, 4, "{keys}");
         assert!(r.replay_keys.is_empty() && r.at_boundary, "{keys}");
     }
+}
+
+/// 낱말의 끝만 지운 Backspace 뒤에는 짧은 영어를 고치지 않고, 낱말을 통째로 지웠거나 시간 창이 지나면 다시 고친다.
+#[test]
+fn test_reverse_short_word_waits_only_inside_a_word() {
+    let cfg = AutoTypeFixConfig { reverse: true, eng_word_min_length: 2, ..AutoTypeFixConfig::default() };
+    let us = |buf: &mut KeystrokeBuffer| {
+        assert!(buf.push(KeyCode::U, ModifierState::default()));
+        assert!(buf.push(KeyCode::S, ModifierState::default()));
+        buf.expire(50);
+        buf.update_on_preedit("ㄴ");
+        buf.update_on_commit("ㅕ");
+        check_reverse_outcome(buf, &cfg, "ko_2bulstd", "qwerty", &empty_bl(), &EmptyUserDict).into_fix().is_some()
+    };
+    let mut config = crate::config::Config::default();
+    config.engine.auto_typefix.method = crate::config::AtfMethod::Rules;
+    let backspace = |buf: &mut KeystrokeBuffer, control| {
+        let modifier = ModifierState { control, ..ModifierState::default() };
+        note_other_key(buf, &config, KeyCode::Backspace, modifier, InputCategory::Korean, "");
+    };
+    let mut buf = KeystrokeBuffer::new();
+    backspace(&mut buf, false);
+    assert!(!us(&mut buf));
+    backspace(&mut buf, true);
+    assert!(us(&mut buf));
+    backspace(&mut buf, false);
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    assert!(us(&mut buf));
 }

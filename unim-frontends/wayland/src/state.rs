@@ -494,7 +494,7 @@ impl AppState {
     /// `AutoTypeFix` 교정 적용 (`delete_surrounding_text` + commit + preedit)
     ///
     /// 글자 수만 받는 `AutoTypefixApply` 경로 — 지울 바이트 수를 commit 문자열로 추정한다.
-    /// 지울 글의 바이트 수를 아는 상용구 교체는 [`Self::apply_auto_typefix_bytes`] 를 쓴다.
+    /// 지울 글의 바이트 수를 아는 상용구·오타 교정 교체는 [`Self::apply_auto_typefix_bytes`] 를 쓴다.
     pub fn apply_auto_typefix(&mut self, delete_chars: u32, commit_text: &str, preedit_text: &str) {
         // 비활성이거나 민감 칸(Password/Pin)이면 적용하지 않는다. 신호가 늦게 도착해 다른
         // 입력란이나 비밀번호 칸에 삭제·삽입하는 것을 막는다.
@@ -532,8 +532,10 @@ impl AppState {
                 // 삭제할 텍스트의 바이트 수 계산
                 // 순방향(영→한): commit이 한글 → 삭제 대상은 ASCII (1 byte/char)
                 // 역방향(한→영): commit이 ASCII → 삭제 대상은 한글 (3 bytes/char)
+                // 한 음절 교정은 확정할 글 없이 조합만 온다.
                 let is_forward = commit_text
                     .chars()
+                    .chain(preedit_text.chars())
                     .next()
                     .is_some_and(|c| {
                         ('\u{AC00}'..='\u{D7A3}').contains(&c)
@@ -567,7 +569,7 @@ impl AppState {
         }
     }
 
-    /// 상용구 교체 적용 — 지울 글의 UTF-8 바이트 수를 데몬이 정확히 알려 준다
+    /// 상용구·오타 교정 교체 적용 — 지울 글의 UTF-8 바이트 수를 데몬이 정확히 알려 준다
     /// (`AutoTypefixApplyBytes`). 한글·ASCII·이모지가 섞여도 추정 없이 그대로 지운다.
     pub fn apply_auto_typefix_bytes(
         &mut self,
@@ -581,7 +583,7 @@ impl AppState {
         if !self.activation.current || sensitive {
             unim_log!(
                 "WAYLAND",
-                "상용구 교체 폐기: active={}, sensitive={}",
+                "글 교체 폐기: active={}, sensitive={}",
                 self.activation.current,
                 sensitive
             );
@@ -593,7 +595,7 @@ impl AppState {
         if self.has_im() {
             unim_log!(
                 "WAYLAND",
-                "상용구 delete_surrounding_text: bytes={}, commit={}자",
+                "글 교체 delete_surrounding_text: bytes={}, commit={}자",
                 delete_bytes,
                 commit_text.chars().count()
             );

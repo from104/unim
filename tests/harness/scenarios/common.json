@@ -41,5 +41,22 @@
     {"keys": ["a", "b", "space", "z", "q", "d"], "expect": {"rendered": "ab zqd"}},
     {"keys": ["BackSpace", "BackSpace", "BackSpace"], "expect": {"rendered": "ab "}},
     {"keys": ["period", "period"], "expect": {"rendered": "ab .."}}
+   ]},
+  {"name": "typefix-backspace-undo", "korean": false, "field": "core.plain", "key_delay_ms": 120,
+   "config": {"auto_typefix_rollback_detection": "false"}, "desc": "자동 교정 되돌리기 — 고친 자리(안)까지 지워 온 뒤 BackSpace 를 한 번 더 누르면 친 글이 돌아오고 영문 상태가 되는가. 조합이 없을 때라 GTK4 는 이 BackSpace 만 데몬에 보낸다",
+   "steps": [
+    {"keys": ["a", "space", "d", "k", "s", "s", "u"], "expect": {"rendered": "a 안녀"}},
+    {"keys": ["BackSpace", "BackSpace"], "expect": {"rendered": "a 안"}},
+    {"key": "BackSpace", "expect": {"rendered": "a dks"}},
+    {"key": "s", "expect": {"rendered": "a dkss"}},
+    {"keys": ["BackSpace", "BackSpace"], "expect": {"rendered": "a dk"}}
+   ]},
+  {"name": "typefix-backspace-undo-reverse", "korean": true, "field": "core.plain", "key_delay_ms": 120,
+   "config": {"auto_typefix_rollback_detection": "false"}, "desc": "자동 교정 되돌리기 — 한글 상태에서 고친 hello 뒤에 친 글자를 지우고 BackSpace 를 한 번 더 누르면 친 글이 돌아오고 한글 상태가 되는가",
+   "steps": [
+    {"keys": ["h", "e", "l", "l", "o", "a"], "expect": {"rendered": "helloa"}},
+    {"key": "BackSpace", "expect": {"rendered": "hello"}},
+    {"key": "BackSpace", "expect": {"rendered": "ㅗ디ㅣㅐ"}},
+    {"key": "k", "expect": {"rendered": "ㅗ디ㅣㅐㅏ"}}
    ]}
 ]

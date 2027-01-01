@@ -4,6 +4,7 @@ use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use crate::service::EngineResponse;
+use unim::auto_typefix::FixUndo;
 use unim::input_engine::{AtfToggleKind, InputEngine};
 use unim::keycode::{KeyCode, ModifierState};
 use unim::notify::NotifyEvent;
@@ -80,6 +81,8 @@ pub(super) struct KeyStep {
     pub(super) snippet_blocks_atf: bool,
     /// 교체 채널로 나갈 (지울 글자 수, 확정문, preedit).
     pub(super) replacement: Option<(u32, String, String)>,
+    /// 순수 Wayland 에서 교정이 지울 글의 UTF-8 바이트 수. 프런트는 글을 몰라 짐작하다 앞 글까지 지울 수 있다.
+    pub(super) fix_bytes: Option<u32>,
     /// 순방향 교정처럼 마지막 음절을 엔진에 다시 넣었는가.
     pub(super) has_replay: bool,
 }
@@ -301,11 +304,9 @@ impl WorkerState {
     /// 오래된 되돌리기·재트리거 기록을 버리고, 지우는 키를 관찰한다.
     fn observe_before_key(&mut self, input: KeyInput) {
         let KeyInput { context_id, key, .. } = input;
-        // 만료된 undo 상태 정리 (10초 타임아웃)
-        if let Some(obs) = self.undo_states.get(&context_id)
-            && obs.is_expired() {
-                self.undo_states.remove(&context_id);
-            }
+        if self.undo_states.get(&context_id).is_some_and(FixUndo::is_idle) {
+            self.undo_states.remove(&context_id);
+        }
 
         // 만료된 recent_corrections 정리 (관찰 창)
         let observation_window =
@@ -328,6 +329,19 @@ impl WorkerState {
         }
     }
 
+    /// 오타 교정을 판정하지 않는 키 뒤에 키 버퍼와 되돌리기를 문서에 맞춘다. `interrupts` 는 팝업이 떴거나 키패드 자판의
+    /// 글쇠인가, `replaced` 는 문서의 글이 글쇠 밖의 방법으로 바뀌었는가다.
+    fn pass_typefix(&mut self, input: KeyInput, step: &KeyStep, interrupts: bool, replaced: bool) {
+        if interrupts {
+            // 모드 변경은 `note_mode_change` 가 이미 처리했다.
+            self.keystroke_buffers.entry(input.context_id).or_default().interrupt_word();
+        } else if step.mode_changed.is_some() && !replaced {
+            self.track_after_fix(input, step);
+            return;
+        }
+        self.undo_states.remove(&input.context_id);
+    }
+
     /// 키를 엔진에 넣고 응답을 만든다. `Break` 는 뒤처리 없이 바로 돌려줄 응답이다.
     pub(super) fn press_key(
         &mut self,
@@ -341,19 +355,15 @@ impl WorkerState {
             return ControlFlow::Break(echo);
         }
         self.observe_before_key(input);
+        self.continue_learning(input, follow);
 
-        // Ctrl+Z: AutoTypeFix 되돌리기.
+        // Ctrl+Z·Backspace: AutoTypeFix 되돌리기.
         // 비번 필드에서는 undo 경로 자체를 우회(undo_states 는 진입 시 이미 클리어됨).
         if !input.password_block
-            && let Some(undo_resp) = self.try_autotypefix_undo(engine, context_id, key, modifier)
+            && let Some(undo_resp) = self.try_autotypefix_undo(engine, input, follow)
         {
-            return ControlFlow::Break(undo_resp);
+            return ControlFlow::Continue(undo_resp);
         }
-        // 다른 키가 오면 되돌릴 수 없다. Ctrl 을 누르는 것 자체도 키로 오는 프런트(XIM·Wayland)가 있다.
-        if !key.is_modifier() {
-            self.undo_states.remove(&context_id);
-        }
-
         // 처리 전 상태 저장
         let prev_mode = engine.input_category();
 
@@ -401,6 +411,7 @@ impl WorkerState {
             commit,
             snippet_blocks_atf: engine.snippet_blocks_atf(),
             replacement: None,
+            fix_bytes: None,
             has_replay: false,
         };
         // 모음 끌어오기 교체(음절 모드): 앞 확정 글자 n 개를 지우고 이번 키 확정문과
@@ -409,11 +420,13 @@ impl WorkerState {
         let snippet_mark = engine.snippet_mark();
         let pull_retract = engine.take_pull_retract();
         if pull_retract > 0 {
-            self.keystroke_buffers.remove(&context_id);
+            self.keystroke_buffers.entry(context_id).or_default().interrupt_word();
         }
 
         // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
         if atf_active_for_field(self.config.engine.auto_typefix.enabled, engine.content_purpose())
+            // IBus 호환 경로는 교체를 앱에 전하지 않는다. 고치면 화면은 그대로인데 엔진만 바뀐다.
+            && engine.client_tag() != "ibus"
             && step.mode_changed.is_none()
             && popup_action.is_none()
             && hanja_repl.is_none()
@@ -422,10 +435,12 @@ impl WorkerState {
             && !pad_key
         {
             step.replacement = self.detect_typefix(engine, input, &mut step, follow);
-        } else if step.mode_changed.is_some() || popup_action.is_some() || pad_key {
-            // 모드 변경 또는 팝업 활성 → 버퍼 초기화.
-            // 모드 변경 옵저버 처리는 이미 mode_changed 감지 블록에서 완료됨.
-            self.keystroke_buffers.remove(&context_id);
+            if step.replacement.is_none() {
+                self.track_after_fix(input, &step);
+            }
+        } else {
+            let replaced = follow.snippet_replaced || hanja_repl.is_some();
+            self.pass_typefix(input, &step, popup_action.is_some() || pad_key, replaced);
         }
         // ATF 교정이 적용됐다 — 문서가 꼬리 밖에서 바뀌었으므로 상용구 꼬리를 교정 뒤 글로 맞춘다
         // (교정 뒤 마지막 음절 replay 가 꼬리에 다시 쌓은 글은 버린다).
@@ -447,8 +462,9 @@ impl WorkerState {
         // 이 프레임의 확정(트리거 글자 포함)과 preedit 을 억제하고(`(Some(""), None)`),
         // delete_chars 는 그대로 나간다(문서에 이미 있는 글자 수).
         // 약어·내용은 로그에 남기지 않고 글자 수만 남긴다.
-        let snippet_bytes =
-            snip.and_then(|r| self.emit_snippet_replacement(context_id, &r, &mut step));
+        let auto_typefix_bytes = snip
+            .and_then(|r| self.emit_snippet_replacement(context_id, &r, &mut step))
+            .or(step.fix_bytes);
         if pull_retract > 0 {
             emit_pull_replacement(engine, pull_retract, &mut step);
         }
@@ -470,7 +486,7 @@ impl WorkerState {
             follow,
             EngineResponse {
                 popup_action,
-                auto_typefix_bytes: snippet_bytes,
+                auto_typefix_bytes,
                 replace_surrounding,
                 ..Default::default()
             },
@@ -489,7 +505,10 @@ impl WorkerState {
         let hanja_repl = engine.take_hanja_replacement();
         follow.hanja_replaced = hanja_repl.is_some();
         if follow.hanja_replaced {
-            self.keystroke_buffers.remove(&context_id);
+            self.keystroke_buffers
+                .entry(context_id)
+                .or_default()
+                .interrupt_word();
         }
         // 상용구 교체 페이로드(확장·되돌리기). 한자 교체와 같은 교체 채널을 탄다.
         // 한 프레임에 둘이 겹치는 일은 없다(한자키 vs 트리거 글자). 겹치면 한자
@@ -529,7 +548,10 @@ impl WorkerState {
             );
         }
         // 모드 변경 시 키스트로크 버퍼 초기화
-        self.keystroke_buffers.remove(&context_id);
+        self.keystroke_buffers
+            .entry(context_id)
+            .or_default()
+            .note_mode_switch();
 
         // PerApp 모드에서는 앱별 모드 저장
         if self.config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp

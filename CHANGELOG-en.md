@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Undo an automatic correction with `Backspace`. Delete back to the corrected spot and press it once more to get back what you typed and the Korean/English mode you were in. It works even if you typed a few more letters before noticing, for up to 15 presses. Holding the key down, or moving the cursor first, only deletes
+- Typing without the Korean/English key. Each time you finish a word with Space, it is set to the likelier language. It works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. Turn it on under Typo Correction in the settings app or with `unim-cli config set auto-typefix-keyless true`. It is off by default
+
+### Changed
+
+- AutoTypeFix now decides between Korean and English with a small judging model. Correctly typed English such as `didn't` or `work.` is almost never turned into Korean any more, and it fixes more English typed in Korean mode, including commands and English words with a Korean particle such as `GUI는`. This "Model correction" runs only on this computer and never sends what you type. To go back to "Rule correction", turn off "Model correction" in the settings app or run `unim-cli config set auto-typefix-method rules`
+- English typed by mistake in Korean mode is now corrected from 3 letters (it used to be 5). Short words that could be correct Korean (`the` = `솓`) are left alone. The value in an existing settings file does not change; you can change it in the advanced settings of the AutoTypeFix page
+- Undoing a correction now adds the word to the suppressed words right away (before, you had to delete it and type it again). The whole word is remembered, so other words that start the same way are still corrected. Model correction uses these records to be more careful with the same word. They stay on this computer, and nothing typed in password fields is recorded. "Rollback Detection" in the settings app is now called "Personal learning"
+- The shortest text that AutoTypeFix corrects can be lowered to 1 Korean syllable and 2 English letters. The "Aggressive" strength now uses these values. The lower they are, the more often correct text may be changed
+
 ## [0.5.3] 2027-01-01
 
 ### Added

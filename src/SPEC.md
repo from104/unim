@@ -349,8 +349,8 @@ engine:
   auto_typefix:                     # AutoTypeFixConfig
     enabled: true
     time_window_ms: 2000
-    kor_syllable_threshold: 3
-    eng_word_min_length: 4
+    kor_syllable_threshold: 2
+    eng_word_min_length: 3
     forward: true                   # 영→한 오타 교정 (ASCII 흐름 중 한글 음절 감지)
     reverse: true                   # 한→영 오타 교정 (한글 preedit 중 영단어 감지)
     suppress:                       # 교정을 억제하는 조건 (옛 평면 키는 읽을 때 옮김)
@@ -388,17 +388,23 @@ pub struct EngineConfig {
 | 필드 | 타입 | 기본값 | 범위 | 역할 |
 |------|------|-------|------|------|
 | `enabled` | bool | true | — | 마스터 스위치 |
+| `method` | `model`·`rules` | `model` | — | 낱말의 언어를 가리는 방법. `model` 은 모델 교정(판정 모델 `src/lang_judge/`), `rules` 는 규칙 교정(아래 음절 수·단어 길이·사전 조건) |
+| `keyless` | bool | false | — | 한/영 키 없이 쓰기. Space 로 낱말이 끝날 때마다 지금 상태와 상관없이 더 그럴듯한 쪽으로 맞춘다. 켜면 `method`·`forward`·`reverse` 와 상관없이 판정 모델로 두 방향을 모두 맞춘다 |
 | `time_window_ms` | u32 | 2000 | 500..=5000 | 키 입력 버퍼 유지 시간(ms) |
-| `kor_syllable_threshold` | u8 | 3 | 2..=6 | forward 트리거 최소 한글 음절 수 |
-| `eng_word_min_length` | u8 | 4 | 3..=8 | reverse 트리거 최소 영단어 길이 |
+| `kor_syllable_threshold` | u8 | 2 | 1..=6 | forward 트리거 최소 한글 음절 수 |
+| `eng_word_min_length` | u8 | 3 | 2..=8 | reverse 트리거 최소 영단어 길이 |
 | `forward` | bool | true | — | 영→한 교정 활성 (영어 모드인데 한글로 변환되는 ASCII 흐름 감지) |
 | `reverse` | bool | true | — | 한→영 교정 활성 (한글 모드 preedit이 사전상 영단어일 때) |
 | `suppress.english_word` | bool | true | — | forward에서 한글 변환 결과를 영어 사전에 질의해 매치되면 보류 (옛 키 `skip_on_english_word`) |
-| `suppress.complete_syllable` | bool | true | — | 이미 완성된 한글 음절이 있으면 트리거 차단 (옛 키 `skip_on_complete_syllable`) |
-| `suppress.rollback` | bool | true | — | **(4315dce)** 롤백 관측 기반 Blacklist 자동 등록 활성 (옛 키 `rollback_detection`) |
+| `suppress.complete_syllable` | bool | true | — | 이미 완성된 한글 음절이 있으면 트리거 차단. 4글자 이하 영단어는 글쇠가 온전한 한글로 읽히거나 낱말 앞부분을 모르면 차단 (옛 키 `skip_on_complete_syllable`) |
+| `suppress.rollback` | bool | true | — | 개인 학습. 되돌린 낱말을 Blacklist 에 자동 등록 (옛 키 `rollback_detection`) |
 | `user_dict.enabled` | bool | true | — | 역방향 사용자 사전 사용 (옛 키 `user_dict_enabled`) |
 | `tentative_expiry_hours` | u16 | 1 | 1..=12 | **(4315dce, aeab5f5)** Tentative 엔트리의 Inactive 자동 전환 시간. 초기 구현에서 `tentative_expiry_days`(1..=90)였으나 aeab5f5에서 `hours`/1..=12로 개명·축소. 레코드는 보존, 억제 효과만 해제 |
 | `observation_timeout_secs` | u8 | 10 | 5..=15 | **(aeab5f5)** 롤백 관측 pending flag 유지 시간(초). BS/모드 전환 관찰이 이 시간 내에 재시도로 이어져야 Tentative 등록 |
+
+> [!NOTE]
+> `kor_syllable_threshold`·`eng_word_min_length`·`suppress.english_word`·`suppress.complete_syllable` 은 `rules` 에서만 쓴다.
+> 억제 단어, 역방향 사용자 사전, 시간 창, 되돌림 관찰은 두 방법에 모두 적용된다.
 
 > [!NOTE]
 > `forward`/`reverse` 방향 판정의 IME 관측 관점은
@@ -968,7 +974,18 @@ struct SpecialCharCategory {
 | `Confirmed` | 사용자가 GUI에서 Confirm 버튼으로 확정한 엔트리 | 있음 |
 | `Inactive` | 만료·수동 비활성화된 엔트리 (레코드 보존, 감사용) | 없음 |
 
-### 8A.3 등록 시점 — "재시도(retrigger)" 모델
+### 8A.3 등록 시점
+
+**되돌리기로 등록.** Ctrl+Z 나 Backspace 로 교정을 되돌리면(`src/auto_typefix/undo.rs` `FixUndo`) 그 낱말이 끝날 때 낱말 전체를
+Tentative 로 등록한다(`LearningWord`). 교정이 난 앞부분만 적으면 그렇게 시작하는 다른 낱말까지 막힌다(`dks`=안 이 `안녕`·`안에` 등을
+막았다). 치는 중인 글이 등록한 낱말의 앞부분이면 갈라질 때까지 판정을 미룬다(`may_become_suppressed`).
+
+Backspace 는 다음 한 번이 교정된 글까지 지우게 될 때 지우는 대신 되돌린다. 교정 뒤 15번(`BACKSPACE_UNDO_LIMIT`)까지이고, 누르고 있는
+Backspace(반복 표시나 80ms 안)·10초 넘는 쉼·클릭·커서 이동 뒤에는 되돌리지 않는다. 한/영 상태도 교정 전으로 돌린다.
+
+모델 교정은 되돌린 횟수(`times_undone`, 많아도 3)만큼 문턱을 올린다. 억제가 풀린(Inactive) 기록도 센다.
+
+**재시도로 등록.** 지우고 한/영을 바꿔 다시 친 경우다.
 
 초기 구현(4315dce)은 롤백 시점 즉시 등록이었으나, aeab5f5에서
 **동일 ASCII의 두 번째 AutoTypeFix 트리거 시점**으로 변경되었다.

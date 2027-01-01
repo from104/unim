@@ -1,11 +1,28 @@
 //! 역방향 (한글모드 → 영문) 오타 감지
 
-use crate::config::AutoTypeFixConfig;
+use crate::config::{AutoTypeFixConfig, Config, InputCategory};
+use crate::typefix::KoreanSimulator;
 use crate::typefix_blacklist::{BlacklistGate, Direction};
 use crate::typefix_userdict::UserDictGate;
 
 use super::buffer::KeystrokeBuffer;
 use super::{AtfOutcome, AtfSuppressReason, AutoTypeFixResult, DICTIONARY};
+
+/// 이보다 짧은 영어 낱말은 바른 한글을 치는 도중의 글쇠와 자주 겹친다(`dud` = `영`, `ahem` = `모드`).
+const AMBIGUOUS_BELOW: usize = 5;
+
+/// 한글을 바르게 치는 도중의 모습인가: 온전한 음절뿐이거나, 끝에 다음 음절의 첫소리 하나가 더 있다.
+/// 여러 글쇠가 자모 하나가 된 것(안마태의 `ㅃ`)과 같은 자모를 거듭 친 것(`ㅌㅌㅌ`)도 한글로 본다.
+fn reads_as_korean(text: &str) -> bool {
+    let mut chars = text.chars();
+    if let Some(first) = chars.next()
+        && chars.all(|c| c == first)
+    {
+        return true;
+    }
+    let body = text.strip_suffix(|c| ('ㄱ'..='ㅎ').contains(&c)).unwrap_or(text);
+    !body.is_empty() && body.chars().all(|c| ('가'..='힣').contains(&c))
+}
 
 /// 역방향: 한글모드에서 영문 오타 감지
 ///
@@ -22,6 +39,39 @@ pub fn check_reverse_outcome(
     english_layout: &str,
     blacklist: &dyn BlacklistGate,
     user_dict: &dyn UserDictGate,
+) -> AtfOutcome {
+    check_reverse_outcome_impl(buffer, config, korean_layout, english_layout, blacklist, user_dict, || {
+        Box::new(KoreanSimulator::from_layouts(korean_layout, english_layout))
+    })
+}
+
+/// [`check_reverse_outcome`] 과 같되, 한글 읽기를 엔진과 같은 설정으로 만든다. 프런트엔드는 이쪽을 쓴다.
+pub fn check_reverse_outcome_for_config(
+    buffer: &KeystrokeBuffer,
+    atf_config: &AutoTypeFixConfig,
+    config: &Config,
+    blacklist: &dyn BlacklistGate,
+    user_dict: &dyn UserDictGate,
+) -> AtfOutcome {
+    check_reverse_outcome_impl(
+        buffer,
+        atf_config,
+        &config.engine.korean.layout,
+        &config.engine.english.layout,
+        blacklist,
+        user_dict,
+        || KoreanSimulator::cached(config),
+    )
+}
+
+fn check_reverse_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
+    buffer: &KeystrokeBuffer,
+    config: &AutoTypeFixConfig,
+    korean_layout: &str,
+    english_layout: &str,
+    blacklist: &dyn BlacklistGate,
+    user_dict: &dyn UserDictGate,
+    make_sim: impl FnOnce() -> S,
 ) -> AtfOutcome {
     if !config.reverse || buffer.len() < 2 {
         return AtfOutcome::NoMatch;
@@ -67,6 +117,13 @@ pub fn check_reverse_outcome(
         if !DICTIONARY.contains(lower.as_str()) {
             return AtfOutcome::NoMatch;
         }
+        // 짧은 낱말은 한글로 읽히지 않을 때만 고친다. 아니면 `영화` 를 치다가 `dud화` 가 된다.
+        if config.suppress.complete_syllable
+            && eng.len() < AMBIGUOUS_BELOW
+            && (buffer.word.locked || reads_as_korean(&make_sim().convert(&eng)))
+        {
+            return AtfOutcome::NoMatch;
+        }
     }
 
     // 화면에 있는 글자 수 = committed 한글 음절 + preedit(있으면 1)
@@ -91,6 +148,8 @@ pub fn check_reverse_outcome(
         // (음절 모드 또는 확정 섞임)이거나 word 모드가 아니면 false → 기존 삭제 경로 바이트 동일.
         replace_composition: buffer.word_mode && buffer.committed_chars == 0,
         at_boundary: false,
+        mode_after: InputCategory::English,
+        committed_before_key: None,
     })
 }
 

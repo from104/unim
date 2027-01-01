@@ -31,7 +31,8 @@
     {"key": "BackSpace", "expect": {"rendered": "값 꽊 의 "}},
     {"keys": ["y", "o", "t", "a", "space"], "expect": {"rendered": "값 꽊 의 뤘 "}}
    ]},
-  {"name": "galma-p3-atf-undo", "layout": "ko_3bul_p3", "korean": false, "field": "core.plain", "desc": "3-P3: 영문으로 친 한글을 고친 직후 Ctrl+Z 로 친 글이 돌아오는가",
+  {"name": "galma-p3-atf-undo", "layout": "ko_3bul_p3", "korean": false, "field": "core.plain", "config": {"auto_typefix_rollback_detection": "false"}, "desc": "3-P3: 영문으로 친 한글을 고친 직후 Ctrl+Z 로 친 글이 돌아오는가(옛 규칙)",
+   "config": {"auto_typefix_method": "rules"},
    "steps": [
     {"keys": ["o", "k", "space", "j", "f", "s", "h", "e"], "expect": {"rendered": "ok 안녀"}},
     {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok jfshe"}},
@@ -39,7 +40,7 @@
    ]},
   {"name": "galma-sin3-2015-atf-reverse", "layout": "ko_3bul_sin3_2015", "korean": true, "field": "core.plain", "desc": "신세벌식 2015: 한글 모드로 친 hello 가 영문으로 고쳐지는가",
    "steps": [
-    {"keys": ["m", "f", "s", "space", "h", "e", "l", "l", "o"], "expect": {"preedit": "", "rendered": "한 hello"}},
-    {"keys": ["space", "o", "k", "space"], "expect": {"rendered": "한 hello ok "}}
+    {"keys": ["m", "f", "s", "space", "h", "e", "l", "l", "o", "space"], "expect": {"preedit": "", "rendered": "한 hello "}},
+    {"keys": ["o", "k", "space"], "expect": {"rendered": "한 hello ok "}}
    ]}
 ]

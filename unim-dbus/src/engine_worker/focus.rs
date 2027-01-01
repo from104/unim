@@ -7,7 +7,8 @@ use unim::auto_typefix::KeystrokeBuffer;
 use unim::config::Config;
 use unim::input_engine::InputEngine;
 use unim::unim_log;
-use super::atf_undo::{RecentCorrection, UndoState};
+use super::atf_undo::RecentCorrection;
+use unim::auto_typefix::FixUndo;
 use super::clock::mono_ms;
 use super::snippet_host::apply_snippet_host;
 use super::word_gate::{WordGateVerdict, apply_word_gate, context_word_gate_verdict, extract_app_id, log_word_gate};
@@ -137,7 +138,7 @@ pub(super) fn handle_focus_in(
     app_modes: &mut HashMap<String, unim::config::InputCategory>,
     context_windows: &mut HashMap<u32, String>,
     keystroke_buffers: &mut HashMap<u32, KeystrokeBuffer>,
-    undo_states: &mut HashMap<u32, UndoState>,
+    undo_states: &mut HashMap<u32, FixUndo>,
     recent_corrections: &mut HashMap<u32, Vec<RecentCorrection>>,
     config: &Config,
     context_id: u32,
@@ -231,7 +232,7 @@ pub(super) fn handle_focus_in(
 pub(super) fn apply_content_type(
     contexts: &mut HashMap<u32, InputEngine>,
     keystroke_buffers: &mut HashMap<u32, KeystrokeBuffer>,
-    undo_states: &mut HashMap<u32, UndoState>,
+    undo_states: &mut HashMap<u32, FixUndo>,
     recent_corrections: &mut HashMap<u32, Vec<RecentCorrection>>,
     context_id: u32,
     purpose: u32,

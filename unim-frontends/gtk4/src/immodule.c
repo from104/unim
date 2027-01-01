@@ -95,6 +95,13 @@ struct _UnimIMContext {
     gint64 autofix_drop_until;       /* reset 으로 끈 신호 대기 창의 늦은 교체 신호 1건을 버리는 마감 */
     guint autofix_replay_id;         /* 보류 키 재처리 timeout source (키 하나씩) */
     gint64 autofix_expect_until;     /* 교체 신호를 기다리는 마감(monotonic us). 0 이면 없음 */
+    /* 교정이 넣은 글자 수와, 그 자리부터 지금까지 문서에 들어간 글자 수. 조합이 없을 때의 BackSpace 는
+     * 앱에 바로 넘기지만, 교정된 글까지 지울 차례면 데몬에 보내 친 글로 되돌리게 한다. 되돌릴지는 데몬이
+     * 정한다. 0 이면 지켜볼 교정이 없다. */
+    glong autofix_fixed_chars;
+    glong autofix_page_chars;
+    gint64 autofix_last_key;         /* 마지막으로 키를 받은 시각(monotonic us) */
+    gboolean autofix_undoing;        /* 마지막으로 보낸 글쇠가 BackSpace·Ctrl+Z: 이때 오는 교체는 되돌리기다 */
     GQueue *autofix_queued;          /* 체인 중 도착한 교체 요청(UnimAutofixReq), 체인 뒤에 순서대로 적용 */
 
     /* 데몬 popup 세션 활성 여부 (Show*Popup* 시그널 → TRUE, HidePopup → FALSE).
@@ -775,14 +782,20 @@ on_commit_text(const gchar *text, gpointer user_data)
          * 비우지 않으면 확정된 글자가 조합창에 한 번 더 보이고, FocusOut 로컬 폴백이
          * 중복 커밋할 수 있다. 글자가 다르면(이모지·한자 팝업 클릭, 늦게 온 Reset 메아리)
          * 조합창을 건드리지 않는다 — 기존 동작 그대로. */
+        /* 조합 글자가 그대로 확정된 것이 아니면(음성·팝업) 데몬도 되돌리기를 버린다. */
+        gboolean own = FALSE;
         if (unim->dbus_ctx && unim_dbus_is_composing(unim->dbus_ctx)) {
             gchar *shown = unim_dbus_get_preedit(unim->dbus_ctx);
+            own = g_strcmp0(text, shown) == 0;
             if (shown && shown[0] != '\0' && g_str_has_prefix(text, shown)) {
                 unim_dbus_set_preedit_cache(unim->dbus_ctx, "");
                 unim_emit_preedit(unim, "");
             }
             g_free(shown);
         }
+        unim->autofix_page_chars += g_utf8_strlen(text, -1);
+        if (!own)
+            unim->autofix_fixed_chars = 0;
         g_signal_emit_by_name(context, "commit", text);
     }
 }
@@ -881,6 +894,15 @@ unim_autofix_apply(UnimIMContext *unim, guint delete_chars, const gchar *commit_
         UNIM_DEBUG("AutoTypeFix 무시: 포커스 없음");
         return;
     }
+
+    unim->autofix_page_chars = commit_text ? g_utf8_strlen(commit_text, -1) : 0;
+    unim->autofix_fixed_chars = unim->autofix_page_chars
+        + (preedit_text ? g_utf8_strlen(preedit_text, -1) : 0);
+    if (commit_text && g_str_has_suffix(commit_text, " "))
+        unim->autofix_fixed_chars--;
+    if (unim->autofix_undoing)
+        unim->autofix_fixed_chars = 0;
+    unim->autofix_undoing = FALSE;
 
     /* 커서 앞의 글자를 삭제 */
     gboolean deleted = FALSE;
@@ -1351,6 +1373,8 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         g_signal_emit_by_name(context, "retrieve-surrounding", &handled);
     }
 
+    unim->autofix_last_key = g_get_monotonic_time();
+
     /* 키 정보 추출 (GDK 4.4+ 접근자) */
 #if GTK_CHECK_VERSION(4, 4, 0)
     guint keyval = gdk_key_event_get_keyval(event);
@@ -1514,6 +1538,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
      * 화살표/Esc/Home/End/PgUp/PgDn 이 popup 으로 가지 않고 앱에 전달된다.
      * ATF 토글 핫키(Shift+F9 등)도 우회 대상에서 제외 — idle 에서 누르는 것이
      * 정상 사용이라 여기서 걸리면 데몬에 영영 도달하지 못한다. */
+    gboolean at_fix = FALSE;
     if (!is_atf_hotkey && !unim_dbus_is_composing(unim->dbus_ctx) && !unim->popup_active) {
         /* 기능키 (F1~F12, 단 F9은 한자키로 위에서 처리됨) */
         if (keyval >= GDK_KEY_F1 && keyval <= GDK_KEY_F12) {
@@ -1521,6 +1546,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         }
         /* 방향키 */
         if (keyval >= GDK_KEY_Left && keyval <= GDK_KEY_Down) {
+            unim->autofix_fixed_chars = 0;
             unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             return FALSE;
         }
@@ -1528,6 +1554,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         if (keyval == GDK_KEY_Home || keyval == GDK_KEY_End ||
             keyval == GDK_KEY_Page_Up || keyval == GDK_KEY_Page_Down ||
             keyval == GDK_KEY_Insert || keyval == GDK_KEY_Delete) {
+            unim->autofix_fixed_chars = 0;
             if (keyval != GDK_KEY_Insert) {
                 unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             }
@@ -1544,8 +1571,13 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
          *  DBus 라운드트립 후 전파가 끊김. Escape와 동일 패턴으로 조기 바이패스) */
         /* Shift 만 누른 BackSpace 는 데몬에 보낸다 — 상용구 되돌리기 키(Shift+Backspace)다.
          * 엔진이 소비하지 않으면 FALSE 로 돌아와 앱이 그대로 처리한다. */
-        if (keyval == GDK_KEY_BackSpace &&
-            (state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK)) == GDK_SHIFT_MASK) {
+        guint bs_mods = state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK);
+        at_fix = keyval == GDK_KEY_BackSpace && bs_mods == 0
+            && unim->autofix_fixed_chars > 0
+            && unim->autofix_page_chars <= unim->autofix_fixed_chars;
+        if (keyval == GDK_KEY_BackSpace && bs_mods == 0)
+            unim->autofix_page_chars--;
+        if (at_fix || (keyval == GDK_KEY_BackSpace && bs_mods == GDK_SHIFT_MASK)) {
             /* 아래 DBus 경로로 진행 */
         } else if (keyval == GDK_KEY_BackSpace ||
             keyval == GDK_KEY_Return ||
@@ -1554,6 +1586,10 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
             keyval == GDK_KEY_Tab ||
             keyval == GDK_KEY_ISO_Left_Tab ||
             keyval == GDK_KEY_KP_Tab) {
+            /* 교정된 글을 지우거나 줄을 바꾸면 되돌릴 자리가 없다. */
+            if (keyval != GDK_KEY_BackSpace || bs_mods != 0
+                || unim->autofix_page_chars < unim->autofix_fixed_chars)
+                unim->autofix_fixed_chars = 0;
             unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             return FALSE;
         }
@@ -1571,8 +1607,10 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
 
     /* DBus를 통해 키 처리 */
     UnimDbusKeyResult result;
+    unim->autofix_undoing = keyval == GDK_KEY_BackSpace || unim->autofix_undo_preedit != NULL;
     if (!unim_dbus_process_key(unim->dbus_ctx, keyval, evdev_code, mod_state, &result)) {
         UNIM_DEBUG("DBus 키 처리 실패");
+        unim->autofix_undoing = FALSE;
         return FALSE;
     }
 
@@ -1580,6 +1618,10 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
                result.consumed,
                unim_mask(unim, result.preedit),
                unim_mask(unim, result.commit));
+
+    /* 데몬이 되돌리지 않은 BackSpace 다음부터는 다시 앱에 바로 넘긴다. */
+    if (at_fix && !result.consumed)
+        unim->autofix_fixed_chars = 0;
 
     /* 선택 영역 삭제 처리
      * commit 도 preedit 도 없는 "빈 소비 키"(팝업 열림·내비·Esc·한/영 전환 등)는
@@ -1617,6 +1659,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
 
     /* 커밋 처리 */
     if (result.commit && strlen(result.commit) > 0) {
+        unim->autofix_page_chars += g_utf8_strlen(result.commit, -1);
         UNIM_DEBUG("커밋: %s", unim_mask(unim, result.commit));
         g_signal_emit_by_name(context, "commit", result.commit);
     }
@@ -1677,6 +1720,7 @@ unim_im_context_focus_out(GtkIMContext *context)
 
     /* XTest 폴백 교체 상태를 먼저 버린다(타이머·보류 키가 다른 창으로 새지 않게). */
     unim_autofix_cancel(unim);
+    unim->autofix_fixed_chars = 0;
 
     /* 1. 조합 중인 글자를 커밋 */
     if (unim->dbus_ctx) {
@@ -1717,6 +1761,10 @@ unim_im_context_do_reset(UnimIMContext *unim)
 
     UNIM_DEBUG("reset 호출");
 
+    /* 마지막 키에서 오래 지난 reset 은 커서를 옮긴 것이다. 데몬의 SELF_RESET_WINDOW(400ms) 와 같다. */
+    if (g_get_monotonic_time() - unim->autofix_last_key > 400 * 1000)
+        unim->autofix_fixed_chars = 0;
+
     /* 진행 중인 XTest 교체 체인과 보류 키는 건드리지 않는다. 포커스는 그대로이고 이미 나간
      * 주입 BS 가 돌아오므로 체인을 끝까지 가게 둔다(버리면 새 커서 자리 글자를 지운다). */
 
@@ -1726,6 +1774,7 @@ unim_im_context_do_reset(UnimIMContext *unim)
 
         if (commit && strlen(commit) > 0) {
             UNIM_DEBUG("reset 커밋: %s", unim_mask(unim, commit));
+            unim->autofix_page_chars += g_utf8_strlen(commit, -1);
             g_signal_emit_by_name(context, "commit", commit);
         }
         g_free(commit);

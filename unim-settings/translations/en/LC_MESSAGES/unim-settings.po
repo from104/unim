@@ -439,6 +439,18 @@ msgstr "Observation timeout"
 msgid "옵션"
 msgstr "Options"
 
+msgid "모델 교정"
+msgstr "Model correction"
+
+msgid "작은 모델이 낱말마다 한글인지 영어인지 가립니다. 이 컴퓨터 안에서만 돌고 친 글을 밖으로 보내지 않습니다. 끄면 영어 사전과 음절 수로 정하는 규칙 교정을 씁니다."
+msgstr "A small model decides whether each word is Korean or English. It runs only on this computer and never sends what you type. Turn it off to use rule correction, which goes by an English dictionary and syllable counts."
+
+msgid "한/영 키 없이 쓰기"
+msgstr "Type without the Korean/English key"
+
+msgid "스페이스로 낱말을 끝낼 때마다 더 그럴듯한 언어로 맞춥니다. 두벌식에서 잘 맞고, 한 글자 낱말이나 한글과 영어가 자주 섞이는 글에서는 틀릴 수 있습니다. 한/영 키도 그대로 쓸 수 있습니다."
+msgstr "Each time you finish a word with Space, it is set to the likelier language. Works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. The Korean/English key still works."
+
 msgid "영어 단어는 교정 건너뛰기"
 msgstr "Skip correction for English words"
 
@@ -451,14 +463,11 @@ msgstr "Skip correction for complete syllables"
 msgid "이미 완성된 한글 음절은 교정 대상에서 제외합니다."
 msgstr "Already-complete Hangul syllables are excluded from correction."
 
-msgid "되돌리기(롤백) 감지"
-msgstr "Rollback Detection"
+msgid "개인 학습"
+msgstr "Personal learning"
 
-msgid "사용자가 교정을 되돌리면 학습해 재교정을 막습니다."
-msgstr "Learns when you undo a correction to avoid re-correcting it."
-
-msgid "되돌리기 감지"
-msgstr "Rollback detection"
+msgid "교정을 되돌리면 그 낱말을 이 컴퓨터에 적어 두고 다시 고치지 않습니다. 모델 교정은 이 기록을 보고 같은 낱말을 더 조심해서 고칩니다. 비밀번호 칸에서 친 글은 적지 않습니다."
+msgstr "When you undo a correction, the word is saved on this computer and is not corrected again. Model correction also uses this record to be more careful with the same word. Nothing typed in password fields is saved."
 
 msgid "자동 교정 사전 사용"
 msgstr "Use Auto-correction Dictionary"
@@ -1422,8 +1431,8 @@ msgstr "Longer typo-correction detection time"
 msgid "이 프리셋 적용"
 msgstr "Apply this preset"
 
-msgid "임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다."
-msgstr "Sets the threshold, word length and detection window at once. Fine-tune them under 'Advanced settings' below."
+msgid "임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다. 옛 규칙을 쓸 때만 듣습니다."
+msgstr "Sets the threshold, word length and detection window at once. Fine-tune them under 'Advanced settings' below. Only used by the older rules."
 
 msgid "입력"
 msgstr "Input"

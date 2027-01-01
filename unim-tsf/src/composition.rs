@@ -603,9 +603,11 @@ impl CompositionManager {
                 composition: composition.clone(),
             };
             let session_intf: ITfEditSession = session.into();
+            self.edit_failed.set(false);
             unsafe {
-                let _ =
+                let r =
                     context.RequestEditSession(tid, &session_intf, TF_ES_READWRITE | TF_ES_SYNC);
+                self.note_edit_result("end_composition_with_text", &r);
             }
         }
         self.composition = None;

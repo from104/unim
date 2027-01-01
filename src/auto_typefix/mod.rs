@@ -5,18 +5,24 @@
 //! - 순방향 (영어모드→한글): keycode → 한글 조합 시뮬 → 완성 음절 수 기준 트리거
 //! - 역방향 (한글모드→영문): keycode → 영문 복원 → 사전 매칭 + 길이 기준 트리거
 //!
+//! - 모델 판정(`judged`, 기본): 두 방향 모두 [`crate::lang_judge`] 가 낱말의 언어를 가려 정한다. 위 두 규칙은
+//!   `engine.auto_typefix.method = "rules"` 일 때 쓴다.
+//!
 //! 트리거 시: 화면의 기존 문자를 삭제하고 교정 결과를 commit.
 
 use std::collections::HashSet;
 
 use std::sync::LazyLock;
 
+use crate::config::InputCategory;
 use crate::keycode::{KeyCode, ModifierState};
 
 mod buffer;
 mod dictionary;
 mod forward;
+mod judged;
 mod reverse;
+mod undo;
 
 #[cfg(test)]
 mod tests;
@@ -27,7 +33,9 @@ pub use forward::{
     check_forward, check_forward_boundary_outcome, check_forward_boundary_outcome_for_config,
     check_forward_for_config, check_forward_outcome, check_forward_outcome_for_config,
 };
-pub use reverse::{check_reverse, check_reverse_outcome};
+pub use judged::{check, is_boundary_key, note_other_key, takes_key};
+pub use undo::{BACKSPACE_UNDO_LIMIT, BackspaceStep, FixUndo, LearningWord, UndoneWord};
+pub use reverse::{check_reverse, check_reverse_outcome, check_reverse_outcome_for_config};
 
 /// 영어 사전 (`include_str`! 임베드)
 static ENGLISH_WORDS: &str = include_str!("../data/english_words.txt");
@@ -53,7 +61,7 @@ pub struct AutoTypeFixResult {
     pub commit_text: String,
     /// 전체 교정 텍스트 (되돌리기용)
     pub corrected: String,
-    /// 원래 텍스트 (되돌리기용)
+    /// 원래 텍스트 (되돌리기용). 한글 상태의 모델 판정은 여기에 친 글쇠의 영문을 담는다.
     pub original: String,
     /// preedit을 비워야 하는지
     pub clear_preedit: bool,
@@ -72,6 +80,23 @@ pub struct AutoTypeFixResult {
     /// `replay_keys` 는 비어 있다 — 마지막 음절을 조합으로 이어 가지 않고 확정한다. 경계 키
     /// (공백)는 이 결과에 들어 있지 않으므로 호출자가 교정 텍스트 뒤에 붙여야 한다.
     pub at_boundary: bool,
+    /// 교정 뒤의 입력 상태. 영어 뒤에 조사를 붙인 낱말을 한글 상태에서 고치면 한글 그대로다.
+    pub mode_after: InputCategory,
+    /// 방금 누른 키가 만든 확정문을 빼고 문서에 확정돼 있는 글자 수. 한글 상태의 모델 판정만 채운다.
+    pub committed_before_key: Option<u32>,
+}
+
+impl AutoTypeFixResult {
+    /// 학습형 억제(블랙리스트·재트리거)에 쓰는 글쇠 글자열.
+    #[must_use]
+    pub fn typed_keys(&self) -> &str {
+        // 규칙 판정의 역방향은 `original` 을 비워 두고, 교정문이 곧 친 글쇠다.
+        if self.original.is_empty() {
+            &self.corrected
+        } else {
+            &self.original
+        }
+    }
 }
 
 impl std::fmt::Debug for AutoTypeFixResult {
@@ -85,6 +110,8 @@ impl std::fmt::Debug for AutoTypeFixResult {
             .field("replay_keys_len", &self.replay_keys.len())
             .field("replace_composition", &self.replace_composition)
             .field("at_boundary", &self.at_boundary)
+            .field("mode_after", &self.mode_after)
+            .field("committed_before_key", &self.committed_before_key)
             .finish()
     }
 }

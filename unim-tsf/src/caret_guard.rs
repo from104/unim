@@ -100,6 +100,35 @@ pub fn note_key() {
     PACE.with(|p| p.set(p.get().next(now)));
 }
 
+/// 지금 처리하는 글쇠를 가리키는 표. 한 글쇠가 `OnTestKeyDown`·`OnKeyDown` 으로 여러 번 와도 같다.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyStamp {
+    /// 메시지 시각. 15ms 안팎으로 뭉쳐 서로 다른 글쇠가 같을 수 있다.
+    pub time: u32,
+    /// 지금까지 뗀 글쇠 수. 시각이 같은 두 글쇠를 가른다.
+    pub releases: u32,
+    /// 누르고 있어 저절로 반복된 글쇠인가
+    pub repeated: bool,
+}
+
+thread_local! {
+    static KEY: Cell<KeyStamp> = const { Cell::new(KeyStamp { time: 0, releases: 0, repeated: false }) };
+}
+
+/// 글쇠를 눌렀다.
+pub fn note_key_down(repeated: bool) {
+    KEY.with(|k| k.set(KeyStamp { repeated, ..k.get() }));
+}
+
+/// 글쇠를 뗐다.
+pub fn note_key_up() {
+    KEY.with(|k| k.set(KeyStamp { releases: k.get().releases.wrapping_add(1), ..k.get() }));
+}
+
+pub fn key_stamp() -> KeyStamp {
+    KeyStamp { time: unsafe { GetMessageTime() }.cast_unsigned(), ..KEY.with(Cell::get) }
+}
+
 /// 방금 친 트리거 `chars` 글자가 시간 제한 안에 이어졌는가.
 pub fn trigger_in_time(chars: usize) -> bool {
     PACE.with(|p| p.get().trigger_in_time(chars))
