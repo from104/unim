@@ -105,7 +105,7 @@ impl App {
                 erased += self.text.pop().map_or(0, char::len_utf8);
             }
             if self.wayland {
-                assert_eq!(resp.auto_typefix_bytes, u32::try_from(erased).ok(), "지울 바이트 수: {} {:?}", self.text, resp.auto_typefix);
+                assert_eq!(resp.auto_typefix_bytes, u32::try_from(erased).ok(), "지울 바이트 수");
             }
             self.text.push_str(commit);
             self.preedit.clone_from(preedit);

@@ -420,10 +420,7 @@ impl WorkerState {
         let snippet_mark = engine.snippet_mark();
         let pull_retract = engine.take_pull_retract();
         if pull_retract > 0 {
-            self.keystroke_buffers
-                .entry(context_id)
-                .or_default()
-                .interrupt_word();
+            self.keystroke_buffers.entry(context_id).or_default().interrupt_word();
         }
 
         // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
@@ -465,8 +462,9 @@ impl WorkerState {
         // 이 프레임의 확정(트리거 글자 포함)과 preedit 을 억제하고(`(Some(""), None)`),
         // delete_chars 는 그대로 나간다(문서에 이미 있는 글자 수).
         // 약어·내용은 로그에 남기지 않고 글자 수만 남긴다.
-        let snippet_bytes =
-            snip.and_then(|r| self.emit_snippet_replacement(context_id, &r, &mut step));
+        let auto_typefix_bytes = snip
+            .and_then(|r| self.emit_snippet_replacement(context_id, &r, &mut step))
+            .or(step.fix_bytes);
         if pull_retract > 0 {
             emit_pull_replacement(engine, pull_retract, &mut step);
         }
@@ -481,7 +479,6 @@ impl WorkerState {
             engine.mark_surrounding_stale();
         }
 
-        let auto_typefix_bytes = snippet_bytes.or(step.fix_bytes);
         ControlFlow::Continue(self.build_response(
             engine,
             context_id,

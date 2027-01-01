@@ -168,18 +168,20 @@ async fn ctrl_z_goes_to_the_app_when_the_corrected_word_is_not_at_the_cursor() {
 /// 순수 Wayland 는 지울 글을 바이트로 센다. 한글과 공백이 섞여도 정확해야 한다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ctrl_z_on_wayland_sends_the_exact_byte_count() {
+    async fn byte_signals(sig: &mut MessageStream) -> Vec<(u32, String, String)> {
+        let msgs = drain(sig).await;
+        assert!(msgs.iter().all(|m| member(m) != "AutoTypefixApply"), "글자 수로 보내면 추정해 지운다");
+        msgs.iter()
+            .filter(|m| member(m) == "AutoTypefixApplyBytes")
+            .map(|m| m.body().deserialize().expect("본문"))
+            .collect()
+    }
     let (p, path, mut sig) = setup(InputCategory::English, None).await;
     p.ic_call(&path, "FocusIn", &("unim-wayland",)).await.expect("FocusIn");
     p.type_keys(&path, &[T, H, R, O, SPACE]).await;
-    assert_eq!(atf_signals(&mut sig).await.len(), 1);
+    assert_eq!(byte_signals(&mut sig).await, vec![(4, "소개 ".to_string(), String::new())]);
     assert!(ctrl_z(&p, &path).await.0);
-    let bytes: Vec<(u32, String, String)> = drain(&mut sig)
-        .await
-        .iter()
-        .filter(|m| member(m) == "AutoTypefixApplyBytes")
-        .map(|m| m.body().deserialize().expect("본문"))
-        .collect();
-    assert_eq!(bytes, vec![(7, "thro ".to_string(), String::new())]);
+    assert_eq!(byte_signals(&mut sig).await, vec![(7, "thro ".to_string(), String::new())]);
 }
 
 /// 키패드 자판의 `-`: 조합 중이면 마지막 누름을 되돌리고, 조합이 없으면 `(1, "", "")` 로 앱에

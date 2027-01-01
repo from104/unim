@@ -427,7 +427,7 @@ impl InputContextHandler {
                 preedit_text.chars().count()
             );
             if let Some(delete_bytes) = response.auto_typefix_bytes {
-                // 순수 Wayland 상용구 교체: 바이트 수를 정확히 실은 전용 시그널(이중 발행 없음).
+                // 순수 Wayland 상용구·오타 교정 교체: 바이트 수를 정확히 실은 전용 시그널(이중 발행 없음).
                 Self::auto_typefix_apply_bytes(
                     signal_ctx,
                     delete_bytes,
