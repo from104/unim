@@ -1134,7 +1134,7 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 | GNOME Wayland | ✅ | ✅ | 팝업은 GNOME 확장이 그린다 |
 | GNOME X11 | ✅ | ✅ | 팝업은 `unim-popup-service` |
 | X11 의 KDE Plasma 5.x·XFCE·MATE·Cinnamon·LXDE | ✅ | ✅ | 팝업은 `unim-popup-service` |
-| KDE Plasma 6 Wayland | ✅ (0.5.1 부터) | ⚠️ 쓸 수 없음 | 시스템 설정의 가상 키보드에서 UNIM 을 고른다 |
+| KDE Plasma 6 Wayland | ✅ (0.5.1 부터) | ❌ 쓸 수 없음 | 시스템 설정의 가상 키보드에서 UNIM 을 고른다 |
 | Sway·labwc (Wayland) | ✅ | ❌ 쓸 수 없음 | `input-method-v2` 로 입력한다 |
 | Hyprland·river 등 (Wayland) | ⚠️ 확인하지 않음 | ❌ 쓸 수 없음 | `input-method-v2` 를 지원하는 컴포지터라야 한다 |
 | KDE Plasma 5.x Wayland | ❌ 지원하지 않음 | ❌ | X11 세션을 쓴다 |

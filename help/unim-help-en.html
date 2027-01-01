@@ -407,14 +407,14 @@ export XMODIFIERS="@im=unim"
 </div>
 <p><strong>Single source of truth</strong>: regardless of environment, the daemon's <code>PopupRender</code> payload (cells, header, footer, tabs, highlight) is the single view-model delivered to all renderers. Only the rendering implementation differs.</p>
 <p><strong>Outside-click dismiss</strong>: clicking outside the popup closes it, and the click event is passed through to the window below. If a popup closes unexpectedly, this is intended behavior — see <a href="#troubleshooting">troubleshooting</a>.</p>
-<p><strong>Wayland other than GNOME</strong>: typing Korean works, but the Hanja, special-character and emoji popups and the voice bar cannot be relied on yet. The released packages lack the <code>gtk4-layer-shell</code> feature needed to place a window next to the cursor. On Sway the popup closes as soon as it opens. Use an X11 session or GNOME if you need the popups. For each environment, see <a href="#troubleshooting--g-environment-matrix">troubleshooting §G environment matrix</a>.</p>
+<p><strong>Wayland other than GNOME</strong>: typing Korean works, but the Hanja, special-character and emoji popups and the voice bar cannot be relied on yet. The released packages lack the <code>gtk4-layer-shell</code> feature needed to place a window without taking the focus. On Sway the popup closes as soon as it opens. Use an X11 session or GNOME if you need the popups. For each environment, see <a href="#troubleshooting--g-environment-matrix">troubleshooting §G environment matrix</a>.</p>
 <hr />
 <h3 id="user-guide--3-per-environment-setup">3. Per-environment setup</h3>
 <p><strong>🐧 Linux</strong> — which path UNIM takes depends on your desktop environment and the app's toolkit.</p>
 <div class="tablewrap"><table><thead><tr><th>Environment</th><th>Install method</th><th>IM module</th><th>Popup owner</th><th>Watch out for</th></tr></thead><tbody>
 <tr><td><strong>X11 + GTK apps</strong></td><td><code>GTK_IM_MODULE=unim</code></td><td>gtk3/gtk4 IM module</td><td><code>unim-popup-service</code> (GTK4, D-Bus auto-activation)</td><td>—</td></tr>
 <tr><td><strong>X11 + Qt apps</strong></td><td><code>QT_IM_MODULE=unim</code></td><td>qt5/qt6 IM plugin</td><td>Same</td><td>On Plasma, prefer Qt mode</td></tr>
-<tr><td><strong>X11 + legacy (Emacs, xterm)</strong></td><td><code>XMODIFIERS=@im=unim</code></td><td>xim frontend</td><td>XIM's own Xft popup</td><td>over-the-spot mode</td></tr>
+<tr><td><strong>X11 + legacy (Emacs, xterm)</strong></td><td><code>XMODIFIERS=@im=unim</code></td><td>xim frontend</td><td><code>unim-popup-service</code></td><td>The XIM frontend draws the composing text itself in a small window (over-the-spot)</td></tr>
 <tr><td><strong>GNOME + Wayland</strong></td><td>Enable GNOME extension</td><td>(apps speak text-input-v3 directly)</td><td>GNOME Extension</td><td>IBus removal mandatory</td></tr>
 <tr><td><strong>KDE Plasma 6 + Wayland</strong></td><td>System Settings → Keyboard → Virtual Keyboard → <strong>UNIM</strong></td><td>wayland (input-method-v1)</td><td>Not available yet (§2.5)</td><td>KWin starts the input method itself and grants the protocol only to that process</td></tr>
 <tr><td><strong>Sway/Hyprland (Wayland)</strong></td><td>env vars + Wayland frontend</td><td>wayland</td><td>Not available yet (§2.5)</td><td>Compositor must support input-method-v2</td></tr>
@@ -665,11 +665,12 @@ Digit 1   만세 大韓民國| 만만세
 <p>The ◀ / ▶ page buttons and right-click work the same in the GNOME extension and the popup service.</p>
 <ul>
 <li><strong>Right-click on a Hanja candidate</strong>: toggles its ★ bookmark, the same as Space on the keyboard.</li>
+<li>⚠️ On GNOME Wayland, clicking a candidate from the second page on selects the one at the same place on the first page (a known defect in 0.5.3). Use the keyboard from the second page on.</li>
 <li>In the special-character and emoji popups, right-click has no function.</li>
 </ul>
 <h5 id="user-guide--bookmarks-">Bookmarks ☆/★</h5>
 <p>You can star frequently used Hanja. With a candidate focused, <strong>Space</strong> toggles ☆ (unbookmarked) ↔ ★ (bookmarked).</p>
-<p>The <code>HanjaCandidatesReordered</code> DBus signal refreshes every open popup across GTK/Qt/XIM/Wayland/GNOME/Windows instantly.</p>
+<p>The <code>HanjaCandidatesReordered</code> DBus signal refreshes every open popup instantly.</p>
 <p>When you toggle, the candidate list reorders and the cursor follows the affected hanja:</p>
 <ul>
 <li><strong>★ on</strong>: the hanja is <em>promoted</em> to the top of page 1 (the ★-group), and the cursor moves to that position (page 1, row 1).</li>
@@ -769,7 +770,6 @@ unim-cli config set auto-typefix-toggle-keys "Shift+F8,Ctrl+Left"
 # Clear — an empty value consumes no key
 unim-cli config set auto-typefix-toggle-keys ""
 </code></pre>
-<p>In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the <strong>Master toggle</strong> sits in the "Typo Correction" master group (next to the overall on/off switch), the <strong>Forward toggle</strong> in the "Forward" group, and the <strong>Reverse toggle</strong> in the "Reverse" group. Type a key name into each field; leave one empty to disable it.</p>
 <p>In the Slint settings app (<code>unim-settings</code>, including Windows) the three fields are gathered side by side in the <strong>"Toggle hotkeys"</strong> group on the <strong>Type Correction</strong> page (5.5).</p>
 <blockquote>
 <ul>
@@ -1112,8 +1112,8 @@ AutoTypeFix, Hanja conversion and snippets do not work here.</li>
 support both "Save" and "Save As". A new user layout is written as JSON under
 <code>~/.config/unim/layouts/</code>, which the daemon auto-scans so it shows up in the settings GUI's
 layout list.
-If you edit one of those JSON files by hand, the change is picked up shortly (UNIM checks the layout
-folder about once a second).</li>
+If you edit one of those JSON files by hand, the change is picked up the next time you type (UNIM checks the layout
+folder at most once a second).</li>
 </ul>
 <h5 id="user-guide--shortcuts">Shortcuts</h5>
 <div class="tablewrap"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
@@ -1272,14 +1272,16 @@ unim-cli config set auto-typefx true --json       # ok is false on failure
 <tr><td><code>~/.config/unim/hanja-userdict.json</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/layouts/*.json</code></td><td>Custom layouts</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/snippets.toml</code></td><td>Snippets</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/hanja-bookmarks.json</code></td><td>Hanja bookmarks</td><td>YES</td></tr>
+<tr><td><code>~/.local/share/unim/hanja-bookmarks.json</code></td><td>Hanja bookmarks</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/emoji-recent.json</code></td><td>Recently used emoji</td><td>Optional</td></tr>
 <tr><td><code>~/.config/unim/osk.json</code>, <code>osk-pad.json</code></td><td>Screen keyboard settings, keypad window position</td><td>Optional</td></tr>
 <tr><td><code>~/.unim-errors.log</code></td><td>Debug log (<code>UNIM_DEVELOP=1</code>)</td><td>NO</td></tr>
 </tbody></table>
 </div>
 <pre><code class="language-bash">tar -czf unim-backup-$(date +%F).tar.gz -C ~/.config unim
+cp ~/.local/share/unim/hanja-bookmarks.json .   # if you have Hanja bookmarks
 tar -xzf unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim &amp;&amp; cp hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user restart unim-daemon
 </code></pre>
 <hr />
@@ -1552,16 +1554,18 @@ Each answer carries at least one line of "why it works that way" so you can use 
 ├── typefix-userdict.json    # Auto-correction dictionary
 ├── snippets.toml            # Snippets
 ├── hanja-userdict.json      # Hanja user dictionary
-├── hanja-bookmarks.json     # Hanja bookmarks
 └── layouts/                 # Custom layouts
     └── my_3bul_variant.json
 </code></pre>
 <h4 id="faq--backup">Backup</h4>
 <pre><code class="language-bash">tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
+# Hanja bookmarks live in another folder
+cp ~/.local/share/unim/hanja-bookmarks.json ~/
 </code></pre>
 <h4 id="faq--restore">Restore</h4>
 <pre><code class="language-bash">systemctl --user stop unim-daemon
 tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim &amp;&amp; cp ~/hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user start unim-daemon
 </code></pre>
 <blockquote>
@@ -1711,7 +1715,7 @@ cargo --version              # 1.95.0+
 <h3 id="faq--q15-what-is-the-difference-between-ahnmatae-and-moachigi">Q15. What is the difference between Ahnmatae and Moachigi?</h3>
 <p><strong>Ahnmatae</strong> (안마태) is a specific keyboard layout. Finalized in 2003, it is a three-beol (sebeolsik) style layout with fixed cho/jung/jong regions mapped to distinct keyboard zones. In UNIM it ships as the <code>ko_3bul_anmatae</code> built-in profile.</p>
 <p><strong>Moachigi</strong> (모아치기, "gather-and-strike") is an input method. Multiple jamo pressed simultaneously or within a short window are combined into a single syllable. Unlike ordinary dubeolsik/sebeolsik which process one key at a time, moachigi collects all keys within the chord window (default 60 ms) and resolves them at expiry.</p>
-<p>In UNIM 0.3.0, Ahnmatae is the first built-in layout that supports moachigi. The moachigi settings group in the GTK settings dialog appears only when the selected layout has <code>supports_moachigi=true</code>.</p>
+<p>In UNIM 0.3.0, Ahnmatae is the first built-in layout that supports moachigi. The moachigi settings group in the settings app appears only when the selected layout has <code>supports_moachigi=true</code>.</p>
 <hr />
 <h3 id="faq--q16-how-do-i-diagnose-a-missing-popup-service">Q16. How do I diagnose a missing popup-service?</h3>
 <p>First check whether <code>unim-popup-service</code> is available on the bus:</p>
@@ -1720,14 +1724,15 @@ cargo --version              # 1.95.0+
 <p>No response means the package is not installed or the D-Bus service file is missing. See <a href="#troubleshooting--16-popup-service-debugging-030">troubleshooting §16</a> for the full diagnosis flow.</p>
 <hr />
 <h3 id="faq--q17-will-my-settings-survive-a-deb-to-rpm-or-rpm-to-deb-migration">Q17. Will my settings survive a deb to rpm (or rpm to deb) migration?</h3>
-<p>Yes. All user data lives under <code>~/.config/unim/</code> and is independent of the package format:</p>
+<p>Yes. All user data lives under <code>~/.config/unim/</code> (Hanja bookmarks under <code>~/.local/share/unim/</code>) and is independent of the package format:</p>
 <ul>
 <li><code>~/.config/unim/config.json</code> — main settings</li>
 <li><code>~/.config/unim/layouts/*.json</code> — custom keyboard profiles</li>
 <li><code>~/.config/unim/typefix-blacklist.json</code> — AutoTypeFix suppression dictionary</li>
 <li><code>~/.config/unim/typefix-userdict.json</code> — auto-correction dictionary</li>
 <li><code>~/.config/unim/snippets.toml</code> — snippets</li>
-<li><code>~/.config/unim/hanja-userdict.json</code>, <code>hanja-bookmarks.json</code> — Hanja user dictionary and bookmarks</li>
+<li><code>~/.config/unim/hanja-userdict.json</code> — Hanja user dictionary</li>
+<li><code>~/.local/share/unim/hanja-bookmarks.json</code> — Hanja bookmarks</li>
 </ul>
 <p>Uninstalling one package format and installing the other leaves these files untouched. Note that the <code>unim-gui-qt</code> package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between <code>unim-desktop</code> (indicator + <code>unim-popup-service</code>, bundled together) and <code>unim-settings</code> (the Slint settings app). For the current full list of 13 packages, check <code>debian/control</code> or <code>dpkg -l 'unim*'</code>.</p>
 <hr />
@@ -2306,7 +2311,7 @@ journalctl --user -u unim-daemon -n 500 &gt; unim-mem.log
 <pre><code class="language-bash"># Check the active layout
 unim-cli config show | grep -E 'layout|keymap'
 </code></pre>
-<p>If the active layout is not moachigi-capable, switch to one in the GTK settings dialog. The <strong>Moachigi</strong> option group appears automatically once a compatible layout is selected.</p>
+<p>If the active layout is not moachigi-capable, switch to one in the settings app. The <strong>Moachigi</strong> option group appears automatically once a compatible layout is selected.</p>
 <h4 id="troubleshooting--15-2-chord_window_ms-is-too-short">15-2. chord_window_ms is too short</h4>
 <p>The recommended default for <code>chord_window_ms</code> is <strong>60 ms</strong>. If you are new to moachigi or type at a moderate pace, start at <strong>80–100 ms</strong> and lower the value as you become comfortable.</p>
 <pre><code class="language-bash"># Check current setting
@@ -2501,7 +2506,7 @@ journalctl --user -t unim-popup-service -b --no-pager
 <tr><td>GNOME Wayland</td><td>✅</td><td>✅</td><td>The GNOME extension draws the popups</td></tr>
 <tr><td>GNOME X11</td><td>✅</td><td>✅</td><td><code>unim-popup-service</code> draws the popups</td></tr>
 <tr><td>KDE Plasma 5.x, XFCE, MATE, Cinnamon, LXDE on X11</td><td>✅</td><td>✅</td><td><code>unim-popup-service</code> draws the popups</td></tr>
-<tr><td>KDE Plasma 6 Wayland</td><td>✅ (since 0.5.1)</td><td>⚠️ Not available</td><td>Choose UNIM under Virtual Keyboard in System Settings</td></tr>
+<tr><td>KDE Plasma 6 Wayland</td><td>✅ (since 0.5.1)</td><td>❌ Not available</td><td>Choose UNIM under Virtual Keyboard in System Settings</td></tr>
 <tr><td>Sway, labwc (Wayland)</td><td>✅</td><td>❌ Not available</td><td>Typing uses <code>input-method-v2</code></td></tr>
 <tr><td>Hyprland, river and others (Wayland)</td><td>⚠️ Not checked</td><td>❌ Not available</td><td>The compositor must support <code>input-method-v2</code></td></tr>
 <tr><td>KDE Plasma 5.x Wayland</td><td>❌ Unsupported</td><td>❌</td><td>Use an X11 session</td></tr>

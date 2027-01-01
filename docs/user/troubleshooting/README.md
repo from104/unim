@@ -787,7 +787,7 @@ Check the active layout in the layout list on the **Layout** page of the setting
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-If the active layout is not moachigi-capable, switch to one in the GTK settings dialog. The **Moachigi** option group appears automatically once a compatible layout is selected.
+If the active layout is not moachigi-capable, switch to one in the settings app. The **Moachigi** option group appears automatically once a compatible layout is selected.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 If the active layout is not moachigi-capable, switch to one in the settings app (`unim-settings.exe`). The **Moachigi** option group appears automatically once a compatible layout is selected.
@@ -1138,7 +1138,7 @@ If you still see this, check the version with `unim-cli --version` and upgrade t
 | GNOME Wayland | ✅ | ✅ | The GNOME extension draws the popups |
 | GNOME X11 | ✅ | ✅ | `unim-popup-service` draws the popups |
 | KDE Plasma 5.x, XFCE, MATE, Cinnamon, LXDE on X11 | ✅ | ✅ | `unim-popup-service` draws the popups |
-| KDE Plasma 6 Wayland | ✅ (since 0.5.1) | ⚠️ Not available | Choose UNIM under Virtual Keyboard in System Settings |
+| KDE Plasma 6 Wayland | ✅ (since 0.5.1) | ❌ Not available | Choose UNIM under Virtual Keyboard in System Settings |
 | Sway, labwc (Wayland) | ✅ | ❌ Not available | Typing uses `input-method-v2` |
 | Hyprland, river and others (Wayland) | ⚠️ Not checked | ❌ Not available | The compositor must support `input-method-v2` |
 | KDE Plasma 5.x Wayland | ❌ Unsupported | ❌ | Use an X11 session |

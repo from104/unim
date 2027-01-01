@@ -840,7 +840,7 @@ appear as an inverted block instead of an underline.</p>
 </blockquote>
 <p><strong>Turning it on</strong></p>
 <p>Pick it from the <strong>Korean commit unit</strong> combo on the <strong>Input Behavior</strong> page of the settings window (§5).</p>
-<p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
+<p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, in lowercase). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
 <p><code>%APPDATA%\unim\config.json</code> is safe to edit by hand; it is picked up shortly after saving. The relevant part (<code>commit_unit</code> is <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> is <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, both capitalized):</p>
 <pre><code class="language-json">{
   "engine": {
@@ -855,6 +855,7 @@ appear as an inverted block instead of an underline.</p>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
 <li><strong>Apps not in the "Word-mode apps" list</strong> (while on Smart): syllable-unit. In other words, out of the box nothing but MS Word is affected.</li>
+<li><strong>Do not combine with moachigi (chord input)</strong>: Windows does not switch to syllable-unit by itself, so set the commit unit to "syllable" when moachigi is on.</li>
 <li><strong>Apps that take input through the legacy IMM32 path</strong> (KakaoTalk, Hancom Hangul, Telegram and others): syllable-unit even when the commit unit is "word".</li>
 </ul>
 <blockquote>
@@ -1459,7 +1460,7 @@ cargo --version              # 1.95.0+
 <h3 id="faq--q15-what-is-the-difference-between-ahnmatae-and-moachigi">Q15. What is the difference between Ahnmatae and Moachigi?</h3>
 <p><strong>Ahnmatae</strong> (안마태) is a specific keyboard layout. Finalized in 2003, it is a three-beol (sebeolsik) style layout with fixed cho/jung/jong regions mapped to distinct keyboard zones. In UNIM it ships as the <code>ko_3bul_anmatae</code> built-in profile.</p>
 <p><strong>Moachigi</strong> (모아치기, "gather-and-strike") is an input method. Multiple jamo pressed simultaneously or within a short window are combined into a single syllable. Unlike ordinary dubeolsik/sebeolsik which process one key at a time, moachigi collects all keys within the chord window (default 60 ms) and resolves them at expiry.</p>
-<p>In UNIM 0.3.0, Ahnmatae is the first built-in layout that supports moachigi. The moachigi settings group in the GTK settings dialog appears only when the selected layout has <code>supports_moachigi=true</code>.</p>
+<p>In UNIM 0.3.0, Ahnmatae is the first built-in layout that supports moachigi. The moachigi settings group in the settings app appears only when the selected layout has <code>supports_moachigi=true</code>.</p>
 <hr />
 <h3 id="faq--q18-what-is-the-right-chord_window_ms-value">Q18. What is the right chord_window_ms value?</h3>
 <p>Valid range: <strong>10–200 ms</strong>. Default: <strong>60 ms</strong> (tuned for experienced typists).</p>
@@ -1573,7 +1574,7 @@ $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/m
 </blockquote>
 <hr />
 <h3 id="faq--q29-in-ms-word-text-commits-by-word-instead-of-by-character">Q29. In MS Word, text commits by word instead of by character.</h3>
-<p><strong>🪟 Windows</strong> — <strong>This is intended.</strong> Apps differ in how they handle in-progress composition, so in some apps UNIM commits <strong>per word</strong> rather than per character (smart commit unit). The default targets are <code>winword.exe</code> (MS Word) and <code>wmux.exe</code>.</p>
+<p><strong>🪟 Windows</strong> — <strong>This is intended.</strong> Apps differ in how they handle in-progress composition, so in some apps UNIM commits <strong>per word</strong> rather than per character (smart commit unit). The only default target is <code>winword.exe</code> (MS Word).</p>
 <ul>
 <li>To use the same behavior in another app, add its executable name under <strong>"Word mode apps"</strong> in the settings window. This setting exists only on Windows.</li>
 <li>Conversely, remove <code>winword.exe</code> from that list if you prefer per-character composition in Word.</li>

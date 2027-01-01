@@ -839,7 +839,7 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 </blockquote>
 <p><strong>켜는 법</strong></p>
 <p>설정 창(§5)의 「입력 동작」 페이지에서 <strong>한글 확정 단위</strong> 콤보로 고른다.</p>
-<p><strong>스마트</strong>(기본)로 두면 <strong>MS Word(<code>winword.exe</code>)에서만</strong> 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 <strong>실행 파일 이름</strong>을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → <strong>세부 정보</strong> 탭에서 확인할 수 있다.</p>
+<p><strong>스마트</strong>(기본)로 두면 <strong>MS Word(<code>winword.exe</code>)에서만</strong> 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 <strong>실행 파일 이름</strong>을 「단어 모드 앱」 목록에 추가한다(정확히 일치해야 하며 소문자로 적는다). 실행 파일 이름은 작업 관리자 → <strong>세부 정보</strong> 탭에서 확인할 수 있다.</p>
 <p><code>%APPDATA%\unim\config.json</code> 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(<code>commit_unit</code> 은 <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> 은 <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, 둘 다 대문자로 시작).</p>
 <pre><code class="language-json">{
   "engine": {
@@ -854,6 +854,7 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 <p><strong>적용되지 않는 경우 (안전장치)</strong></p>
 <ul>
 <li><strong>「단어 모드 앱」 목록에 없는 앱</strong>(스마트 모드일 때): 음절 단위로 동작한다. 즉 기본 상태에서는 MS Word 외에는 영향이 없다.</li>
+<li><strong>모아치기(동시치기)와는 함께 쓰지 않는다</strong>: Windows 에서는 저절로 음절 단위로 바뀌지 않으므로, 모아치기를 켰으면 확정 단위를 「음절」로 둔다.</li>
 <li><strong>옛 입력 방식(IMM32)으로 입력받는 앱</strong>(카카오톡·한글(한컴)·텔레그램 등): 확정 단위를 「단어」로 정해도 음절 단위로 동작한다.</li>
 </ul>
 <blockquote>
@@ -1571,7 +1572,7 @@ $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/m
 </blockquote>
 <hr />
 <h3 id="faq--q29-ms-word에서-글자가-한-자씩이-아니라-단어-단위로-확정됩니다">Q29. MS Word에서 글자가 한 자씩이 아니라 단어 단위로 확정됩니다.</h3>
-<p><strong>🪟 Windows</strong> — <strong>의도된 동작이다.</strong> 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 <strong>단어 단위로 확정</strong>한다(스마트 확정 단위). 기본 대상은 <code>winword.exe</code>(MS Word)와 <code>wmux.exe</code> 두 개다.</p>
+<p><strong>🪟 Windows</strong> — <strong>의도된 동작이다.</strong> 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 <strong>단어 단위로 확정</strong>한다(스마트 확정 단위). 기본 대상은 <code>winword.exe</code>(MS Word) 하나다.</p>
 <ul>
 <li>다른 앱도 이 방식으로 쓰고 싶으면 <strong>설정 창의 "단어 모드 앱"</strong> 에 실행 파일 이름을 추가한다. Windows에만 있는 설정이다.</li>
 <li>반대로 Word에서 글자 단위 조합을 쓰고 싶다면 목록에서 <code>winword.exe</code> 를 빼면 된다.</li>

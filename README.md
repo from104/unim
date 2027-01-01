@@ -395,7 +395,7 @@ X11 데스크톱 전반(KDE Plasma 5.x, XFCE, MATE, Cinnamon, LXDE), Windows 10/
 | Windows 10/11 | unim-popup-win.exe (로그인 시) | unim-popup-win.exe | unim-settings |
 
 **GNOME이 아닌 Wayland에서는 한글 입력만 됩니다.** 한자·특수문자·이모지 팝업과 음성 막대를
-커서 곁에 띄우려면 `gtk4-layer-shell`이 필요한데, 배포 꾸러미는 아직 이 기능 없이 만들어집니다.
+포커스를 빼앗지 않고 제자리에 띄우려면 `gtk4-layer-shell`이 필요한데, 배포 꾸러미는 아직 이 기능 없이 만들어집니다.
 팝업이 필요하시면 X11 세션이나 GNOME을 써 주십시오. KDE Plasma 5.x의 Wayland는 지원하지 않습니다.
 
 **KDE Plasma 6 Wayland**는 0.5.1 부터 KWin 용 `input-method-v1` 백엔드로 입력됩니다. 시스템 설정 →

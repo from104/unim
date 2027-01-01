@@ -194,7 +194,6 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 ├── typefix-userdict.json    # 자동 교정 사전
 ├── snippets.toml            # 상용구
 ├── hanja-userdict.json      # 한자 사용자 사전
-├── hanja-bookmarks.json     # 한자 즐겨찾기
 └── layouts/                 # 사용자 자판
     └── my_3bul_variant.json
 ```
@@ -203,6 +202,8 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 
 ```bash
 tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
+# 한자 즐겨찾기는 다른 폴더에 있다
+cp ~/.local/share/unim/hanja-bookmarks.json ~/
 ```
 
 ### 복원
@@ -211,6 +212,7 @@ tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
 # 데몬을 멈추고 복원하면 안전
 systemctl --user stop unim-daemon
 tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim && cp ~/hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user start unim-daemon
 ```
 
@@ -498,14 +500,15 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @platform:linux -->
 ## Q17. deb에서 rpm으로 또는 그 반대로 마이그레이션할 때 설정이 유지되나?
 
-예. 사용자 설정과 레이아웃은 `~/.config/unim/` 아래에 저장되며, 패키지 형식과 무관하다.
+예. 사용자 설정과 레이아웃은 `~/.config/unim/` 아래에 저장되며(한자 즐겨찾기만 `~/.local/share/unim/`), 패키지 형식과 무관하다.
 
 - `~/.config/unim/config.json` — 주 설정 파일
 - `~/.config/unim/layouts/*.json` — 사용자 자판 프로필
 - `~/.config/unim/typefix-blacklist.json` — AutoTypeFix 억제 사전
 - `~/.config/unim/typefix-userdict.json` — 자동 교정 사전
 - `~/.config/unim/snippets.toml` — 상용구
-- `~/.config/unim/hanja-userdict.json`·`hanja-bookmarks.json` — 한자 사용자 사전, 한자 즐겨찾기
+- `~/.config/unim/hanja-userdict.json` — 한자 사용자 사전
+- `~/.local/share/unim/hanja-bookmarks.json` — 한자 즐겨찾기
 
 패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 13개 패키지 전체 목록은 `debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
 
@@ -762,7 +765,7 @@ sudo apt remove 'unim*'
 
 ## Q29. MS Word에서 글자가 한 자씩이 아니라 단어 단위로 확정됩니다.
 
-**🪟 Windows** — **의도된 동작이다.** 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 **단어 단위로 확정**한다(스마트 확정 단위). 기본 대상은 `winword.exe`(MS Word)와 `wmux.exe` 두 개다.
+**🪟 Windows** — **의도된 동작이다.** 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 **단어 단위로 확정**한다(스마트 확정 단위). 기본 대상은 `winword.exe`(MS Word) 하나다.
 
 - 다른 앱도 이 방식으로 쓰고 싶으면 **설정 창의 "단어 모드 앱"** 에 실행 파일 이름을 추가한다. Windows에만 있는 설정이다.
 - 반대로 Word에서 글자 단위 조합을 쓰고 싶다면 목록에서 `winword.exe` 를 빼면 된다.

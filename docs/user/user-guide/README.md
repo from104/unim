@@ -282,7 +282,7 @@ If all five steps work, you are done. If not, head to [troubleshooting](../troub
 
 **Outside-click dismiss**: clicking outside the popup closes it, and the click event is passed through to the window below. If a popup closes unexpectedly, this is intended behavior — see [troubleshooting](../troubleshooting/README.md).
 
-**Wayland other than GNOME**: typing Korean works, but the Hanja, special-character and emoji popups and the voice bar cannot be relied on yet. The released packages lack the `gtk4-layer-shell` feature needed to place a window next to the cursor. On Sway the popup closes as soon as it opens. Use an X11 session or GNOME if you need the popups. For each environment, see [troubleshooting §G environment matrix](../troubleshooting/README.md#g-environment-matrix).
+**Wayland other than GNOME**: typing Korean works, but the Hanja, special-character and emoji popups and the voice bar cannot be relied on yet. The released packages lack the `gtk4-layer-shell` feature needed to place a window without taking the focus. On Sway the popup closes as soon as it opens. Use an X11 session or GNOME if you need the popups. For each environment, see [troubleshooting §G environment matrix](../troubleshooting/README.md#g-environment-matrix).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -306,7 +306,7 @@ If all five steps work, you are done. If not, head to [troubleshooting](../troub
 |------|----------|---------|----------|--------|
 | **X11 + GTK apps** | `GTK_IM_MODULE=unim` | gtk3/gtk4 IM module | `unim-popup-service` (GTK4, D-Bus auto-activation) | — |
 | **X11 + Qt apps** | `QT_IM_MODULE=unim` | qt5/qt6 IM plugin | Same | On Plasma, prefer Qt mode |
-| **X11 + legacy (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim frontend | XIM's own Xft popup | over-the-spot mode |
+| **X11 + legacy (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim frontend | `unim-popup-service` | The XIM frontend draws the composing text itself in a small window (over-the-spot) |
 | **GNOME + Wayland** | Enable GNOME extension | (apps speak text-input-v3 directly) | GNOME Extension | IBus removal mandatory |
 | **KDE Plasma 6 + Wayland** | System Settings → Keyboard → Virtual Keyboard → **UNIM** | wayland (input-method-v1) | Not available yet (§2.5) | KWin starts the input method itself and grants the protocol only to that process |
 | **Sway/Hyprland (Wayland)** | env vars + Wayland frontend | wayland | Not available yet (§2.5) | Compositor must support input-method-v2 |
@@ -676,6 +676,7 @@ Here is everything the mouse can do in the popup.
 
 <!-- @platform:linux -->
 - **Right-click on a Hanja candidate**: toggles its ★ bookmark, the same as Space on the keyboard.
+- ⚠️ On GNOME Wayland, clicking a candidate from the second page on selects the one at the same place on the first page (a known defect in 0.5.3). Use the keyboard from the second page on.
 - In the special-character and emoji popups, right-click has no function.
 <!-- @endplatform -->
 <!-- @platform:windows -->
@@ -692,7 +693,7 @@ On Windows a single process draws every popup (§2.5), so nothing varies from ap
 You can star frequently used Hanja. With a candidate focused, **Space** toggles ☆ (unbookmarked) ↔ ★ (bookmarked).
 
 <!-- @platform:linux -->
-The `HanjaCandidatesReordered` DBus signal refreshes every open popup across GTK/Qt/XIM/Wayland/GNOME/Windows instantly.
+The `HanjaCandidatesReordered` DBus signal refreshes every open popup instantly.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 Every open popup refreshes instantly.
@@ -822,7 +823,6 @@ unim-cli config set auto-typefix-toggle-keys "Shift+F8,Ctrl+Left"
 unim-cli config set auto-typefix-toggle-keys ""
 ```
 
-In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the **Master toggle** sits in the "Typo Correction" master group (next to the overall on/off switch), the **Forward toggle** in the "Forward" group, and the **Reverse toggle** in the "Reverse" group. Type a key name into each field; leave one empty to disable it.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 Set them in the settings window — **Settings (§5) → Typo Correction → "Toggle hotkeys"**, which holds all three fields. Separate multiple keys with commas (`Shift+F8,Ctrl+Left`); leave a field empty to disable that shortcut.
@@ -1034,7 +1034,7 @@ In the settings GUI, pick it from the **Korean commit unit** combo on the Input 
 <!-- @platform:windows -->
 Pick it from the **Korean commit unit** combo on the **Input Behavior** page of the settings window (§5).
 
-With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`)** and every other app stays syllable-unit. To add another app, put its **executable name** in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → **Details** tab.
+With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`)** and every other app stays syllable-unit. To add another app, put its **executable name** in the "Word-mode apps" list (exact match, in lowercase). You can find the executable name in Task Manager → **Details** tab.
 
 `%APPDATA%\unim\config.json` is safe to edit by hand; it is picked up shortly after saving. The relevant part (`commit_unit` is `Syllable` / `Word` / `Smart`, `hanja_output_format` is `Hanja` / `HangulHanja` / `HanjaHangul`, both capitalized):
 
@@ -1061,6 +1061,7 @@ With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`
 <!-- @endplatform -->
 <!-- @platform:windows -->
 - **Apps not in the "Word-mode apps" list** (while on Smart): syllable-unit. In other words, out of the box nothing but MS Word is affected.
+- **Do not combine with moachigi (chord input)**: Windows does not switch to syllable-unit by itself, so set the commit unit to "syllable" when moachigi is on.
 - **Apps that take input through the legacy IMM32 path** (KakaoTalk, Hancom Hangul, Telegram and others): syllable-unit even when the commit unit is "word".
 <!-- @endplatform -->
 
@@ -1348,8 +1349,8 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
   support both "Save" and "Save As". A new user layout is written as JSON under
   `~/.config/unim/layouts/`, which the daemon auto-scans so it shows up in the settings GUI's
   layout list.
-  If you edit one of those JSON files by hand, the change is picked up shortly (UNIM checks the layout
-  folder about once a second).
+  If you edit one of those JSON files by hand, the change is picked up the next time you type (UNIM checks the layout
+  folder at most once a second).
 
 #### Shortcuts
 
@@ -1603,14 +1604,16 @@ unim-cli config set auto-typefx true --json       # ok is false on failure
 | `~/.config/unim/hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
 | `~/.config/unim/layouts/*.json` | Custom layouts | YES |
 | `~/.config/unim/snippets.toml` | Snippets | YES |
-| `~/.config/unim/hanja-bookmarks.json` | Hanja bookmarks | YES |
+| `~/.local/share/unim/hanja-bookmarks.json` | Hanja bookmarks | YES |
 | `~/.config/unim/emoji-recent.json` | Recently used emoji | Optional |
 | `~/.config/unim/osk.json`, `osk-pad.json` | Screen keyboard settings, keypad window position | Optional |
 | `~/.unim-errors.log` | Debug log (`UNIM_DEVELOP=1`) | NO |
 
 ```bash
 tar -czf unim-backup-$(date +%F).tar.gz -C ~/.config unim
+cp ~/.local/share/unim/hanja-bookmarks.json .   # if you have Hanja bookmarks
 tar -xzf unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim && cp hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user restart unim-daemon
 ```
 <!-- @endplatform -->

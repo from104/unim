@@ -282,7 +282,7 @@ sudo apt remove ibus
 
 **외부 클릭 dismiss**: 팝업 바깥 좌클릭 시 팝업이 닫히며, 클릭 이벤트는 아래 창에 그대로 전달된다. 팝업이 예상치 않게 닫혔다면 의도된 동작이다 — [트러블슈팅 §popup-dismiss](../troubleshooting/README-ko.md) 참고.
 
-**GNOME 이 아닌 Wayland**: 한글 입력은 되지만 한자·특수문자·이모지 팝업과 음성 막대는 아직 믿고 쓸 수 없다. 창을 커서 곁에 띄우는 데 필요한 `gtk4-layer-shell` 기능이 배포 꾸러미에 들어 있지 않기 때문이다. Sway 에서는 팝업이 뜨자마자 닫힌다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다. 환경별 현황은 [트러블슈팅 §G 환경 매트릭스](../troubleshooting/README-ko.md#g-환경-매트릭스)를 본다.
+**GNOME 이 아닌 Wayland**: 한글 입력은 되지만 한자·특수문자·이모지 팝업과 음성 막대는 아직 믿고 쓸 수 없다. 포커스를 빼앗지 않고 창을 제자리에 띄우는 데 필요한 `gtk4-layer-shell` 기능이 배포 꾸러미에 들어 있지 않기 때문이다. Sway 에서는 팝업이 뜨자마자 닫힌다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다. 환경별 현황은 [트러블슈팅 §G 환경 매트릭스](../troubleshooting/README-ko.md#g-환경-매트릭스)를 본다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -306,7 +306,7 @@ sudo apt remove ibus
 |------|----------|---------|----------|--------|
 | **X11 + GTK 앱** | `GTK_IM_MODULE=unim` | gtk3/gtk4 IM 모듈 | `unim-popup-service`(GTK4, D-Bus auto-activation) | — |
 | **X11 + Qt 앱** | `QT_IM_MODULE=unim` | qt5/qt6 IM 플러그인 | 동상 | Plasma는 Qt 모드로 통일 권장 |
-| **X11 + 레거시 (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim 프론트엔드 | XIM 자체 Xft 팝업 | over-the-spot 모드 |
+| **X11 + 레거시 (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim 프론트엔드 | `unim-popup-service` | 조합 글자는 XIM 프런트엔드가 작은 창에 직접 그린다(over-the-spot) |
 | **GNOME + Wayland** | GNOME Extension 활성화 | (앱은 텍스트-인풋-v3 직접) | GNOME Extension | IBus 제거 필수 |
 | **KDE Plasma 6 + Wayland** | 시스템 설정 → 키보드 → 가상 키보드에서 **UNIM** 선택 | wayland (input-method-v1) | 아직 쓸 수 없음 (§2.5) | KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다 |
 | **Sway/Hyprland (Wayland)** | 환경변수 + Wayland 프론트엔드 | wayland | 아직 쓸 수 없음 (§2.5) | 컴포지터의 input-method-v2 지원 필요 |
@@ -676,6 +676,7 @@ Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건�
 
 <!-- @platform:linux -->
 - **한자 후보 위에서 우클릭**: 그 후보의 ★ 즐겨찾기를 켜고 끈다. 키보드 Space 와 같다.
+- ⚠️ GNOME Wayland 에서는 둘째 쪽부터 마우스로 누르면 첫 쪽의 같은 자리 후보가 선택되는 결함이 있다(0.5.3 기준). 둘째 쪽부터는 키보드로 고른다.
 - 특수문자·이모지 팝업에서는 우클릭에 기능이 없다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
@@ -1031,7 +1032,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <!-- @platform:windows -->
 설정 창(§5)의 「입력 동작」 페이지에서 **한글 확정 단위** 콤보로 고른다.
 
-**스마트**(기본)로 두면 **MS Word(`winword.exe`)에서만** 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 **실행 파일 이름**을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → **세부 정보** 탭에서 확인할 수 있다.
+**스마트**(기본)로 두면 **MS Word(`winword.exe`)에서만** 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 **실행 파일 이름**을 「단어 모드 앱」 목록에 추가한다(정확히 일치해야 하며 소문자로 적는다). 실행 파일 이름은 작업 관리자 → **세부 정보** 탭에서 확인할 수 있다.
 
 `%APPDATA%\unim\config.json` 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(`commit_unit` 은 `Syllable` / `Word` / `Smart`, `hanja_output_format` 은 `Hanja` / `HangulHanja` / `HanjaHangul`, 둘 다 대문자로 시작).
 
@@ -1058,6 +1059,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <!-- @endplatform -->
 <!-- @platform:windows -->
 - **「단어 모드 앱」 목록에 없는 앱**(스마트 모드일 때): 음절 단위로 동작한다. 즉 기본 상태에서는 MS Word 외에는 영향이 없다.
+- **모아치기(동시치기)와는 함께 쓰지 않는다**: Windows 에서는 저절로 음절 단위로 바뀌지 않으므로, 모아치기를 켰으면 확정 단위를 「음절」로 둔다.
 - **옛 입력 방식(IMM32)으로 입력받는 앱**(카카오톡·한글(한컴)·텔레그램 등): 확정 단위를 「단어」로 정해도 음절 단위로 동작한다.
 <!-- @endplatform -->
 
@@ -1340,7 +1342,7 @@ unim-typing-practice &    # 타자 연습
 - **저장 정책**: 빌트인 자판은 읽기 전용이라 「다른 이름으로 저장」만 가능. 사용자 자판은
   「저장」 + 「다른 이름으로 저장」 둘 다 된다. 새로 만든 사용자 자판은
   `~/.config/unim/layouts/` 에 JSON으로 떨어지고, 데몬이 자동 스캔해 설정 GUI 자판 목록에 나타난다.
-  이 JSON 파일을 손으로 고쳐도 곧 반영된다(자판 폴더가 바뀌었는지 약 1초마다 살핀다).
+  이 JSON 파일을 손으로 고쳐도 다음에 글쇠를 칠 때 반영된다(자판 폴더가 바뀌었는지 많아야 1초에 한 번 살핀다).
 
 #### 단축키
 
@@ -1605,7 +1607,7 @@ unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
 | `~/.config/unim/hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
 | `~/.config/unim/layouts/*.json` | 사용자 자판 | YES |
 | `~/.config/unim/snippets.toml` | 상용구 | YES |
-| `~/.config/unim/hanja-bookmarks.json` | 한자 즐겨찾기 | YES |
+| `~/.local/share/unim/hanja-bookmarks.json` | 한자 즐겨찾기 | YES |
 | `~/.config/unim/emoji-recent.json` | 최근에 쓴 이모지 | 선택 |
 | `~/.config/unim/osk.json`·`osk-pad.json` | 화면 키보드 설정, 숫자패드 창 자리 | 선택 |
 | `~/.unim-errors.log` | 디버그 로그 (`UNIM_DEVELOP=1` 시) | NO (휘발) |
@@ -1613,8 +1615,10 @@ unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
 ```bash
 # 통째 백업
 tar -czf unim-backup-$(date +%F).tar.gz -C ~/.config unim
+cp ~/.local/share/unim/hanja-bookmarks.json .   # 한자 즐겨찾기가 있으면
 # 복원
 tar -xzf unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim && cp hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user restart unim-daemon
 ```
 <!-- @endplatform -->

@@ -407,14 +407,14 @@ export XMODIFIERS="@im=unim"
 </div>
 <p><strong>공통 SoT</strong>: 환경과 무관하게 daemon의 <code>PopupRender</code> payload(셀·헤더·푸터·탭·하이라이트)가 단일 view-model로 모든 렌더러에 전달된다. 렌더 구현만 다를 뿐 동작은 동일하다.</p>
 <p><strong>외부 클릭 dismiss</strong>: 팝업 바깥 좌클릭 시 팝업이 닫히며, 클릭 이벤트는 아래 창에 그대로 전달된다. 팝업이 예상치 않게 닫혔다면 의도된 동작이다 — <a href="#troubleshooting">트러블슈팅 §popup-dismiss</a> 참고.</p>
-<p><strong>GNOME 이 아닌 Wayland</strong>: 한글 입력은 되지만 한자·특수문자·이모지 팝업과 음성 막대는 아직 믿고 쓸 수 없다. 창을 커서 곁에 띄우는 데 필요한 <code>gtk4-layer-shell</code> 기능이 배포 꾸러미에 들어 있지 않기 때문이다. Sway 에서는 팝업이 뜨자마자 닫힌다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다. 환경별 현황은 <a href="#troubleshooting--g-환경-매트릭스">트러블슈팅 §G 환경 매트릭스</a>를 본다.</p>
+<p><strong>GNOME 이 아닌 Wayland</strong>: 한글 입력은 되지만 한자·특수문자·이모지 팝업과 음성 막대는 아직 믿고 쓸 수 없다. 포커스를 빼앗지 않고 창을 제자리에 띄우는 데 필요한 <code>gtk4-layer-shell</code> 기능이 배포 꾸러미에 들어 있지 않기 때문이다. Sway 에서는 팝업이 뜨자마자 닫힌다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다. 환경별 현황은 <a href="#troubleshooting--g-환경-매트릭스">트러블슈팅 §G 환경 매트릭스</a>를 본다.</p>
 <hr />
 <h3 id="user-guide--3-환경별-설정-가이드">3. 환경별 설정 가이드</h3>
 <p><strong>🐧 리눅스</strong> — 데스크톱 환경과 앱 툴킷 조합에 따라 진입 경로가 갈린다.</p>
 <div class="tablewrap"><table><thead><tr><th>환경</th><th>설치 방법</th><th>IM 모듈</th><th>팝업 주체</th><th>주의점</th></tr></thead><tbody>
 <tr><td><strong>X11 + GTK 앱</strong></td><td><code>GTK_IM_MODULE=unim</code></td><td>gtk3/gtk4 IM 모듈</td><td><code>unim-popup-service</code>(GTK4, D-Bus auto-activation)</td><td>—</td></tr>
 <tr><td><strong>X11 + Qt 앱</strong></td><td><code>QT_IM_MODULE=unim</code></td><td>qt5/qt6 IM 플러그인</td><td>동상</td><td>Plasma는 Qt 모드로 통일 권장</td></tr>
-<tr><td><strong>X11 + 레거시 (Emacs, xterm)</strong></td><td><code>XMODIFIERS=@im=unim</code></td><td>xim 프론트엔드</td><td>XIM 자체 Xft 팝업</td><td>over-the-spot 모드</td></tr>
+<tr><td><strong>X11 + 레거시 (Emacs, xterm)</strong></td><td><code>XMODIFIERS=@im=unim</code></td><td>xim 프론트엔드</td><td><code>unim-popup-service</code></td><td>조합 글자는 XIM 프런트엔드가 작은 창에 직접 그린다(over-the-spot)</td></tr>
 <tr><td><strong>GNOME + Wayland</strong></td><td>GNOME Extension 활성화</td><td>(앱은 텍스트-인풋-v3 직접)</td><td>GNOME Extension</td><td>IBus 제거 필수</td></tr>
 <tr><td><strong>KDE Plasma 6 + Wayland</strong></td><td>시스템 설정 → 키보드 → 가상 키보드에서 <strong>UNIM</strong> 선택</td><td>wayland (input-method-v1)</td><td>아직 쓸 수 없음 (§2.5)</td><td>KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다</td></tr>
 <tr><td><strong>Sway/Hyprland (Wayland)</strong></td><td>환경변수 + Wayland 프론트엔드</td><td>wayland</td><td>아직 쓸 수 없음 (§2.5)</td><td>컴포지터의 input-method-v2 지원 필요</td></tr>
@@ -665,6 +665,7 @@ export XMODIFIERS="@im=unim"
 <p>페이지 이동 ◀/▶ 버튼과 우클릭은 GNOME 확장과 팝업 서비스에서 똑같이 동작한다.</p>
 <ul>
 <li><strong>한자 후보 위에서 우클릭</strong>: 그 후보의 ★ 즐겨찾기를 켜고 끈다. 키보드 Space 와 같다.</li>
+<li>⚠️ GNOME Wayland 에서는 둘째 쪽부터 마우스로 누르면 첫 쪽의 같은 자리 후보가 선택되는 결함이 있다(0.5.3 기준). 둘째 쪽부터는 키보드로 고른다.</li>
 <li>특수문자·이모지 팝업에서는 우클릭에 기능이 없다.</li>
 </ul>
 <h5 id="user-guide--즐겨찾기-">즐겨찾기 ☆/★</h5>
@@ -1108,7 +1109,7 @@ unim-typing-practice &amp;    # 타자 연습
 <li><strong>저장 정책</strong>: 빌트인 자판은 읽기 전용이라 「다른 이름으로 저장」만 가능. 사용자 자판은
 「저장」 + 「다른 이름으로 저장」 둘 다 된다. 새로 만든 사용자 자판은
 <code>~/.config/unim/layouts/</code> 에 JSON으로 떨어지고, 데몬이 자동 스캔해 설정 GUI 자판 목록에 나타난다.
-이 JSON 파일을 손으로 고쳐도 곧 반영된다(자판 폴더가 바뀌었는지 약 1초마다 살핀다).</li>
+이 JSON 파일을 손으로 고쳐도 다음에 글쇠를 칠 때 반영된다(자판 폴더가 바뀌었는지 많아야 1초에 한 번 살핀다).</li>
 </ul>
 <h5 id="user-guide--단축키">단축키</h5>
 <div class="tablewrap"><table><thead><tr><th>키</th><th>동작</th></tr></thead><tbody>
@@ -1277,7 +1278,7 @@ unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
 <tr><td><code>~/.config/unim/hanja-userdict.json</code></td><td>한자 사용자 사전 (직접 등록한 한글→한자)</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/layouts/*.json</code></td><td>사용자 자판</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/snippets.toml</code></td><td>상용구</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/hanja-bookmarks.json</code></td><td>한자 즐겨찾기</td><td>YES</td></tr>
+<tr><td><code>~/.local/share/unim/hanja-bookmarks.json</code></td><td>한자 즐겨찾기</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/emoji-recent.json</code></td><td>최근에 쓴 이모지</td><td>선택</td></tr>
 <tr><td><code>~/.config/unim/osk.json</code>·<code>osk-pad.json</code></td><td>화면 키보드 설정, 숫자패드 창 자리</td><td>선택</td></tr>
 <tr><td><code>~/.unim-errors.log</code></td><td>디버그 로그 (<code>UNIM_DEVELOP=1</code> 시)</td><td>NO (휘발)</td></tr>
@@ -1285,8 +1286,10 @@ unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
 </div>
 <pre><code class="language-bash"># 통째 백업
 tar -czf unim-backup-$(date +%F).tar.gz -C ~/.config unim
+cp ~/.local/share/unim/hanja-bookmarks.json .   # 한자 즐겨찾기가 있으면
 # 복원
 tar -xzf unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim &amp;&amp; cp hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user restart unim-daemon
 </code></pre>
 <hr />
@@ -1558,17 +1561,19 @@ xbindkeys      # 다시 시작
 ├── typefix-userdict.json    # 자동 교정 사전
 ├── snippets.toml            # 상용구
 ├── hanja-userdict.json      # 한자 사용자 사전
-├── hanja-bookmarks.json     # 한자 즐겨찾기
 └── layouts/                 # 사용자 자판
     └── my_3bul_variant.json
 </code></pre>
 <h4 id="faq--백업">백업</h4>
 <pre><code class="language-bash">tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
+# 한자 즐겨찾기는 다른 폴더에 있다
+cp ~/.local/share/unim/hanja-bookmarks.json ~/
 </code></pre>
 <h4 id="faq--복원">복원</h4>
 <pre><code class="language-bash"># 데몬을 멈추고 복원하면 안전
 systemctl --user stop unim-daemon
 tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim &amp;&amp; cp ~/hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user start unim-daemon
 </code></pre>
 <blockquote>
@@ -1728,14 +1733,15 @@ cargo --version              # 1.95.0 이상
 <p>응답이 없으면 패키지 미설치 또는 D-Bus 서비스 파일 누락이다. 자세한 진단은 <a href="#troubleshooting--16-popup-service-디버깅-030">트러블슈팅 §16</a>.</p>
 <hr />
 <h3 id="faq--q17-deb에서-rpm으로-또는-그-반대로-마이그레이션할-때-설정이-유지되나">Q17. deb에서 rpm으로 또는 그 반대로 마이그레이션할 때 설정이 유지되나?</h3>
-<p>예. 사용자 설정과 레이아웃은 <code>~/.config/unim/</code> 아래에 저장되며, 패키지 형식과 무관하다.</p>
+<p>예. 사용자 설정과 레이아웃은 <code>~/.config/unim/</code> 아래에 저장되며(한자 즐겨찾기만 <code>~/.local/share/unim/</code>), 패키지 형식과 무관하다.</p>
 <ul>
 <li><code>~/.config/unim/config.json</code> — 주 설정 파일</li>
 <li><code>~/.config/unim/layouts/*.json</code> — 사용자 자판 프로필</li>
 <li><code>~/.config/unim/typefix-blacklist.json</code> — AutoTypeFix 억제 사전</li>
 <li><code>~/.config/unim/typefix-userdict.json</code> — 자동 교정 사전</li>
 <li><code>~/.config/unim/snippets.toml</code> — 상용구</li>
-<li><code>~/.config/unim/hanja-userdict.json</code>·<code>hanja-bookmarks.json</code> — 한자 사용자 사전, 한자 즐겨찾기</li>
+<li><code>~/.config/unim/hanja-userdict.json</code> — 한자 사용자 사전</li>
+<li><code>~/.local/share/unim/hanja-bookmarks.json</code> — 한자 즐겨찾기</li>
 </ul>
 <p>패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, <code>unim-gui-qt</code> 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 <code>unim-desktop</code>(인디케이터+<code>unim-popup-service</code> 묶음) 과 <code>unim-settings</code>(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 13개 패키지 전체 목록은 <code>debian/control</code> 또는 <code>dpkg -l 'unim*'</code> 로 확인.</p>
 <hr />
@@ -2507,7 +2513,7 @@ sudo make install PREFIX=/usr
 <tr><td>GNOME Wayland</td><td>✅</td><td>✅</td><td>팝업은 GNOME 확장이 그린다</td></tr>
 <tr><td>GNOME X11</td><td>✅</td><td>✅</td><td>팝업은 <code>unim-popup-service</code></td></tr>
 <tr><td>X11 의 KDE Plasma 5.x·XFCE·MATE·Cinnamon·LXDE</td><td>✅</td><td>✅</td><td>팝업은 <code>unim-popup-service</code></td></tr>
-<tr><td>KDE Plasma 6 Wayland</td><td>✅ (0.5.1 부터)</td><td>⚠️ 쓸 수 없음</td><td>시스템 설정의 가상 키보드에서 UNIM 을 고른다</td></tr>
+<tr><td>KDE Plasma 6 Wayland</td><td>✅ (0.5.1 부터)</td><td>❌ 쓸 수 없음</td><td>시스템 설정의 가상 키보드에서 UNIM 을 고른다</td></tr>
 <tr><td>Sway·labwc (Wayland)</td><td>✅</td><td>❌ 쓸 수 없음</td><td><code>input-method-v2</code> 로 입력한다</td></tr>
 <tr><td>Hyprland·river 등 (Wayland)</td><td>⚠️ 확인하지 않음</td><td>❌ 쓸 수 없음</td><td><code>input-method-v2</code> 를 지원하는 컴포지터라야 한다</td></tr>
 <tr><td>KDE Plasma 5.x Wayland</td><td>❌ 지원하지 않음</td><td>❌</td><td>X11 세션을 쓴다</td></tr>
