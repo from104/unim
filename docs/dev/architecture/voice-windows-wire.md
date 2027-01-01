@@ -16,13 +16,13 @@
 
 | 위치 | 내용 |
 |---|---|
-| `unim-tsf/src/popup_ipc.rs` | `pub mod voice_wire` (TSF 가 씀) |
-| `unim-popup-win/src/protocol.rs` | 같은 `pub mod voice_wire` (허브가 씀) + 시험 |
+| `crates/unim-tsf/src/popup_ipc.rs` | `pub mod voice_wire` (TSF 가 씀) |
+| `crates/unim-popup-win/src/protocol.rs` | 같은 `pub mod voice_wire` (허브가 씀) + 시험 |
 | `unim-voice` (W3) | **protocol.rs 의 `voice_wire` 모듈을 그대로 복사**해 자기 쪽 드리프트 시험을 둔다 |
 
 - 드리프트 시험 `voice_wire_module_matches_tsf_copy` 가 두 사본의 `voice_wire` 블록을 주석 제외 텍스트로 비교한다. 음성 쪽은 W3 가 같은 방식(`include_str!("../../unim-popup-win/src/protocol.rs")`)으로 시험을 추가한다.
 - 공유 crate 를 만들지 않은 까닭: ① 기존 규약이 "사본 두 벌 + 드리프트 시험"이라 같은 방식이 가장 덜 침습적, ② `unim-popup-win`(Win32 GUI 바이너리)에 의존시키면 unim-voice 가 불필요한 의존을 끌고 오고, 새 crate 는 workspace·MSI·CI 변경이 따른다, ③ 모듈은 serde 외 의존이 0 이라 복사 비용이 낮다. 사본이 셋이 되는 점이 불편해지면 그때 `unim-wire` crate 로 올린다(와이어 값은 안 바뀐다).
-- `state`·`action`·`reason` 상수도 같은 모듈에 있다. 상태 문자열은 Linux `unim-voice/src/serve.rs` 와 같음을 시험이 확인한다.
+- `state`·`action`·`reason` 상수도 같은 모듈에 있다. 상태 문자열은 Linux `crates/unim-voice/src/serve.rs` 와 같음을 시험이 확인한다.
 
 ## 3. 메시지 표
 

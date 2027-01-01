@@ -8,7 +8,7 @@
 
 - 작성: 2026-11-09, 헤라 (조사·실험 담당). **구현은 Claude Code가 한다.**
 - 근거 보고서: `docs/references/research/2026-11-08-voice-input-asr-evaluation.md` (반드시 먼저 읽을 것)
-- 로드맵 항목: `ROADMAP.md` ④ 음성 입력
+- 로드맵 항목: `docs/ROADMAP.md` ④ 음성 입력
 - 기준 커밋: develop `ec9a682`
 - 사용자: 서기현님. 사지마비라 입에 젓가락을 물고 타자를 친다. 이 기능은 **주 사용자의 핵심 접근성 수단**이다 — 키 하나로 켜고 끄고, 결과가 곧바로 포커스된 앱에 들어가야 한다.
 
@@ -48,7 +48,7 @@
 
 ### 2.1 데몬 측 — 새 D-Bus 메서드 (unim-dbus)
 
-기존 `commit_emoji` (`unim-dbus/src/service.rs:1895`, `org.atit.unim.InputMethod`)가 이미 같은 일을 한다.
+기존 `commit_emoji` (`crates/unim-dbus/src/service.rs:1895`, `org.atit.unim.InputMethod`)가 이미 같은 일을 한다.
 - 마지막 포커스 컨텍스트로 `CommitText` 시그널을 redirect한다.
 - 캐시가 비면 경고만 남기고 no-op이다.
 이 로직을 **공통 헬퍼로 추출**하고 새 메서드를 추가한다.
@@ -60,10 +60,10 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
 ```
 
 필수 조건:
-1. **비밀번호 게이트**: 대상 컨텍스트의 `ContentPurpose::should_block_hangul()` (Password·Pin, `src/config.rs:356`)이 참이면 커밋을 거부하고 `false`를 반환한다. 음성 결과가 비밀번호 칸에 들어가면 안 된다.
+1. **비밀번호 게이트**: 대상 컨텍스트의 `ContentPurpose::should_block_hangul()` (Password·Pin, `crates/unim/src/config.rs:356`)이 참이면 커밋을 거부하고 `false`를 반환한다. 음성 결과가 비밀번호 칸에 들어가면 안 된다.
 2. **preedit 정리**: 조합 중인 글자가 있으면 먼저 확정(flush)하거나 비운 뒤 커밋한다. `engine_worker.rs` 의 기존 커밋 경로(~1124행)를 참고해서 순서가 꼬이지 않게 한다.
 3. emoji MRU 갱신 같은 이모지 전용 부수효과는 공통 헬퍼에서 뺀다.
-4. `unim-dbus/src/client.rs` 의 클라이언트 트레잇에도 같은 메서드를 추가한다. `unim-dbus/tests/p2p/` 에 테스트를 넣는다:
+4. `crates/unim-dbus/src/client.rs` 의 클라이언트 트레잇에도 같은 메서드를 추가한다. `crates/unim-dbus/tests/p2p/` 에 테스트를 넣는다:
    - 컨텍스트 없음 → false
    - Password 컨텍스트 → false
    - Normal 컨텍스트 → CommitText 시그널 1회
@@ -72,7 +72,7 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
 
 ### 2.2 unim-voice (새 워크스페이스 멤버)
 
-- 위치: `unim-voice/` (Cargo workspace members에 추가). 바이너리 `unim-voice`.
+- 위치: `crates/unim-voice/` (Cargo workspace members에 추가). 바이너리 `unim-voice`.
 - 의존성:
   - `transcribe-cpp = { version = "0.4", default-features = false, features = ["vulkan"] }`. macOS용 metal 기본 feature는 끈다.
   - `zbus`: 기존 워크스페이스 버전을 따른다.
@@ -125,7 +125,7 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
   - `-DVulkan_GLSLC_EXECUTABLE=$SDK/bin/glslc` 와 `-I$SDK/include` 가 필요하다.
   - 빌드 의존성 정식 추가(`glslc`, `spirv-headers`)는 apt 설치라 승인이 필요하다.
   - `transcribe-cpp-sys` 가 CMake로 빌드하므로 환경변수 `VULKAN_SDK=$SDK`와 PATH 설정을 확인할 것.
-- 배포판 매트릭스(6종) 빌드 컨테이너에도 위 의존성을 추가해야 한다(`scripts/ci/*`).
+- 배포판 매트릭스(6종) 빌드 컨테이너에도 위 의존성을 추가해야 한다(`tools/ci/*`).
 - Hermes 셸에서 파이썬을 돌릴 땐 `env -u PYTHONPATH` 가 필요하다(실험 venv 기준. unim 자체엔 해당 없음).
 
 ## 5. 결정 사항 (기현님, 2026-11-23)
@@ -189,11 +189,11 @@ whisper 는 무음·아주 짧은 소리에서 없는 말("시청해 주셔서 �
 - 환각 방어 두 겹이 분할 실험 내내 한 번도 작동하지 않았다. 소리 게이트 RMS 0.005 가 이 마이크 잡음 바닥(≈0.011)보다
   낮아 아무것도 막지 못한다 — 게이트를 VAD 잡음 바닥 기준으로 바꾸는 걸 다음에 검토.
 - L3 e2e: `voice-serve-e2e`(가짜 마이크에 공개 FLEURS 표본) — Toggle → listening → 커밋 → 저절로 끔, gtk3 통과.
-- D-Bus 자동 기동: `scripts/org.atit.unim.Voice.service` + `make install-voice`(아직 `install` 에 묶지 않음). 자동 기동 자체는 미실측.
+- D-Bus 자동 기동: `tools/org.atit.unim.Voice.service` + `make install-voice`(아직 `install` 에 묶지 않음). 자동 기동 자체는 미실측.
 - 실마이크(gofu, 2026-11-24): Vulkan 로드 약 3초, `pw-record` 로 열림, 말 없이 4초 뒤 저절로 끔 — 방 잡음을 말로 잡지 않음.
   꺼진 뒤 `pw-record` 남지 않음. (호스트 데몬이 옛 버전이라 커밋 경로는 미확인 — 데몬 교체 보류 중.)
 - 3b 마이크 막대: GNOME 확장 `voice_bar.js` — `StateChanged` 구독, 화면 아래 가운데, `reactive: false`(포커스 안 뺏음),
-  unim-voice 이름이 사라지면 숨김. headless GNOME Shell 스모크(`scripts/smoke-gnome-extension.sh`)에 가짜 시그널을 흘려
+  unim-voice 이름이 사라지면 숨김. headless GNOME Shell 스모크(`tools/smoke-gnome-extension.sh`)에 가짜 시그널을 흘려
   표시 경로 실행 확인. **화면 모양은 미확인**(실세션 확인 때). X11·다른 데스크톱용 막대는 아직 없다.
 
 ### 5.5 실세션 실발화 (gofu GNOME, 기현님, 2026-11-25)
@@ -214,7 +214,7 @@ whisper 는 무음·아주 짧은 소리에서 없는 말("시청해 주셔서 �
 ### 5.3 L3 샌드박스 (docker `unim-l3:base`, 2026-11-23)
 
 `~/.local/share/unim-autotest/l3/run-l3-worktree.sh <작업트리> [앱] [시나리오]` — 작업 트리를 미커밋 포함 그대로
-빌드·설치해 Xvfb·격리 세션 버스에서 돌린다(호스트 데몬 무접촉). 시나리오 `tests/harness/scenarios/voice.json`.
+빌드·설치해 Xvfb·격리 세션 버스에서 돌린다(호스트 데몬 무접촉). 시나리오 `tools/tests/harness/scenarios/voice.json`.
 잡아낸 결함 두 가지:
 - GTK4 는 포커스 없는 입력칸도 `set_cursor_location` → `ReportCursorRect` 를 보내 `last_active` 를 덮어쓴다 →
   포커스 게이트가 거부. 워커가 마지막 FocusIn 컨텍스트(아직 포커스 중)로 대체하도록 고침.
@@ -222,7 +222,7 @@ whisper 는 무음·아주 짧은 소리에서 없는 말("시청해 주셔서 �
   Qt 는 commit 이벤트가 조합을 대체하는 의미라 정상. GTK 는 `on_commit_text` 에서 **확정 글자가 보이는 조합
   글자와 같을 때만** 조합창을 비우게 고침(이모지·한자 클릭·늦은 Reset 메아리는 기존 동작 그대로).
   XIM 은 **데이터 결함**이었다: 조합창 "한" 이 남고 다른 칸 클릭(Reset) 때 다시 커밋돼 " 음성한" 이 됐다.
-  고침(2026-11-23 승인): `third_party/xim` 포크에 순수 추가 패치 0002(`XimConnections::input_contexts_mut`)를
+  고침(2026-11-23 승인): `crates/third_party/xim` 포크에 순수 추가 패치 0002(`XimConnections::input_contexts_mut`)를
   넣어 살아 있는 IC 를 데몬 컨텍스트 경로로 찾고, 확정 글자 = 조합 글자면 조합창을 지운다. 이때 **확정을 두 번
   연달아 보내면 앱에서 순서가 뒤집힌다** — libX11 은 아직 읽지 않은 XIM_COMMIT 을 목록 앞에 끼워 쌓는다(LIFO,
   `imDefLkup.c` `_XimRegCommitInfo`). 그래서 뒤따르는 외부 글자를 80 ms 까지 기다려 **한 번에** 커밋한다.
@@ -250,7 +250,7 @@ D-Bus 시그널(`StateChanged`·`Level`·`Result`·`Unrecognized`) 하나이고,
   활성되지 않음을 확인했다.
 - 모양·글·색은 확장과 같다(6상태, 결과 1.8초, 28자). 막대 너비는 460 px 로 고정한다 — override-redirect 창은 크기가
   바뀌어도 다시 가운데로 오지 않아서, 긴 입력 글은 말줄임으로 자른다.
-- 시험: `scripts/ci/functional-test.sh` 에 `UNIM_POPUP_SERVICE_BIN` 을 주면 세션 안에 popup-service 를 띄우고,
+- 시험: `tools/ci/functional-test.sh` 에 `UNIM_POPUP_SERVICE_BIN` 을 주면 세션 안에 popup-service 를 띄우고,
   harness `voice_serve` 가 듣는 동안 막대 창(제목 `unim-voice-bar`)이 보이는지까지 본다. 막대가 뜬 채 글이 들어가면
   포커스를 안 뺏은 것이다.
 - 미검증: KWin·wlroots Wayland 실기. 그리고 Wayland 프런트엔드가 CommitText 를 받지 않아 그쪽은 글 입력 자체가 아직 안 된다.
@@ -295,7 +295,7 @@ Windows 음성 입력 막대처럼 화면에 **작은 막대를 늘 띄워 두�
 
 ### 5.9 음성 모델 받기 — 처음 켤 때 동의 후 내려받기 (2026-11-30, 기현님 승인, **구현 완료 2026-12-08 — 0.5.0**)
 
-> **완료·변경점**: 동의 후 내려받기는 0.5.0 에 들어갔다. 동의창은 아래 계획의 "막대 안 창"이 아니라 **설정 앱(GTK·Slint)의 「인식 모델 파일」 동의창과 `unim-cli voice model download`(확인 질문)** 이 맡는다. 모델이 없을 때 음성 막대는 "음성 모델이 없어요 / 눌러서 설정에서 받기" 를 보이고, 누르면 설정 앱을 연다(`unim-voice --serve` 가 D-Bus 시그널 `ModelMissing` 을 낸다). 받기는 `unim-voice --download-model <id>`(자식 프로세스, D-Bus `DownloadModel` 아님), 카탈로그는 모델 2종(whisper-turbo·Qwen3-ASR 0.6B), 커밋 고정. 세부는 `voice-knowhow.md` §7.1~7.3, 동작 규약은 `IME_BEHAVIOR.md` §3.13. 아래 본문은 당시 계획이다.
+> **완료·변경점**: 동의 후 내려받기는 0.5.0 에 들어갔다. 동의창은 아래 계획의 "막대 안 창"이 아니라 **설정 앱(GTK·Slint)의 「인식 모델 파일」 동의창과 `unim-cli voice model download`(확인 질문)** 이 맡는다. 모델이 없을 때 음성 막대는 "음성 모델이 없어요 / 눌러서 설정에서 받기" 를 보이고, 누르면 설정 앱을 연다(`unim-voice --serve` 가 D-Bus 시그널 `ModelMissing` 을 낸다). 받기는 `unim-voice --download-model <id>`(자식 프로세스, D-Bus `DownloadModel` 아님), 카탈로그는 모델 2종(whisper-turbo·Qwen3-ASR 0.6B), 커밋 고정. 세부는 `voice-knowhow.md` §7.1~7.3, 동작 규약은 `docs/dev/architecture/IME_BEHAVIOR.md` §3.13. 아래 본문은 당시 계획이다.
 
 `unim-voice` 패키지에는 모델이 없다(§5.7). 모델이 없으면 지금은 "모델을 찾지 못했다" 오류뿐이라, 처음 쓸 때 받게 한다.
 
@@ -352,4 +352,4 @@ Windows 음성 입력 막대처럼 화면에 **작은 막대를 늘 띄워 두�
 종전/무시다. 마우스 클릭은 포커스 이탈(`FocusOut` — 300ms 유예 안에 같은 칸으로 `FocusIn` 이 돌아오면 취소, 다른 칸이면 즉시)과 GNOME 확장의 앱 창 안 클릭 힌트(`POINTER_APP` 만, 셸 요소 클릭은 제외)로 대신하고, GTK3/4 IM 모듈은 우회 키를 그대로 앱에 넘기며 비동기 `SurroundingHint(KEY)` 로 알리고, GNOME 이외 프런트의 같은 칸 안 커서
 이동 클릭은 못 잡는다(한계). 설정 `engine.voice.key_interrupt` = `stop`(기본)|`continue`, 3지점 동기화(config·GTK/Slint 설정·CLI
 `voice-key-interrupt`·D-Bus `voice_key_interrupt`), 막대 톱니 패널에는 넣지 않는다. 조사 노트의 "Win+H Esc 는 글을 지운다"는 미확인이라
-Esc 는 바꾸지 않았다. 상세: IME_BEHAVIOR.md §3.13 「음성 입력 중 키 입력 → 멈춤」, 조사 `docs/dev/research/2026-12-01-voice-key-interrupt.md`.
+Esc 는 바꾸지 않았다. 상세: docs/dev/architecture/IME_BEHAVIOR.md §3.13 「음성 입력 중 키 입력 → 멈춤」, 조사 `docs/dev/research/2026-12-01-voice-key-interrupt.md`.

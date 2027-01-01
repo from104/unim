@@ -56,7 +56,7 @@
 4. `unim-popup-win.exe`
 5. **MSI** (`dist\unim-<ver>-x64.msi`) — 위 4개를 먼저 서명 후 패키징하고, 마지막에 MSI 서명
 
-> `scripts\build-msi.bat` / `.github/workflows/windows-msi.yml` 의 candle/light **전에** DLL·EXE 서명,
+> `tools\build-msi.bat` / `.github/workflows/windows-msi.yml` 의 candle/light **전에** DLL·EXE 서명,
 > light **후에** MSI 서명을 삽입한다. (서명 스텝은 인증서 확보 후 추가.)
 
 ### 1.5 SmartScreen 평판

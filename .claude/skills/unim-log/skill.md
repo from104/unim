@@ -54,11 +54,11 @@ ls -t ~/.unim-log/*.log 2>/dev/null | head -1
    - **Diagnosis**: Root cause analysis if errors found
 
 3. **Cross-reference** with source code when needed:
-   - `unim-dbus/src/service.rs` for DBus signal emission
+   - `crates/unim-dbus/src/service.rs` for DBus signal emission
    - `unim-gui-gtk/src/` for popup display
-   - `unim-gnome-extension/` for GNOME Shell extension
+   - `crates/unim-gnome-extension/` for GNOME Shell extension
    - `src/input_engine.rs` for key processing
-   - `src/hangul/` for composition logic
+   - `crates/unim/src/hangul/` for composition logic
 
 4. **Output format**:
    - Keep summaries concise (under 300 words)

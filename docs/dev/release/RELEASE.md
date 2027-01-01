@@ -14,10 +14,10 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 - [ ] `make build` — 경고 0 (C/C++ 프론트엔드 포함)
 - [ ] `cargo test --workspace` — 전체 통과
 - [ ] `cargo clippy --workspace -- -D warnings` — 에러 0
-- [ ] `CHANGELOG-en.md` / `CHANGELOG.md` — `[Unreleased]` 항목이 해당 버전으로 확정
+- [ ] `docs/CHANGELOG-en.md` / `docs/CHANGELOG.md` — `[Unreleased]` 항목이 해당 버전으로 확정
 - [ ] `CHANGELOG` 해당 버전 절에 `### 알려진 문제` / `### Known issues` 가 있다
       (릴리스 본문 맨 위로 올라가는 절이다 — 남은 제약이 없으면 절 자체를 뺀다)
-- [ ] `scripts/release-body.sh vX.Y.Z` 가 오류 없이 본문을 뽑는다
+- [ ] `tools/release-body.sh vX.Y.Z` 가 오류 없이 본문을 뽑는다
 - [ ] 버전 번호 일관성 확인: `Cargo.toml` workspace version = CHANGELOG 최신 버전
 
 ---
@@ -29,17 +29,17 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 ```bash
 # workspace Cargo.toml
 version = "X.Y.Z"
-# unim-voice-engines/{sherpa-onnx,tinyasr}/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
+# crates/unim-voice-engines/{sherpa-onnx,tinyasr}/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
 
-# CHANGELOG-en.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
-# CHANGELOG.md: 동일 처리
+# docs/CHANGELOG-en.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
+# docs/CHANGELOG.md: 동일 처리
 
-# debian/changelog 새 엔트리 (X.Y.Z-1)
+# packaging/debian/changelog 새 엔트리 (X.Y.Z-1)
 
-# rpm/unim.spec — Version: X.Y.Z + %changelog 새 항목(날짜 요일 일치 확인)
-# PKGBUILD — pkgver=X.Y.Z (source=()/sha256sums=() 도 버전에 맞춰 확인)
-# unim-imm32/unim_imm32.rc — FILEVERSION/PRODUCTVERSION(콤마 표기) + 문자열 버전 4곳
-# unim-gnome-extension/metadata.json — version(정수 아님, 문자열)
+# packaging/rpm/unim.spec — Version: X.Y.Z + %changelog 새 항목(날짜 요일 일치 확인)
+# packaging/arch/PKGBUILD — pkgver=X.Y.Z (source=()/sha256sums=() 도 버전에 맞춰 확인)
+# crates/unim-imm32/unim_imm32.rc — FILEVERSION/PRODUCTVERSION(콤마 표기) + 문자열 버전 4곳
+# crates/unim-gnome-extension/metadata.json — version(정수 아님, 문자열)
 
 # WiX GUID/버전 재생성 — 빠뜨리면 windows-msi 의 check-wxi-guids 가 실패한다
 make wxi-guids
@@ -52,24 +52,24 @@ make help-html
 grep -l "^\.TH" docs/man/*.1
 
 # 문서 안의 버전 예시(install.sh·README·유저 가이드)도 함께 확인. X\.Y\.Z 는 직전 버전으로 바꿔 실행한다
-grep -rn "X\.Y\.Z" README.md README-en.md install.sh install.ps1 docs/user/ .github/workflows/
+grep -rn "X\.Y\.Z" README.md docs/README-en.md install.sh install.ps1 docs/user/ .github/workflows/
 ```
 
 ### 릴리스 날짜 한 번에 바꾸기
 
-릴리스 날짜는 CHANGELOG 두 벌·`debian/changelog`·`rpm/unim.spec`·man 8종 `.TH` 에 따로 박힌다.
+릴리스 날짜는 CHANGELOG 두 벌·`packaging/debian/changelog`·`packaging/rpm/unim.spec`·man 8종 `.TH` 에 따로 박힌다.
 태그 날에 날짜가 바뀌면 아래를 한 번 돌린다(`OLD`·`NEW` 만 고친다). 요일은 `date` 가 계산한다.
 
 ```bash
 VER=0.5.0 OLD=2026-12-13 NEW=2026-12-20   # NEW = 태그 치는 날
-sed -i "s/^## \[$VER\] $OLD/## [$VER] $NEW/" CHANGELOG-en.md CHANGELOG.md
-sed -i "0,/^ -- .*/s//\ -- Seo Kihyun <from104@gmail.com>  $(LC_ALL=C date -d $NEW '+%a, %d %b %Y') 09:00:00 +0900/" debian/changelog
-sed -i "0,/^\* .* - $VER-1\$/s//* $(LC_ALL=C date -d $NEW '+%a %b %d %Y') from104 <from104@gmail.com> - $VER-1/" rpm/unim.spec
+sed -i "s/^## \[$VER\] $OLD/## [$VER] $NEW/" docs/CHANGELOG-en.md docs/CHANGELOG.md
+sed -i "0,/^ -- .*/s//\ -- Seo Kihyun <from104@gmail.com>  $(LC_ALL=C date -d $NEW '+%a, %d %b %Y') 09:00:00 +0900/" packaging/debian/changelog
+sed -i "0,/^\* .* - $VER-1\$/s//* $(LC_ALL=C date -d $NEW '+%a %b %d %Y') from104 <from104@gmail.com> - $VER-1/" packaging/rpm/unim.spec
 sed -i "1s/\"[A-Za-z]* [0-9]\{4\}\"/\"$(LC_ALL=C date -d $NEW '+%B %Y')\"/" docs/man/*.1
-git diff -U0 CHANGELOG*.md debian/changelog rpm/unim.spec docs/man | grep '^[+-][^+-]' | head -30   # 눈으로 확인
+git diff -U0 docs/CHANGELOG*.md packaging/debian/changelog packaging/rpm/unim.spec docs/man | grep '^[+-][^+-]' | head -30   # 눈으로 확인
 ```
 
-> 위 산출물들(`installer/wix/generated/guids.wxi`, `help/unim-help-*.html`)은
+> 위 산출물들(`packaging/windows/wix/generated/guids.wxi`, `docs/help/unim-help-*.html`)은
 > **생성물이지만 저장소에 커밋한다.** 재생성 후 커밋에 포함시킬 것.
 
 ---
@@ -84,7 +84,7 @@ make deb
 # dpkg --contents 로 설치 경로 확인
 ```
 
-현재 13개 deb 패키지(`debian/control` 기준):
+현재 13개 deb 패키지(`packaging/debian/control` 기준):
 - `unim-common` — 데몬 + 공통 데이터(자판 프로필, 한자 데이터)
 - `unim-im-gtk` — GTK3/4 IM 모듈
 - `unim-im-qt` — Qt5/6 IM 플러그인
@@ -123,23 +123,23 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 
 ## 3. 문서 최종 확인
 
-- [ ] `README.md`(한국어)·`README-en.md`(영어) — 상단 shields 버전 배지(`버전-X.Y.Z-informational`·`version-X.Y.Z-informational`)와
+- [ ] `README.md`(한국어)·`docs/README-en.md`(영어) — 상단 shields 버전 배지(`버전-X.Y.Z-informational`·`version-X.Y.Z-informational`)와
       winget 배지(`윈겟-X.Y.Z`·`winget-X.Y.Z`, 링크 끝의 버전 폴더), 주요 신기능 갱신. 설치 예시의 `vX.Y.Z` 는 `README.md` 에만 있다
-      (`README.md` 에는 영어 글을 두지 않고 `README-en.md` 링크만 둔다. winget 배지는 고정 문구라 등록 전에는 링크가 열리지 않는다)
+      (`README.md` 에는 영어 글을 두지 않고 `docs/README-en.md` 링크만 둔다. winget 배지는 고정 문구라 등록 전에는 링크가 열리지 않는다)
 - [ ] `docs/user/user-guide/` — 신기능 반영 완료
 - [ ] `docs/user/troubleshooting/` — 신규 Known Issue 반영
 - [ ] `docs/user/faq/` — 버전별 신규 Q&A 추가
 - [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-osk.1`, `unim-popup-service.1`
-- [ ] **날짜 정합**: CHANGELOG 두 벌 · `debian/changelog` 의 `--` 줄 ·
-      `rpm/unim.spec` 의 `%changelog` 날짜(요일 일치) · man `.TH` 가 모두 같은 릴리스 날짜
-- [ ] 깨진 링크 0 — 아래 한 줄로 전수 검사(`%20` 인코딩과 `debian/` 빌드 산출물은 오탐)
+- [ ] **날짜 정합**: CHANGELOG 두 벌 · `packaging/debian/changelog` 의 `--` 줄 ·
+      `packaging/rpm/unim.spec` 의 `%changelog` 날짜(요일 일치) · man `.TH` 가 모두 같은 릴리스 날짜
+- [ ] 깨진 링크 0 — 아래 한 줄로 전수 검사(`%20` 인코딩과 `packaging/debian/` 빌드 산출물은 오탐)
       ```bash
       python3 - <<'PY'
       import os,re,urllib.parse
       pat=re.compile(r'\[[^\]]*\]\(([^)#][^)]*?)\)')
       bad=[]
       for root,_,fs in os.walk('.'):
-          if any(x in root for x in ('/target','/.git','/node_modules','/build','/debian/tmp','/debian/unim-')): continue
+          if any(x in root for x in ('/target','/.git','/node_modules','/build','/debian/tmp','/debian/unim-','/crates/third_party')): continue
           for f in fs:
               if not f.endswith('.md'): continue
               p=os.path.join(root,f)
@@ -210,14 +210,14 @@ git push origin main --tags
 
 **GitHub Release 자체는 태그 push 시 `linux-deb.yml` 의 `publish-deb` 잡이 자동 생성한다.** 두 워크플로가 배포판 매트릭스로 돈다 — deb 는 ubuntu24.04·ubuntu26.04·debian13, rpm 은 fedora43·fedora44·el10 컨테이너에서 각각 빌드된다(사유와 구조는 `docs/dev/linux/os-compatibility.md` 의 "배포판 매트릭스 빌드" 절). 매트릭스 레그는 아티팩트만 올리고, 릴리스 생성·자산 첨부는 팬인 잡(`publish-deb`/`publish-rpm`)이 전 레그 성공 후에만 한다 — **부분 릴리스는 없다.** 첨부물은 deb 39종(13×3) + 매니페스트 4종, rpm 39종 + 매니페스트 4종. **이 단계에서 수동으로 릴리스를 만들거나 본문을 붙여넣지 않는다.**
 
-deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu24.04_amd64.deb`) — `scripts/ci/build-deb.sh` 가 빌드 시점에 changelog 에 주입하며 저장소에는 커밋되지 않는다. rpm 은 `%{?dist}`(`.fc43`/`.el10`)가 같은 역할을 한다.
+deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu24.04_amd64.deb`) — `tools/ci/build-deb.sh` 가 빌드 시점에 changelog 에 주입하며 저장소에는 커밋되지 않는다. rpm 은 `%{?dist}`(`.fc43`/`.el10`)가 같은 역할을 한다.
 
-본문은 `scripts/release-body.sh <태그>` 가 **CHANGELOG 에서 직접 뽑는다.** 별도의 릴리스 노트 문서는 두지 않는다 — 원본이 하나여야 릴리스 페이지와 저장소의 이력이 어긋나지 않는다. 본문 구성은 다음과 같고, `알려진 문제` 절은 읽는 사람이 먼저 봐야 하므로 **맨 위로 끌어올린다.**
+본문은 `tools/release-body.sh <태그>` 가 **CHANGELOG 에서 직접 뽑는다.** 별도의 릴리스 노트 문서는 두지 않는다 — 원본이 하나여야 릴리스 페이지와 저장소의 이력이 어긋나지 않는다. 본문 구성은 다음과 같고, `알려진 문제` 절은 읽는 사람이 먼저 봐야 하므로 **맨 위로 끌어올린다.**
 
 ```
 ## [X.Y.Z] YYYY-MM-DD
 ### 알려진 문제 → ### 수정됨 / 추가됨 / 변경됨
-<details>English (CHANGELOG-en.md 의 같은 절)</details>
+<details>English (docs/CHANGELOG-en.md 의 같은 절)</details>
 ---
 설치 안내 (Linux · Windows)
 **전체 변경 이력 / Full Changelog**: compare/<이전태그>...<태그>
@@ -227,10 +227,10 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
 
 - [ ] 태그 push 후 Actions 에서 `linux-deb.yml`·`linux-rpm.yml` 의 **전 매트릭스 레그 + publish 잡** 성공 확인 (한 레그라도 실패하면 릴리스가 만들어지지 않는다). `windows-msi.yml` 은 따로 릴리스에 자산을 붙이므로 릴리스 생성을 막지도 않고 자산 이름 자동 검증도 없다 — 성공 여부와 첨부된 자산 이름(`unim-<버전>-x64.msi`·`SHA256SUMS-msi`)을 손으로 확인한다
 - [ ] 릴리스 본문에 CHANGELOG 절과 `Full Changelog` compare 링크가 다 들어갔는지 확인
-- [ ] 자산 이름 대조는 `scripts/ci/verify-release-assets.sh` 가 deb·rpm 의 publish 잡(`linux-deb.yml`·`linux-rpm.yml`)에서 자동으로 한다 — Windows MSI 는 이 검증이 없다 —
+- [ ] 자산 이름 대조는 `tools/ci/verify-release-assets.sh` 가 deb·rpm 의 publish 잡(`linux-deb.yml`·`linux-rpm.yml`)에서 자동으로 한다 — Windows MSI 는 이 검증이 없다 —
       매니페스트가 가리키는 이름이 릴리스에 없으면 거기서 실패한다. GitHub 이 자산 이름의
       `~` 를 `.` 로 바꾸는 탓에 v0.4.2 deb 3배포판이 전부 404 였다(빌드는 그린이었다).
-      `scripts/ci/build-deb.sh` 가 업로드 전에 파일명을 미리 정규화한다.
+      `tools/ci/build-deb.sh` 가 업로드 전에 파일명을 미리 정규화한다.
 - [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
 - [ ] **Windows 음성 입력** — 0.5.2 부터 본 MSI 에 들어 있다. `windows-msi.yml` 이 `windows-voice.yml` 을 불러 빌드하므로 음성 빌드(Vulkan 셰이더)가 실패하면 MSI 도 첨부되지 않는다. 별도 `unim-voice-*.msi`·`SHA256SUMS-voice-msi` 는 더 이상 올리지 않는다
 - [ ] 0.5.1 본 MSI + 음성 MSI 를 깐 VM 에서 `install.ps1` 로 올려 「UNIM Voice Input」 이 사라지고 음성 입력이 되는지, `UNIM_VERSION='v0.5.1'` 고정 설치에서는 종전처럼 음성 질문이 뜨는지 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
@@ -244,8 +244,8 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
 
 ```bash
 V=X.Y.Z; D=unim-voice-engine-tinyasr-$V-source
-git archive --prefix="$D/" "v$V" Cargo.toml LICENSE NOTICE LICENSES/tinyasr.LICENSE unim-voice-api unim-voice-ipc unim-voice-engines/tinyasr | tar x -C /tmp
-(cd "/tmp/$D/unim-voice-engines/tinyasr" && mkdir .cargo && cargo vendor --locked > .cargo/config.toml)
+git archive --prefix="$D/" "v$V" Cargo.toml LICENSE packaging/legal/NOTICE packaging/legal/LICENSES/tinyasr.LICENSE crates/unim-voice-api crates/unim-voice-ipc crates/unim-voice-engines/tinyasr | tar x -C /tmp
+(cd "/tmp/$D/crates/unim-voice-engines/tinyasr" && mkdir .cargo && cargo vendor --locked > .cargo/config.toml)
 tar cJf "$D.tar.xz" -C /tmp "$D"
 gh release upload "v$V" "$D.tar.xz"
 ```
@@ -268,6 +268,6 @@ gh release upload "v$V" "$D.tar.xz"
 
 ## 릴리스 후 작업
 
-- [ ] `develop` 브랜치에서 `[Unreleased]` 섹션 초기화 (CHANGELOG-en.md, CHANGELOG.md)
+- [ ] `develop` 브랜치에서 `[Unreleased]` 섹션 초기화 (docs/CHANGELOG-en.md, docs/CHANGELOG.md)
 - [ ] 버전 번호 다음 개발 버전으로 올리기 (예: `0.3.0` → `0.4.0-dev`)
 - [ ] 작업 일지 작성: `~/obsidian/생각 모음/2 Projects/ATIT/unim/일지/`

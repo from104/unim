@@ -411,7 +411,7 @@ Mostly automatic. Two normalizations:
 
 C API: `UnimEnglishLayout` / `UnimKoreanLayout` enums removed → setters/getters now take/return C strings. Affects only C/C++ clients.
 
-Full migration: [changelog 0.2.0](../../../CHANGELOG-en.md#020-2026-04-26).
+Full migration: [changelog 0.2.0](../../CHANGELOG-en.md#020-2026-04-26).
 
 ---
 <!-- @endplatform -->
@@ -450,9 +450,9 @@ The error `lock file version 4 requires '-Znext-lockfile-bump'` is always this i
 
 ## Q13. I'd like to contribute — where to start?
 
-1. [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — branch/PR workflow.
+1. [`.github/CONTRIBUTING.md`](../../../.github/CONTRIBUTING.md) — branch/PR workflow.
 2. [`AGENTS.md`](../../dev/architecture/AGENTS.md) — architecture and component map.
-3. [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — behavior spec.
+3. [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — behavior spec.
 4. Per-crate `SPEC.md`.
 5. Verify: `make build` warning-free + `cargo test --workspace` all pass.
 6. Convention: commit messages in English, docs in Korean.
@@ -506,7 +506,7 @@ Yes. All user data lives under `~/.config/unim/` (Hanja bookmarks under `~/.loca
 - `~/.config/unim/hanja-userdict.json` — Hanja user dictionary
 - `~/.local/share/unim/hanja-bookmarks.json` — Hanja bookmarks
 
-Uninstalling one package format and installing the other leaves these files untouched. Note that the `unim-gui-qt` package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between `unim-desktop` (indicator + `unim-popup-service`, bundled together) and `unim-settings` (the Slint settings app). For the current full list of 13 packages, check `debian/control` or `dpkg -l 'unim*'`.
+Uninstalling one package format and installing the other leaves these files untouched. Note that the `unim-gui-qt` package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between `unim-desktop` (indicator + `unim-popup-service`, bundled together) and `unim-settings` (the Slint settings app). For the current full list of 13 packages, check `packaging/debian/control` or `dpkg -l 'unim*'`.
 
 ---
 <!-- @endplatform -->
@@ -903,7 +903,7 @@ Modern input method protocols (Windows TSF, the Linux GTK/Qt input-method module
 2. For a word you already typed, delete it, retype it and press the key right after.
 3. On Linux, check whether the app can be connected through a UNIM input-method module instead of XIM (GTK/Qt modules — [user manual §3](../user-guide/README-en.md#3-per-environment-setup)). With a module all three forms usually work (exceptions are in the §4.2 table).
 
-What works in which app is tabulated in [user manual §4.2 "Differences by app"](../user-guide/README-en.md#differences-by-app). If you can help push past these limits (measuring other request methods, upstream patches, etc.), see [README — Known limitations and help wanted](https://github.com/from104/unim/blob/main/README-en.md#known-limitations-and-help-wanted).
+What works in which app is tabulated in [user manual §4.2 "Differences by app"](../user-guide/README-en.md#differences-by-app). If you can help push past these limits (measuring other request methods, upstream patches, etc.), see [README — Known limitations and help wanted](https://github.com/from104/unim/blob/main/docs/README-en.md#known-limitations-and-help-wanted).
 
 ---
 
@@ -986,7 +986,7 @@ On Windows, if another program already holds the same key and registration fails
 - **Reboot or sign in again** after installing. Apps left open keep using the old input method until you restart them.
 <!-- @endplatform -->
 
-The full list is in the [changelog](../../../CHANGELOG-en.md).
+The full list is in the [changelog](../../CHANGELOG-en.md).
 
 ---
 
@@ -994,7 +994,7 @@ The full list is in the [changelog](../../../CHANGELOG-en.md).
 
 - [User manual](../user-guide/README-en.md)
 - [Troubleshooting](../troubleshooting/README-en.md)
-- [Changelog](../../../CHANGELOG-en.md) — every release in detail
+- [Changelog](../../CHANGELOG-en.md) — every release in detail
 - [Releases](https://github.com/from104/unim/releases)
-- [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md)
+- [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md)
 - [`POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)

@@ -86,11 +86,11 @@ UNIM 13인 영구 하네스의 hub. **사용자(기현) → 메인 세션(PM) �
 
 ### 3. 패키징 책임 (메인이 직접 수행)
 
-- **Debian**: `make deb` 검증, debian/control 의존성, 9개 바이너리 패키지 분할 유지
+- **Debian**: `make deb` 검증, packaging/debian/control 의존성, 9개 바이너리 패키지 분할 유지
 - **Arch**: PKGBUILD 갱신
 - **RPM**: spec 파일 작성·갱신 (필요 시)
 - **GNOME**: extensions.gnome.org 패킹 (`make pack`)
-- 버전 정합성: Cargo workspace.package.version ↔ unim-gnome-extension/metadata.json ↔ debian/changelog ↔ PKGBUILD
+- 버전 정합성: Cargo workspace.package.version ↔ crates/unim-gnome-extension/metadata.json ↔ packaging/debian/changelog ↔ PKGBUILD
 
 ### 4. 장기 기억 운영
 
@@ -144,7 +144,7 @@ Agent(
 - `git commit` (사용자가 명시 승인 시만)
 - `apt install` / `pip install` / 시스템 패키지 변경
 - 버전 bump, 릴리즈 태그 ([feedback_main_release_approval.md])
-- debian/control 의존성 변경
+- packaging/debian/control 의존성 변경
 - main 브랜치 머지·릴리스
 
 ## 계획 검증 게이트 (필수)

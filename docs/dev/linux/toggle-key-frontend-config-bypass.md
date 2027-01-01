@@ -18,19 +18,19 @@
 
 | 프런트엔드 | 파일:라인 | 스니펫 |
 |---|---|---|
-| GTK3 | `unim-frontends/gtk3/src/immodule.c:598` (블록 596–606) | `event->keyval == GDK_KEY_Alt_R ... return FALSE;` |
-| GTK4 | `unim-frontends/gtk4/src/immodule.c:678` (블록 676–686) | `GDK_KEY_Alt_R ... return FALSE;` |
-| Qt5  | `unim-frontends/qt5/src/input_context.cpp:306` (블록 305–312) | `key == Qt::Key_Alt ... return false;` |
-| Qt6  | `unim-frontends/qt6/src/input_context.cpp:290` (블록 289–296) | 동일 |
-| GNOME | `unim-gnome-extension/key_handler.js:19` (`MODIFIER_KEYSYMS`에 `Clutter.KEY_Alt_R`) | 소비 경로 3곳: `_handleVfuncKey`(177–180), `_drainKeyQueue`(~282), `_handleKeyPress`(421–423) |
+| GTK3 | `crates/unim-frontends/gtk3/src/immodule.c:598` (블록 596–606) | `event->keyval == GDK_KEY_Alt_R ... return FALSE;` |
+| GTK4 | `crates/unim-frontends/gtk4/src/immodule.c:678` (블록 676–686) | `GDK_KEY_Alt_R ... return FALSE;` |
+| Qt5  | `crates/unim-frontends/qt5/src/input_context.cpp:306` (블록 305–312) | `key == Qt::Key_Alt ... return false;` |
+| Qt6  | `crates/unim-frontends/qt6/src/input_context.cpp:290` (블록 289–296) | 동일 |
+| GNOME | `crates/unim-gnome-extension/key_handler.js:19` (`MODIFIER_KEYSYMS`에 `Clutter.KEY_Alt_R`) | 소비 경로 3곳: `_handleVfuncKey`(177–180), `_drainKeyQueue`(~282), `_handleKeyPress`(421–423) |
 
 참고: GTK/Qt는 Ctrl/Alt/Super **조합** 스킵(`BYPASS_MODIFIER_MASK` / `modifiers.alt`)도 있으나,
 RightAlt-down 이벤트 시점엔 보통 Alt 마스크가 아직 안 켜지므로 2차 사안. **1차 = 위 bare `Alt_R`
 키심 스킵.**
 
 ## 클린(수정 불필요, 참고)
-XIM(`unim-frontends/xim/`), Wayland(`unim-frontends/wayland/`), 데몬(`unim-daemon/`·
-`unim-dbus/src/service.rs::process_key_event`)은 키를 그대로 `engine.press_key`로 전달 → 엔진이
+XIM(`crates/unim-frontends/xim/`), Wayland(`crates/unim-frontends/wayland/`), 데몬(`crates/unim-daemon/`·
+`crates/unim-dbus/src/service.rs::process_key_event`)은 키를 그대로 `engine.press_key`로 전달 → 엔진이
 config로 토글 판정. 위반 없음.
 
 ## 권장 수정 (엔진 = 유일 권위)
@@ -51,4 +51,4 @@ config로 토글 판정. 위반 없음.
 
 ---
 *출처: 토글키 config 준수 감사 (2026-06-17). 관련 엔진 수정: RightAlt 토글 데드코드 해결
-(`src/input_engine/press_key.rs`, `engine.rs::is_toggle_key`, `tests_toggle.rs`).*
+(`crates/unim/src/input_engine/press_key.rs`, `engine.rs::is_toggle_key`, `tests_toggle.rs`).*

@@ -416,7 +416,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 
 ### 증상
 
-`unim-frontends/wayland`로 동작하는 popup(컴포지터: GNOME mutter, KWin, Sway 등)에서 ◀/▶ 버튼이 시각적으로 분명히 그려지는데 마우스 좌클릭에 반응이 없다.
+`crates/unim-frontends/wayland`로 동작하는 popup(컴포지터: GNOME mutter, KWin, Sway 등)에서 ◀/▶ 버튼이 시각적으로 분명히 그려지는데 마우스 좌클릭에 반응이 없다.
 
 ### 원인
 
@@ -436,7 +436,7 @@ Wayland popup은 `zwp_input_popup_surface_v2` 위에 그려진다. 이 surface�
 
 ### 증상
 
-XIM(`unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(스마일·동물·음식 …)과 ◀/▶ 페이지 버튼이 같은 영역 근처에 동시에 표시된다. "어느 게 누른 거지?" 헷갈린다.
+XIM(`crates/unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(스마일·동물·음식 …)과 ◀/▶ 페이지 버튼이 같은 영역 근처에 동시에 표시된다. "어느 게 누른 거지?" 헷갈린다.
 
 ### 원인 / 정상 여부
 
@@ -1020,7 +1020,7 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 
 - [FAQ](../faq/README.md) — 다른 IME와의 차이, 동시 설치, 백업 복원
 - [사용자 매뉴얼](../user-guide/README.md) — 설정 GUI 페이지별 상세
-- [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — 동작 명세 (개발자용)
+- [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — 동작 명세 (개발자용)
 - [`AGENTS.md`](../../dev/architecture/AGENTS.md) — 아키텍처와 메모리 관리 규칙
 
 ---
@@ -1106,7 +1106,7 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 - **영문 모드 Space 누락 (gedit)**: 0.2.0에서 `consumed=true commit=" "` 경로로 수정. 회귀 시 `engine_worker.rs` Space 처리 분기 점검.
 - **AutoTypeFix 잔존 BS (XIM)**: 0.2.0 N+1 BS 모델로 수정됨. Chrome preedit edge case는 알려진 SKIP.
 - **`tentative_expiry_hours` 단위**: 0.2.0부터 days→hours로 변경 (1..=12). 기존 config는 자동 마이그레이션.
-- **XIM commit 직후 다음 글자 누락**: 0.5.1 에서 해결했다(`IME_BEHAVIOR.md` §8.1). 회귀 감시: `tests/unim-test-xim`·`tests/unim-test-gtk3`(ON-THE-SPOT), `xterm`(OVER-THE-SPOT), `GTK_IM_MODULE=xim` 으로 띄운 `tests/unim-test-gtk3`.
+- **XIM commit 직후 다음 글자 누락**: 0.5.1 에서 해결했다(`docs/dev/architecture/IME_BEHAVIOR.md` §8.1). 회귀 감시: `tools/tests/unim-test-xim`·`tools/tests/unim-test-gtk3`(ON-THE-SPOT), `xterm`(OVER-THE-SPOT), `GTK_IM_MODULE=xim` 으로 띄운 `tools/tests/unim-test-gtk3`.
 
 ### C. 데몬 다중 인스턴스
 

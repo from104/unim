@@ -13,7 +13,7 @@
 
 ## `user/` — 사용자 문서
 
-도움말 4종은 모두 `<주제>/README.md`(한국어) + `<주제>/README-en.md`(영어) 한 패턴을 따른다. 짝이 있는 문서는 모두 한국어판이 접미사 없는 이름을 쓰고 영어판에 `-en` 을 붙인다(`CHANGELOG.md`·`CHANGELOG-en.md` 도 같다).
+도움말 4종은 모두 `<주제>/README.md`(한국어) + `<주제>/README-en.md`(영어) 한 패턴을 따른다. 짝이 있는 문서는 모두 한국어판이 접미사 없는 이름을 쓰고 영어판에 `-en` 을 붙인다(`docs/CHANGELOG.md`·`docs/CHANGELOG-en.md` 도 같다).
 
 | 주제 | 영어 | 한국어 |
 |---|---|---|
@@ -31,13 +31,13 @@
 
 ## `man/` — man page
 
-`unim`, `unim-cli`, `unim-settings` 등 8개. **이동 금지** — `Makefile`·`PKGBUILD`·`debian/` 이 이 경로를 그대로 설치 대상으로 참조한다.
+`unim`, `unim-cli`, `unim-settings` 등 8개. **이동 금지** — `Makefile`·`packaging/arch/PKGBUILD`·`packaging/debian/` 이 이 경로를 그대로 설치 대상으로 참조한다.
 
 ## `dev/` — 개발자 문서
 
 | 하위 | 내용 |
 |---|---|
-| [`dev/architecture/`](dev/architecture/) | [AGENTS.md](dev/architecture/AGENTS.md) (작업 규칙) · [IME_BEHAVIOR.md](dev/architecture/IME_BEHAVIOR.md) · [LAYOUT_PROFILE_V3.md](dev/architecture/LAYOUT_PROFILE_V3.md) (현행 자판 스키마) · [dbus-popup-migration-plan.md](dev/architecture/dbus-popup-migration-plan.md) (popup DBus 책임 이관 — **미착수**, 10항목) · [hanja-word-impl-plan.md](dev/architecture/hanja-word-impl-plan.md) (한자 단어 입력 구현 계획 — **미착수**, WBS 16단위) |
+| [`dev/architecture/`](dev/architecture/) | [AGENTS.md](dev/architecture/AGENTS.md) (작업 규칙) · [docs/dev/architecture/IME_BEHAVIOR.md](dev/architecture/IME_BEHAVIOR.md) · [LAYOUT_PROFILE_V3.md](dev/architecture/LAYOUT_PROFILE_V3.md) (현행 자판 스키마) · [dbus-popup-migration-plan.md](dev/architecture/dbus-popup-migration-plan.md) (popup DBus 책임 이관 — **미착수**, 10항목) · [hanja-word-impl-plan.md](dev/architecture/hanja-word-impl-plan.md) (한자 단어 입력 구현 계획 — **미착수**, WBS 16단위) |
 | [`dev/specs/`](dev/specs/) | [POPUP_SPEC.md](dev/specs/POPUP_SPEC.md) — 팝업 동작 명세. **변경 시 사용자 승인 필수** · [HANJA_WORD_SPEC.md](dev/specs/HANJA_WORD_SPEC.md) — 한자 단어 변환 규격(대상①·②). **Q1~Q9 기현님 최종 확인 대기** |
 | [`dev/windows/`](dev/windows/) | Windows TSF/IMM32 포팅. 활성 31 + [`_archive/`](dev/windows/_archive/) 31. 현재 지식 상태는 [_KNOWLEDGE_STATE.md](dev/windows/_KNOWLEDGE_STATE.md) 부터 |
 | [`dev/linux/`](dev/linux/) | Linux 프런트엔드 개별 이슈 |
@@ -45,7 +45,7 @@
 
 ## `references/` — 참고 자료
 
-- [`references/keymaps/`](references/keymaps/) — 자판 정의 JSON 11종 + [USER_GUIDE.md](references/keymaps/USER_GUIDE.md). **이동 금지** (`Makefile`·`PKGBUILD` 참조)
+- [`references/keymaps/`](references/keymaps/) — 자판 정의 JSON 11종 + [USER_GUIDE.md](references/keymaps/USER_GUIDE.md). **이동 금지** (`Makefile`·`packaging/arch/PKGBUILD` 참조)
 - [`references/java/`](references/java/) — 한글 조합 규칙의 Java 원본 구현. Rust 포팅의 대조군
 - [`references/research/`](references/research/) — 자판·입력기 조사 (안마태, 복벌식·갈마들이, 순아래받침, Wayland IM, Windows TSF, 샌드박스) + **메이저 IME 갭 분석** 2건 ([Windows](references/research/2026-07-03-windows-major-ime-analysis.md) · [Linux](references/research/2026-07-06-linux-major-ime-analysis.md)) — 제품화 관점 미비점과 백로그의 근거
 

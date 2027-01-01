@@ -51,23 +51,23 @@ engine:
 
 1. **엔진 API**(`unim-voice-api`): `SpeechEngine::capabilities() -> ModelCaps { itn, lang_detect, languages }` 를 더한다. 기본 구현은 빈 값이다. transcribe.cpp 엔진은 올린 뒤 `Model::capabilities()`·`Model::supports(Feature::Itn)` 로 채운다.
 2. **실행 옵션**: `SpeechEngine::set_prefs(&RunPrefs { language, itn })` 로 넘긴다(`unim_asr::engine::apply_options`). `language` 는 `auto` 일 때 `None` 이다. 모델이 못 하는 값은 엔진이 무시하고 까닭을 돌려준다(판별 못 하는 모델의 `auto` 는 올릴 때 언어로 둔다). 언어와 ITN 은 실행마다 넘기는 값이라 바꿔도 모델을 다시 올리지 않는다. 상주 서비스는 켤 때마다 설정을 읽어 인식 단계에 `AsrIn::Options` 로 보낸다. 설정 앱에서 바꾼 값은 다음 켜기부터 들어간다.
-3. **후처리**(`unim-asr/src/postprocess.rs`): `pipeline::transcribe_with` 가 지어낸 문장 거르기·이상한 글자 판정을 마친 뒤 `apply_punctuation(text, mode)` 를 적용한다. 판정은 지우기 전 원문으로 한다.
+3. **후처리**(`crates/unim-asr/src/postprocess.rs`): `pipeline::transcribe_with` 가 지어낸 문장 거르기·이상한 글자 판정을 마친 뒤 `apply_punctuation(text, mode)` 를 적용한다. 판정은 지우기 전 원문으로 한다.
 4. **화면에 보일 옵션**: 카탈로그 항목의 `OptionCaps { itn, auto_language, english }`(`voice_models::option_caps`)로 정한다. 카탈로그 다섯 모델은 아래 실측으로 값을 적었다. `local:` 모델은 알 수 없어 다 보이고, 못 하는 값은 엔진이 무시한다. 처음 설계한 `unim-voice --model-caps`(파일을 읽어 능력 조회)는 만들지 않았다 — 카탈로그 모델은 값이 정해져 있고 직접 넣은 파일은 엔진이 실행 때 걸러 내므로 따로 조회할 까닭이 없다.
 
 ## 함께 바꿀 곳 (Config 3지점 + 주변)
 
-- 엔진 설정 `src/config.rs`(`VoiceConfig.model_options`, 직렬화 기본값, 이전 설정 호환)
+- 엔진 설정 `crates/unim/src/config.rs`(`VoiceConfig.model_options`, 직렬화 기본값, 이전 설정 호환)
 - 설정 GUI `unim-settings`(Slint): 「모델 옵션」 콤보로 모델을 고르면 그 모델의 옵션만 보인다. 없는 옵션은 숨긴다. 첫 선택은 인식 모델 콤보의 모델이고, 자동이면 서비스가 실제로 쓸 모델(자동 순서에서 받아 둔 첫 모델)이다. 저장할 때 `model_options` 는 키 단위로 합쳐, 창이 열린 동안 CLI 로 바꾼 다른 모델의 값을 덮지 않는다
 - CLI `unim-cli voice model option <모델> [--punctuation 값] [--language 값] [--itn on|off|default]`: 값을 주지 않으면 지금 값과 고를 수 있는 값을 보인다. 모델이 못 하는 값은 거절한다
 - `unim-voice --wav` 시험 플래그 `--language`·`--itn`·`--punctuation`(설정 값 위에 얹는다)
 - D-Bus `GetConfig`/`SetConfig` 에는 넣지 않았다. 키가 모델마다 달라 평평한 키 하나로 나타낼 수 없고 설정 앱·CLI 가 config.json 을 직접 고친다
-- 번역 `unim-cli/locales/`, `unim-settings/translations/`
-- Windows: 같은 `unim-voice` 를 쓰므로 엔진·후처리는 공통. 설정은 `unim-settings` 가 같은 config.json 을 고친다. TSF 폴백 설정창(`unim-tsf/src/settings_dialog.rs`)에는 넣지 않는다
+- 번역 `crates/unim-cli/locales/`, `crates/unim-settings/translations/`
+- Windows: 같은 `unim-voice` 를 쓰므로 엔진·후처리는 공통. 설정은 `unim-settings` 가 같은 config.json 을 고친다. TSF 폴백 설정창(`crates/unim-tsf/src/settings_dialog.rs`)에는 넣지 않는다
 - `docs/dev/architecture/FEATURES.md` 음성 입력 줄, `voice-engines.md`
 
 ## FEATURES.md 점검
 
-1. 음절 단위 확정: 영향 없음. 받아쓴 글을 넣는 규칙(`src/voice_text.rs`)은 그대로다.
+1. 음절 단위 확정: 영향 없음. 받아쓴 글을 넣는 규칙(`crates/unim/src/voice_text.rs`)은 그대로다.
 2. AutoTypeFix: 영향 없음. 음성 글은 ATF 를 거치지 않는다.
 3. 비밀번호 칸: 음성 커밋은 이미 막혀 있다(voice-input-plan.md §비밀번호 게이트). 옵션은 받아쓰기 결과 문자열만 바꾼다.
 4. 플랫폼: Linux(D-Bus 서비스)·Windows(파이프 서비스) 둘 다 `unim-voice` 공통 코드라 같이 된다. 설정 GUI 는 `unim-settings` 하나.

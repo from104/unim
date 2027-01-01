@@ -1,39 +1,3 @@
-[package]
-name = "unim"
-version.workspace = true
-edition = "2024"
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
-authors.workspace = true
-
-[dependencies]
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
-# 0.5.x 의 옛 YAML 사용자 파일을 JSON 으로 한 번 옮길 때만 읽는다(src/legacy_yaml.rs). serde_yaml(보관됨)의 유지 포크.
-serde_norway = "0.9"
-# 상용구 저장 파일(snippets.toml). 워크스페이스가 이미 0.8 을 쓴다.
-toml = "0.8"
-dirs.workspace = true
-# 음성 설정 값의 형·모델 카탈로그(config::Voice*, voice_models). 기본 기능만 — 엔진·받기는 unim-voice 가 켠다.
-unim-asr = { path = "unim-asr" }
-jiff.workspace = true
-
-[target.'cfg(unix)'.dependencies]
-libc.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    "Win32_Storage_FileSystem",
-] }
-
-[lib]
-name = "unim"
-path = "src/lib.rs"
-
 [workspace.package]
 version = "0.5.3"
 # slint 1.19 (settings, keymap studio, typing practice) requires Rust 1.95, and the
@@ -45,41 +9,44 @@ authors = ["from104 <from104@github.com>"]
 
 [workspace]
 members = [
-    "unim-num",
-    "unim-cli",
-    "unim-capi",
-    "unim-frontends/xim",
-    "unim-frontends/wayland",
-    "unim-daemon",
-    "unim-gui-common",
-    "unim-popup-types",
-    "unim-indicator",
-    "unim-popup-service",
-    "unim-keymap-common",
-    "unim-keymap-studio",
-    "unim-typing-practice",
-    "unim-osk",
-    "unim-dbus",
-    "unim-voice",
-    "unim-asr",
-    "unim-voice-api",
-    "unim-voice-ipc",
-    "unim-voice-engines/transcribe-cpp",
-    "unim-tsf",
-    "unim-charhook",
-    "unim-imm32",
-    "unim-settings",
-    "unim-popup-win",
-    "unim-windows-common",
+    "crates/unim",
+    "crates/unim-num",
+    "crates/unim-cli",
+    "crates/unim-capi",
+    "crates/unim-frontends/xim",
+    "crates/unim-frontends/wayland",
+    "crates/unim-daemon",
+    "crates/unim-gui-common",
+    "crates/unim-popup-types",
+    "crates/unim-indicator",
+    "crates/unim-popup-service",
+    "crates/unim-keymap-common",
+    "crates/unim-keymap-studio",
+    "crates/unim-typing-practice",
+    "crates/unim-osk",
+    "crates/unim-dbus",
+    "crates/unim-voice",
+    "crates/unim-asr",
+    "crates/unim-voice-api",
+    "crates/unim-voice-ipc",
+    "crates/unim-voice-engines/transcribe-cpp",
+    "crates/unim-tsf",
+    "crates/unim-charhook",
+    "crates/unim-imm32",
+    "crates/unim-settings",
+    "crates/unim-popup-win",
+    "crates/unim-windows-common",
     # 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).
-    "tools/gen-help",
+    "crates/unim-gen-help",
 ]
+# 옵션 없는 cargo 명령은 전처럼 코어만 다룬다.
+default-members = ["crates/unim"]
 resolver = "3"
 
 # sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받는다 — `--workspace` 명령에서 빼고
-# unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(unim-voice-engines/sherpa-onnx/Cargo.toml).
+# unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(crates/unim-voice-engines/sherpa-onnx/Cargo.toml).
 # tinyasr 엔진은 GPL 이라 본체와 섞이지 않게 따로 빌드한다.
-exclude = ["unim-voice-engines/sherpa-onnx", "unim-voice-engines/tinyasr"]
+exclude = ["crates/unim-voice-engines/sherpa-onnx", "crates/unim-voice-engines/tinyasr"]
 
 # ── 공용 의존성 버전 ─────────────────────────────────────────────────────
 # 여러 멤버가 함께 쓰는 외부 크레이트의 버전은 여기 한 곳에서 정한다. 멤버는
@@ -97,7 +64,7 @@ pedantic = { level = "warn", priority = -1 }
 doc_broken_link = "allow"
 
 [workspace.dependencies]
-unim-num = { path = "unim-num" }
+unim-num = { path = "crates/unim-num" }
 clap = "4.5.1"
 dirs = "5.0"
 embed-resource = "2"
@@ -130,13 +97,13 @@ zbus = { version = "5.19.3", default-features = false }
 # (XIM_PREEDIT_START_REPLY)을 `// Ignore start reply` 로 버리고 곧바로
 # PreeditDraw 를 보내서, ON-THE-SPOT(PREEDIT_CALLBACKS) 클라이언트가 그
 # PreeditDraw 를 유실한다. 상류에 그대로 낼 수 있는 최소 패치를
-# third_party/xim 에 적용해 두었다.
+# crates/third_party/xim 에 적용해 두었다.
 #
 # **상류 복귀 방법: 이 [patch.crates-io] 블록 3줄을 지우면 끝난다.**
-# 배경·델타·검증 절차는 third_party/xim/UNIM-FORK.md 참조.
+# 배경·델타·검증 절차는 crates/third_party/xim/UNIM-FORK.md 참조.
 # 포크와 원본의 차이 확인: `make xim-fork-diff`
 [patch.crates-io]
-xim = { path = "third_party/xim" }
+xim = { path = "crates/third_party/xim" }
 
 # UB on Windows TSF: Rust panic unwinding across the C ABI / COM boundary
 # (msctf.dll calls into unim_tsf.dll's DllRegisterServer / IUnknown vtable)
@@ -148,6 +115,3 @@ panic = "abort"
 
 [profile.dev]
 panic = "abort"
-
-[lints]
-workspace = true

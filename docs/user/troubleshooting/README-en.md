@@ -413,7 +413,7 @@ The period (`.`) key has to reach the popup while it is open for the 9 ↔ 81 to
 
 ### Symptom
 
-On `unim-frontends/wayland` popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.
+On `crates/unim-frontends/wayland` popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.
 
 ### Cause
 
@@ -433,7 +433,7 @@ Wayland popups are drawn on `zwp_input_popup_surface_v2`. For pointer events to 
 
 ### Symptom
 
-In XIM (`unim-frontends/xim`) the emoji popup shows category tabs (smileys, animals, food, …) along the top *and* ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.
+In XIM (`crates/unim-frontends/xim`) the emoji popup shows category tabs (smileys, animals, food, …) along the top *and* ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.
 
 ### Cause / status
 
@@ -1019,7 +1019,7 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 
 - [FAQ](../faq/README-en.md) — comparison with other IMEs, coexistence, backup
 - [User manual](../user-guide/README-en.md) — settings GUI page-by-page
-- [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — behavior spec (developer-oriented)
+- [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — behavior spec (developer-oriented)
 - [`AGENTS.md`](../../dev/architecture/AGENTS.md) — architecture and memory rules
 
 ---
@@ -1110,7 +1110,7 @@ If you still see this, check the version with `unim-cli --version` and upgrade t
 - English-mode space drop (gedit): fixed via `consumed=true commit=" "` path.
 - AutoTypeFix residual BS (XIM): fixed via N+1 BS model. Chrome preedit edge case is a known SKIP.
 - `tentative_expiry_hours` unit changed days → hours (1..=12) since 0.2.0; existing config auto-migrates.
-- **XIM preedit drop after commit**: fixed in 0.5.1 (`IME_BEHAVIOR.md` §8.1). Regression watch: `tests/unim-test-xim` and `tests/unim-test-gtk3` (ON-THE-SPOT), `xterm` (OVER-THE-SPOT), plus `tests/unim-test-gtk3` launched with `GTK_IM_MODULE=xim`.
+- **XIM preedit drop after commit**: fixed in 0.5.1 (`docs/dev/architecture/IME_BEHAVIOR.md` §8.1). Regression watch: `tools/tests/unim-test-xim` and `tools/tests/unim-test-gtk3` (ON-THE-SPOT), `xterm` (OVER-THE-SPOT), plus `tools/tests/unim-test-gtk3` launched with `GTK_IM_MODULE=xim`.
 
 ### C. Multiple daemon instances
 

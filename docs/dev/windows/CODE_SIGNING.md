@@ -3,7 +3,7 @@
 > 작성: 2026-09-04. 대상: MSI 자체(`unim-<ver>-x64.msi`)와 그 안의 우리 실행 파일·DLL
 > 11개(§4 표)의 Authenticode 서명.
 > CI 배선: `.github/workflows/windows-msi.yml`. 아티팩트 구성:
-> `installer/signpath/artifact-configuration.xml`.
+> `packaging/windows/signpath/artifact-configuration.xml`.
 
 ## 0. 왜 서명하나 — 2026-09-03 오탐 사고
 
@@ -11,8 +11,8 @@
 `Trojan:Win32/Bearfoos.B!ml` 로 오판해 DLL·CLSID 레지스트리 키를 하루 4회
 격리했다. 실측상 후킹·인젝션 API 없음, 엔트로피 정상 — 원인은 배포 위생
 3종 결핍이었다: **① Authenticode 무서명 ② `VERSIONINFO` 공란 ③ 낮은 배포량
-(low prevalence)**. ②는 이미 각 크레이트 `build.rs`(`build-support/version_rc.rs`
-공유 헬퍼)로 메웠고, ③은 Defender 능동 스캔 게이트(`scripts/ci/verify-msi.ps1
+(low prevalence)**. ②는 이미 각 크레이트 `build.rs`(`crates/build-support/version_rc.rs`
+공유 헬퍼)로 메웠고, ③은 Defender 능동 스캔 게이트(`tools/ci/verify-msi.ps1
 -Phase scan`)로 조기 감지한다. 이 문서는 ①을 메운다.
 
 상세 경위: `~/obsidian/2ndBrain/2 Projects/ATIT/unim/일지/2026-09-03 Defender
@@ -53,7 +53,7 @@ CI 스켈레톤은 그대로 두고 서명 스텝 내용물만 교체할 수 있
       섹션 제목 "**Code signing policy**" 로: "Free code signing provided
       by SignPath.io, certificate by SignPath Foundation" 문구, 팀 역할별
       멤버(또는 GitHub 팀 링크), 개인정보 처리방침(또는 "사용자 요청 없이
-      네트워크로 정보를 전송하지 않는다" 문구) 을 명시. → README-en.md(영어 원문)·README.md(한국어)에 있다.
+      네트워크로 정보를 전송하지 않는다" 문구) 을 명시. → docs/README-en.md(영어 원문)·README.md(한국어)에 있다.
       웹사이트에는 아직 없다.
 
 > [!warning] 신청 폼 필드는 확인 못함
@@ -71,7 +71,7 @@ CI 스켈레톤은 그대로 두고 서명 스텝 내용물만 교체할 수 있
    - **조직(Organization)** 확인 — `organization-id`(GUID) 를 얻는다
      (Setting up Projects 문서 기준: 앱 UI 의 조직 설정 화면에서 확인).
    - **프로젝트(Project)** 생성 — `project-slug` 를 얻는다.
-   - **Artifact Configuration** 등록 — `installer/signpath/artifact-configuration.xml`
+   - **Artifact Configuration** 등록 — `packaging/windows/signpath/artifact-configuration.xml`
      내용을 그대로 붙여넣어 새 구성을 만든다(파일 경로 patterns 는 이미
      `unim.wxs` 의 File 목록과 1:1 — 새 PE 를 wxs 에 추가하면 이 XML 도 함께
      갱신). 슬러그가 생기면 `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` 로 등록
@@ -154,7 +154,7 @@ flowchart TD
   최종 게시 아티팩트는 서명됐으면 `unim-<ver>-x64-msi-signed`, 아니면
   기존 이름 `unim-<ver>-x64-msi` 그대로(하위 호환).
 
-## 4. 아티팩트 구성 (`installer/signpath/artifact-configuration.xml`)
+## 4. 아티팩트 구성 (`packaging/windows/signpath/artifact-configuration.xml`)
 
 `unim.wxs`·`unim-voice.wxs` 가 패키징하는 PE 중 우리가 빌드한 것을 모두 딥사인한다:
 

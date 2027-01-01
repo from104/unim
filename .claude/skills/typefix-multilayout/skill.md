@@ -21,7 +21,7 @@ AutoTypeFix의 QWERTY 하드코딩을 제거하고, 5개 영문 키맵(Qwerty/Dv
 
 - `cargo build --workspace` zero warning 필수
 - `cargo test --workspace` all pass 필수
-- Core(src/)에 UI/플랫폼 의존성 금지
+- Core(crates/unim/src/)에 UI/플랫폼 의존성 금지
 - 기존 QWERTY 동작에 대한 회귀 없음
 - IME 키 처리 레이턴시 < 10ms 유지
 

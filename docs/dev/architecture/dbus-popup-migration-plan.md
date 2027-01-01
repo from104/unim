@@ -8,7 +8,7 @@
 
 ## 현 상태 진단 (popup 책임 분포 매트릭스)
 
-### daemon(`unim-dbus/src/service.rs`) 의 popup 책임
+### daemon(`crates/unim-dbus/src/service.rs`) 의 popup 책임
 
 | 위치 | 종류 | 이름 | 비고 |
 |---|---|---|---|
@@ -40,14 +40,14 @@
 | L2957 | method | `cancel_special_char` | 특수문자 모드 취소 |
 | L2993 | method (IC-level) | `commit_emoji` | InputContext 경유 emoji commit |
 
-### `unim-dbus/src/engine_worker.rs` 의 popup 헬퍼
+### `crates/unim-dbus/src/engine_worker.rs` 의 popup 헬퍼
 
 | 위치 | 이름 | 책임 |
 |---|---|---|
 | L67 | `build_render_state` | engine.PopupViewModel → PopupRenderPayload 변환 |
 | L149 | `resolve_popup_owner` | popup-owner context routing (호출 ctx≠popup ctx 보정) |
 
-### `unim-gui-common/src/popup_dbus.rs` 의 client helper
+### `crates/unim-gui-common/src/popup_dbus.rs` 의 client helper
 
 | 함수 | RPC target (현) |
 |---|---|
@@ -176,9 +176,9 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 ### Phase 1 — popup-service 신규 DBus interface 정의 + skeleton
 **파일**:
-- `unim-popup-service/src/dbus_server.rs` (신규)
-- `unim-popup-service/src/main.rs` (server 부착)
-- `unim-popup-service/Cargo.toml` (zbus 노출 export 옵션 활성)
+- `crates/unim-popup-service/src/dbus_server.rs` (신규)
+- `crates/unim-popup-service/src/main.rs` (server 부착)
+- `crates/unim-popup-service/Cargo.toml` (zbus 노출 export 옵션 활성)
 
 **작업**:
 1. `dbus_server.rs` 에 struct `PopupServer` + `#[interface(name = "org.atit.unim.Popup")]` impl 작성.
@@ -194,9 +194,9 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 ### Phase 2 — daemon InputContext signal → popup-service signal re-emit
 **파일**:
-- `unim-popup-service/src/dbus_server.rs` (signal forward 로직)
-- `unim-popup-service/src/main.rs` (watcher 에서 PopupServer 핸들 전달)
-- `unim-popup-service/src/popup/{hanja,special,emoji}.rs` (기존 daemon signal 수신 코드는 그대로 — Phase 4 에서 전환)
+- `crates/unim-popup-service/src/dbus_server.rs` (signal forward 로직)
+- `crates/unim-popup-service/src/main.rs` (watcher 에서 PopupServer 핸들 전달)
+- `crates/unim-popup-service/src/popup/{hanja,special,emoji}.rs` (기존 daemon signal 수신 코드는 그대로 — Phase 4 에서 전환)
 
 **작업**:
 1. popup-service 의 daemon InputContext signal 구독 watcher 가 신호를 받으면, **(a)** 자기 popup window 처리 + **(b)** PopupServer 통해 자기 Popup interface 의 signal 재발행.
@@ -211,8 +211,8 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 ### Phase 3 — popup-service Popup interface method handler 구현
 **파일**:
-- `unim-popup-service/src/dbus_server.rs`
-- `unim-popup-service/src/main.rs` (daemon InputContextProxy / InputMethodProxy 핸들 전달)
+- `crates/unim-popup-service/src/dbus_server.rs`
+- `crates/unim-popup-service/src/main.rs` (daemon InputContextProxy / InputMethodProxy 핸들 전달)
 
 **작업**:
 1. PopupServer 의 13 method 각각이 daemon InputContext / InputMethod 의 동일 method 를 forward 호출하도록 구현.
@@ -227,7 +227,7 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 ### Phase 4 — popup-service 내부 RPC client 헬퍼 target 전환
 **파일**:
-- `unim-gui-common/src/popup_dbus.rs` — target service name 을 `org.atit.unim.PopupService`, path 를 `/org/atit/unim/popup`, interface 를 `org.atit.unim.Popup` 으로 변경.
+- `crates/unim-gui-common/src/popup_dbus.rs` — target service name 을 `org.atit.unim.PopupService`, path 를 `/org/atit/unim/popup`, interface 를 `org.atit.unim.Popup` 으로 변경.
 - popup-service 의 `popup/{hanja,special,emoji}.rs` — 헬퍼 호출 시그너처가 동일하므로 사용처 코드 무변경.
 
 **중요 결정**:
@@ -241,7 +241,7 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 ### Phase 5 — GNOME extension signal subscription target 전환
 **파일**:
-- `unim-gnome-extension/dbus_ime.js` — `ShowEmojiPopupV2`·`HidePopup` signal subscribe 대상을 daemon InputContext 경로 → popup-service `/org/atit/unim/popup` 경로 + service name `org.atit.unim.PopupService` 로 변경.
+- `crates/unim-gnome-extension/dbus_ime.js` — `ShowEmojiPopupV2`·`HidePopup` signal subscribe 대상을 daemon InputContext 경로 → popup-service `/org/atit/unim/popup` 경로 + service name `org.atit.unim.PopupService` 로 변경.
 
 **작업**:
 1. `dbus_ime.js` 내 popup-service Proxy 추가 (`org.atit.unim.PopupService` + `/org/atit/unim/popup`).
@@ -258,7 +258,7 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 ### Phase 6 — daemon InputContext popup signal·method 격리 (deprecate)
 **파일**:
-- `unim-dbus/src/service.rs`
+- `crates/unim-dbus/src/service.rs`
 
 **작업**:
 1. popup-related signal trait 메서드들 (show_hanja_popup, show_special_popup, show_emoji_popup_v2, hide_popup, popup_navigate, popup_render, hanja_bookmark_changed, hanja_candidates_reordered) 은 popup-service 가 내부 forwarding 에 사용하므로 **시그너처 유지**. 다만 doc-comment 에 "popup-service internal only — 외부 frontend 는 `org.atit.unim.Popup` interface 사용" 명시.
@@ -301,12 +301,12 @@ daemon engine state 변경 → popup_event → 위와 같이 popup-service signa
 
 | 파일 | Phase | 변경 종류 | 영향 |
 |---|---|---|---|
-| `unim-popup-service/src/dbus_server.rs` | 1·2·3 | 신규 | popup interface server impl |
-| `unim-popup-service/src/main.rs` | 1·2 | 추가 | server 부착 + watcher 연계 |
-| `unim-popup-service/Cargo.toml` | 1 | 추가 | zbus interface 매크로 옵션 (이미 있으면 무변경) |
-| `unim-gui-common/src/popup_dbus.rs` | 4 | 변경 | RPC target 상수 4종 변경 |
-| `unim-gnome-extension/dbus_ime.js` | 5 | 변경 | popup-service Proxy 추가 + signal target 전환 |
-| `unim-dbus/src/service.rs` | 6 | doc-only | popup method/signal 에 internal-only 주석 |
+| `crates/unim-popup-service/src/dbus_server.rs` | 1·2·3 | 신규 | popup interface server impl |
+| `crates/unim-popup-service/src/main.rs` | 1·2 | 추가 | server 부착 + watcher 연계 |
+| `crates/unim-popup-service/Cargo.toml` | 1 | 추가 | zbus interface 매크로 옵션 (이미 있으면 무변경) |
+| `crates/unim-gui-common/src/popup_dbus.rs` | 4 | 변경 | RPC target 상수 4종 변경 |
+| `crates/unim-gnome-extension/dbus_ime.js` | 5 | 변경 | popup-service Proxy 추가 + signal target 전환 |
+| `crates/unim-dbus/src/service.rs` | 6 | doc-only | popup method/signal 에 internal-only 주석 |
 | `docs/dev/architecture/dbus-popup-migration-plan.md` | — | 신규 | 본 문서 |
 
 ## 위험 + 완화책

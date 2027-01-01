@@ -25,7 +25,7 @@ planner 산출물을 **구현 착수 전**에 검증한다. 가정·영향 범�
 
 ### 2. 5지점 동기화 누락 (Config 관련 plan만)
 [feedback_config_3way_sync.md] 및 AGENTS.md "Settings 6곳 동기화" 원칙에 따라:
-- `src/config.rs` 필드·serde·기본값
+- `crates/unim/src/config.rs` 필드·serde·기본값
 - `unim-cli` ConfigKey enum + show/set 분기
 - `locales/{ko,en}.yml` (CLI · GUI 라벨·툴팁)
 - `unim-dbus` GetConfig/SetConfig·ConfigChanged signal
@@ -57,7 +57,7 @@ planner 산출물을 **구현 착수 전**에 검증한다. 가정·영향 범�
 - 회귀 위험 영역 (입력 로직·preedit·IM 모듈 segfault·DBus race) 식별
 - 데이터 손실 가능성 (기존 GNOME schema 값·user config) 평가
 - 롤백 경로 (revert 가능한 단위로 분리되어 있는가)
-- 위험 게이트 (git push, 버전 bump, debian/control 변경) 사용자 승인 필요 표시
+- 위험 게이트 (git push, 버전 bump, packaging/debian/control 변경) 사용자 승인 필요 표시
 - [feedback_main_release_approval.md] 위반 가능성
 
 ### 7. 사용자 가시 영향

@@ -14,8 +14,8 @@ This file moved to [`docs/dev/architecture/AGENTS.md`](docs/dev/architecture/AGE
 - **AutoTypeFix 는 기본으로 켜져 있다**(순방향·역방향 모두). 새 키 해석·자판 규칙은 ATF 가 같은 키 입력을 오타로 보고 고쳐 쓸 수 있음을 전제로 설계한다.
 - **기본 설정에서 확정은 음절 단위다.** `commit_unit` 기본 `Smart` 는 `word_mode_apps` 에 든 앱만 단어 모드로 켜는데, 기본 목록이 Linux 는 비어 있고 Windows 는 `winword.exe` 하나다. 단어 단위 preedit 누적을 전제로 한 설계는 대부분의 환경에서 동작하지 않는다(FEATURES.md 「단어 모드 제약」).
 - **비밀번호·PIN 칸에서는 fail-closed 다.** `ContentPurpose` Password/Pin 이면 영문 강제·토글 차단, surrounding·최근 확정 버퍼·ATF·한자·음성을 막는다. 로그에 사용자 평문을 남기지 않는다(길이·수치·이유 코드만).
-- **C ABI `InputResult` 는 5바이트로 고정이다**(`unim-capi/src/lib.rs` 컴파일 단계 assert). 엔진에서 호스트로 새 이벤트를 보내려면 필드를 늘리지 말고 `take_atf_toggle`·`take_hanja_replacement`·`take_popup_action` 같은 별도 꺼내기 메서드을 쓴다.
-- **팝업 렌더러는 셋이다.** Linux `unim-popup-service`(GTK4), GNOME Wayland 의 확장 St 위젯(`unim-gnome-extension/popup_view.js`), Windows `unim-popup-win`. 키 처리·배치 규칙은 코어 `src/popup/` 과 `docs/dev/specs/POPUP_SPEC.md`(규칙 변경은 기현님 승인 필요)가 정한다.
+- **C ABI `InputResult` 는 5바이트로 고정이다**(`crates/unim-capi/src/lib.rs` 컴파일 단계 assert). 엔진에서 호스트로 새 이벤트를 보내려면 필드를 늘리지 말고 `take_atf_toggle`·`take_hanja_replacement`·`take_popup_action` 같은 별도 꺼내기 메서드을 쓴다.
+- **팝업 렌더러는 셋이다.** Linux `unim-popup-service`(GTK4), GNOME Wayland 의 확장 St 위젯(`crates/unim-gnome-extension/popup_view.js`), Windows `unim-popup-win`. 키 처리·배치 규칙은 코어 `crates/unim/src/popup/` 과 `docs/dev/specs/POPUP_SPEC.md`(규칙 변경은 기현님 승인 필요)가 정한다.
 
 ### 설계 산출물에 적을 것
 

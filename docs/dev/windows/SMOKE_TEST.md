@@ -8,7 +8,7 @@ GitHub Actions artifact `unim-<version>-x64-msi` 를 받은 다음, Windows 11 x
 
 아래 절차 중 **기계가 판정할 수 있는 부분은 CI 가 MSI 를 빌드할 때(릴리스 직전·태그) 이미 돌린다.**
 `windows-msi.yml` 의 `Install + verify` / `Functional typing check` /
-`Uninstall + verify` 세 단계가 `scripts/ci/verify-msi.ps1` 을 phase 별로 호출하고,
+`Uninstall + verify` 세 단계가 `tools/ci/verify-msi.ps1` 을 phase 별로 호출하고,
 `install.log`·`uninstall.log`·스크린샷·타이핑 로그를 `unim-<version>-msi-verification`
 아티팩트로 항상 올린다. 그러니 VM 스모크는 **자동화가 못 보는 것만** 하면 된다.
 
@@ -16,7 +16,7 @@ GitHub Actions artifact `unim-<version>-x64-msi` 를 받은 다음, Windows 11 x
 |----|------|---------|------|
 | 1 | `msiexec /i /qn` 설치 성공 (0 또는 3010) | ✅ | 로그 아티팩트 첨부 |
 | 2 | 설치 파일 12개 존재·0바이트 아님 | ✅ | 목록은 `unim.wxs` 의 `<File>` 전량과 자동 대조 — wxs 가 바뀌면 CI 가 먼저 깨진다 |
-| 2 (1)(2)(6) | `InProcServer32` 64/32 뷰 경로·`ThreadingModel`, `[#…]` 토큰 미치환 회귀 | ✅ | GUID 는 `installer/wix/generated/guids.wxi` 에서 런타임에 읽는다(하드코딩 없음) |
+| 2 (1)(2)(6) | `InProcServer32` 64/32 뷰 경로·`ThreadingModel`, `[#…]` 토큰 미치환 회귀 | ✅ | GUID 는 `packaging/windows/wix/generated/guids.wxi` 에서 런타임에 읽는다(하드코딩 없음) |
 | 2 (3)(4)(5) | CTF TIP 엔트리, `LanguageProfile\0x00000412\{PROFILE}` 의 `Enable`/`SubstituteLayout`/`Description`/`IconFile`, 카테고리 8종 | ✅ | 카테고리 GUID 도 `unim.wxs` 에서 파싱 |
 | — | `unim_tsf.dll`(x64)·`unim_tsf32.dll`(x86) `LoadLibraryW` + `DllGetClassObject` 노출 | ✅ | 비트니스별 별도 powershell.exe 로 프로브 |
 | — | `HKLM…\Run\UnimPopupRenderer`, `HKLM\SOFTWARE\atit.org\UNIM\InstallDir` 토큰 치환(M-31 회귀) | ✅ | |
@@ -38,7 +38,7 @@ GitHub Actions artifact `unim-<version>-x64-msi` 를 받은 다음, Windows 11 x
 로컬에서 한 번에 돌리려면 (Windows VM 관리자 PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\ci\verify-msi.ps1 `
+powershell -ExecutionPolicy Bypass -File tools\ci\verify-msi.ps1 `
     -MsiPath dist\unim-0.4.1-x64.msi -Phase all -ArtifactDir msi-verify
 ```
 
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File scripts\ci\verify-msi.ps1 `
 순서가 섞이면 판정이 흔들린다). 따로 돌리려면:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\ci\verify-msi.ps1 `
+powershell -ExecutionPolicy Bypass -File tools\ci\verify-msi.ps1 `
     -MsiPath dist\unim-0.4.1-x64.msi -Phase scan -ArtifactDir msi-verify `
     -ScanPaths "target\x86_64-pc-windows-msvc\release;target\i686-pc-windows-msvc\release"
 ```

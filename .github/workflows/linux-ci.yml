@@ -38,10 +38,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build dependencies (debian/control Build-Depends)
+      - name: Install build dependencies (packaging/debian/control Build-Depends)
         shell: bash
         run: |
-          scripts/ci/apt-runner.sh build-dep .
+          tools/ci/apt-runner.sh build-dep ./packaging
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -78,7 +78,7 @@ jobs:
         timeout-minutes: 15
         run: cargo clippy --workspace --all-targets --locked
 
-  # 공급망 게이트: 의존성의 보안 권고(RustSec)·라이선스·출처를 deny.toml 기준으로 본다.
+  # 공급망 게이트: 의존성의 보안 권고(RustSec)·라이선스·출처를 tools/deny.toml 기준으로 본다.
   # 빌드 없이 Cargo.lock 만 읽으므로 1분 안팎이다. 로컬: `make deny`.
   supply-chain:
     name: Supply chain (cargo deny)
@@ -92,14 +92,17 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: --workspace
+          arguments: --workspace --config tools/deny.toml
+          rust-version: stable
 
-      # TinyASR 엔진은 워크스페이스 밖이고 GPL 이라 deny.toml 의 라이선스·출처 규칙을 쓸 수 없다. 보안 권고만 본다.
+      # TinyASR 엔진은 워크스페이스 밖이고 GPL 이라 tools/deny.toml 의 라이선스·출처 규칙을 쓸 수 없다. 보안 권고만 본다.
       - name: cargo deny check advisories (TinyASR engine)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check advisories
-          manifest-path: ./unim-voice-engines/tinyasr/Cargo.toml
+          arguments: --all-features --config tools/deny.toml
+          rust-version: stable
+          manifest-path: ./crates/unim-voice-engines/tinyasr/Cargo.toml
 
   # 다음 LTS 를 미리 밟아 둔다. 24.04 에서 개발하고 26.04 에서 처음 돌려 보면
   # 시스템 라이브러리가 조용히 갈라진 것을 사용자 기계에서 알게 된다 —
@@ -135,11 +138,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build dependencies (debian/control Build-Depends)
+      - name: Install build dependencies (packaging/debian/control Build-Depends)
         shell: bash
         run: |
           set -euo pipefail
-          apt-get build-dep -y .
+          apt-get build-dep -y ./packaging
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -180,7 +183,7 @@ jobs:
         # dconf-cli      — 격리 dconf 도구. smoke 스크립트는 더 이상 enable-ime 를 쓰지 않는다
         #                  (기본값 true 를 그대로 검사). 다른 단계가 쓸 수 있어 남긴다.
         run: |
-          scripts/ci/apt-runner.sh install --no-install-recommends \
+          tools/ci/apt-runner.sh install --no-install-recommends \
             gjs gnome-shell dbus gettext libglib2.0-bin dconf-cli
 
       - name: Install Rust toolchain (stable)
@@ -228,9 +231,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build dependencies (debian/control Build-Depends)
+      - name: Install build dependencies (packaging/debian/control Build-Depends)
         run: |
-          scripts/ci/apt-runner.sh build-dep .
+          tools/ci/apt-runner.sh build-dep ./packaging
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -249,7 +252,7 @@ jobs:
       - name: Install (PREFIX=/usr — GTK/Qt 가 보는 실제 배포 경로)
         run: sudo make install PREFIX=/usr
 
-      - name: GTK3 immodules 캐시 갱신 (debian/unim-im-gtk.postinst 와 동일 — make install 은 트리거를 안 돈다)
+      - name: GTK3 immodules 캐시 갱신 (packaging/debian/unim-im-gtk.postinst 와 동일 — make install 은 트리거를 안 돈다)
         # ⚠️ 2026-09 실측 원인: 이 러너(ubuntu-24.04 네이티브)에는
         #    gtk-query-immodules-3.0 이 PATH 에 없다 — Ubuntu 24.04+ 의 t64
         #    패키징은 이 도구를 /usr/bin 이 아니라
@@ -259,7 +262,7 @@ jobs:
         #    이 조용히 무시되고 키가 리터럴로 그대로 커밋돼 gtk3 한글 조합
         #    시나리오 11/13 이 전부 실패했다(.deb/.rpm 컨테이너 레그는 dpkg/rpm
         #    트리거가 별도로 캐시를 갱신해 이 문제를 안 겪는다 — 그래서 로컬
-        #    docker 재현이 안 됐다). scripts/ci/verify-installed.sh 의
+        #    docker 재현이 안 됐다). tools/ci/verify-installed.sh 의
         #    GTK3_QUERY 후보 경로와 동일하게 파일시스템을 직접 뒤진다 — PATH 에
         #    의존하지 않는다. 못 찾으면 이후 기능 타이핑이 통째로 깨지므로
         #    조용히 넘어가지 않고 여기서 바로 실패시킨다.
@@ -280,11 +283,11 @@ jobs:
 
       - name: Install functional-test 런타임 도구 + XIM 테스트 앱 dev 헤더
         run: |
-          scripts/ci/apt-runner.sh install --no-install-recommends \
+          tools/ci/apt-runner.sh install --no-install-recommends \
             xvfb x11-utils xdotool imagemagick dbus-x11 libxft-dev libfontconfig-dev python3-gi
 
-      - name: scripts/ci/functional-test.sh ubuntu24.04-native
-        run: scripts/ci/functional-test.sh ubuntu24.04-native
+      - name: tools/ci/functional-test.sh ubuntu24.04-native
+        run: tools/ci/functional-test.sh ubuntu24.04-native
 
       - name: Upload functional-test logs
         if: always()

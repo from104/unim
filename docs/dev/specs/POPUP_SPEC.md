@@ -40,8 +40,8 @@ GNOME Shell 확장(St 위젯). 프런트엔드는 커서 좌표를 올려 보내
 
 ### 1.3 데이터 소스 (코어 공유)
 
-- **한자 데이터**: `src/hangul/hanja.rs` — `include_str!("../data/hanja.txt")` 빌드 시 임베드
-- **특수문자 데이터**: `src/special_chars/` (`mod.rs` + `data.rs`) — 초성(ㄱ~ㅎ) → 특수문자 정적 매핑
+- **한자 데이터**: `crates/unim/src/hangul/hanja.rs` — `include_str!("../data/hanja.txt")` 빌드 시 임베드
+- **특수문자 데이터**: `crates/unim/src/special_chars/` (`mod.rs` + `data.rs`) — 초성(ㄱ~ㅎ) → 특수문자 정적 매핑
 
 ---
 
@@ -230,7 +230,7 @@ sequenceDiagram
 - ⊞ 아이콘은 expanded(81칸) 모드, ⊟ 아이콘은 compact(9칸) 모드를 시각화. **한자 단어(2음절 이상) popup 은 ⊞ 를 숨긴다**(`expand_visible=false`, v3.5).
 - 본 푸터 레이아웃은 한자 팝업에 적용. 특수문자·이모지 팝업도 동일 ◀/▶ 위치를 따르되 ⊞ 아이콘은 없다 (특수문자/이모지는 expand 토글이 없다).
 
-> **v3.1 구현 범위**: ◀/▶ 마우스 페이지 이동은 한자·특수문자·이모지 팝업을 가진 모든 프런트엔드에 일괄 적용 — GNOME Shell extension, GTK Standalone (`unim-gui-gtk`), GTK IM modules (gtk3/gtk4), Qt IM modules (qt5/qt6), XIM (한자/특수문자/이모지), Wayland (`unim-frontends/wayland`), Windows egui (`unim-windows/`). 즐겨찾기 해제 cursor flash는 한자 팝업 한정 (특수문자·이모지는 즐겨찾기 개념이 없다). Wayland 환경에서 ◀/▶ 클릭은 컴포지터의 IM popup pointer 라우팅 지원에 의존 — GNOME mutter처럼 이를 차단하는 컴포지터에서는 키보드 ←/→로 동등하게 동작한다.
+> **v3.1 구현 범위**: ◀/▶ 마우스 페이지 이동은 한자·특수문자·이모지 팝업을 가진 모든 프런트엔드에 일괄 적용 — GNOME Shell extension, GTK Standalone (`unim-gui-gtk`), GTK IM modules (gtk3/gtk4), Qt IM modules (qt5/qt6), XIM (한자/특수문자/이모지), Wayland (`crates/unim-frontends/wayland`), Windows egui (`unim-windows/`). 즐겨찾기 해제 cursor flash는 한자 팝업 한정 (특수문자·이모지는 즐겨찾기 개념이 없다). Wayland 환경에서 ◀/▶ 클릭은 컴포지터의 IM popup pointer 라우팅 지원에 의존 — GNOME mutter처럼 이를 차단하는 컴포지터에서는 키보드 ←/→로 동등하게 동작한다.
 
 ### 3.7 동작 규칙
 
@@ -500,7 +500,7 @@ if (popup_x + popup_width > screen_width):
 
 **파일 구조:**
 ```
-unim-frontends/gtk-common/
+crates/unim-frontends/gtk-common/
 ├── include/unim_dbus_client.h    (DBus API)
 └── src/unim_dbus_client.c        (DBus API 구현)
 ```
@@ -513,7 +513,7 @@ unim-frontends/gtk-common/
 ### 8.2 Qt (C++, qt-common 공유)
 
 ```
-unim-frontends/qt-common/
+crates/unim-frontends/qt-common/
 ├── include/unim_dbus_client.hpp
 └── src/unim_dbus_client.cpp
 ```
@@ -566,7 +566,7 @@ popup 을 렌더한다.
 - **KeyHandler 가 팝업 키 이벤트 가로채기** — 방향키·Enter·Space·Period 등은
   daemon 이 처리, extension 은 단지 결과 PopupRender 만 받아 갱신.
 
-상세 위젯 트리·CSS 토큰은 `unim-gnome-extension/popup_view.js` 와 `stylesheet.css`
+상세 위젯 트리·CSS 토큰은 `crates/unim-gnome-extension/popup_view.js` 와 `stylesheet.css`
 의 `.unim-{hanja,special,emoji}-popup` 섹션을 참조 (popup-service GTK CSS 와
 선택자·토큰 1:1 동기).
 
@@ -633,7 +633,7 @@ GNOME extension 과 unim-gui-gtk 두 standalone frontend 가 헤더·푸터·탭
 
 ### 10.2 PopupViewModel (engine 측 SoT)
 
-`src/popup/view_model.rs` 의 `PopupViewModel` 가 단일 진실 소스. frontend 가
+`crates/unim/src/popup/view_model.rs` 의 `PopupViewModel` 가 단일 진실 소스. frontend 가
 consume 하기 위한 모든 데이터를 한 번에 산출:
 
 ```rust

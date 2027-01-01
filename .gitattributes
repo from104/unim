@@ -24,4 +24,4 @@
 *.woff binary
 *.woff2 binary
 *.msi binary
-src/data/lang_judge.bin binary
+crates/unim/src/data/lang_judge.bin binary

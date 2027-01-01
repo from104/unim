@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/unim-logo%20v2.svg" alt="" width="96" height="96">
+  <img src="docs/assets/unim-logo%20v2.svg" alt="" width="96" height="96">
 </p>
 
 <h1 align="center">UNIM</h1>
@@ -15,10 +15,10 @@
   <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/from104/UNIM/0.5.3"><img alt="윈겟(winget) 0.5.3" src="https://img.shields.io/badge/윈겟-0.5.3-0078D4"></a>
   <img alt="리눅스 · Windows" src="https://img.shields.io/badge/지원-리눅스%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <img alt="Rust 1.95 이상" src="https://img.shields.io/badge/Rust-1.95%20이상-orange">
-  <a href="CONTRIBUTING.md"><img alt="기여 환영" src="https://img.shields.io/badge/기여-환영-brightgreen"></a>
+  <a href=".github/CONTRIBUTING.md"><img alt="기여 환영" src="https://img.shields.io/badge/기여-환영-brightgreen"></a>
 </p>
 
-<p align="center"><a href="README-en.md">English</a></p>
+<p align="center"><a href="docs/README-en.md">English</a></p>
 
 - **자동 오타 교정**: `dkssud`는 `안녕`으로, `ㅗ디ㅣㅐ`는 `hello`로 바꿉니다.
 - **키 하나로 한자·특수문자·이모지**: 한자키나 `F9`만 누르면 상황에 맞는 창이 뜹니다.
@@ -374,7 +374,7 @@ unim-cli config set auto-typefix-skip-english-word true
 인증서는 [SignPath Foundation](https://signpath.org)이 제공합니다"라고 밝힙니다. 서명 대상은 MSI와
 이 저장소에서 빌드한 프로그램뿐입니다(`unim-voice.exe`에는 오픈소스 sherpa-onnx 라이브러리가 정적으로
 들어 있습니다). 함께 들어 있는 외부 DLL(Microsoft Visual C++ 런타임, transcribe.cpp/ggml)은
-서명하지 않습니다. 영어 원문은 [README-en.md](README-en.md#code-signing-policy)에 있습니다.
+서명하지 않습니다. 영어 원문은 [docs/README-en.md](docs/README-en.md#code-signing-policy)에 있습니다.
 
 - **개인정보 처리** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face 나 GitHub(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다.
 - **팀 역할(서명 도입 시 적용)** — 1인 프로젝트로, 커밋 권한·리뷰·서명 승인을 모두 저장소 소유자 [@from104](https://github.com/from104) 가 맡습니다. GitHub 와 SignPath 계정 모두 2단계 인증을 씁니다.
@@ -446,13 +446,13 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 6. **GNOME의 Firefox** — 확정 직후 주변 글자를 한 박자 늦게 알려 주어, 커서가 걸친 단어가
    이모지로 넘어갑니다.
 
-시작은 [`CONTRIBUTING.md`](CONTRIBUTING.md), 제보는 [이슈](https://github.com/from104/unim/issues)로
+시작은 [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md), 제보는 [이슈](https://github.com/from104/unim/issues)로
 부탁드립니다. 제보하실 때 앱 이름·버전과, 방금 친 단어·커서 방식·선택 방식 각각이 되었는지를 적어
 주시면 표에 바로 반영하겠습니다.
 
 ## 로드맵
 
-전체는 [ROADMAP.md](ROADMAP.md)에 있습니다. 요약하면 다음과 같습니다.
+전체는 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다. 요약하면 다음과 같습니다.
 
 **0.5.3까지 된 것** — 리눅스 전 프론트엔드(GTK·Qt·XIM·Wayland·GNOME 확장)와 Windows 입력기,
 자판 프로필 v1~v6(갈마들이·두벌식 순아래·숫자패드 자판 포함), 자동 오타 교정과 되돌리기, 한자 단어 변환,
@@ -470,7 +470,7 @@ macOS와 모바일, 단어·문장 예측.
 - [트러블슈팅](docs/user/troubleshooting/README.md)
 - [자주 묻는 질문](docs/user/faq/README.md)
 - [단축키 정리](docs/user/keyboard-shortcuts/README.md)
-- [변경 이력](CHANGELOG.md) — 판별 상세 내역은 여기 한 곳에 모읍니다
+- [변경 이력](docs/CHANGELOG.md) — 판별 상세 내역은 여기 한 곳에 모읍니다
 - [릴리스 페이지](https://github.com/from104/unim/releases) — 내려받기와 판별 요약
 
 같은 내용을 오프라인 도움말로도 설치해 드립니다. 리눅스·Windows 판이 각각 따로 생성되므로,
@@ -478,7 +478,7 @@ macOS와 모바일, 단어·문장 예측.
 
 ## 개발
 
-구조는 3계층입니다. 코어(`src/`)는 순수 Rust 라이브러리이고, `unim-daemon`이 D-Bus 세션 버스에
+구조는 3계층입니다. 코어(`crates/unim/src/`)는 순수 Rust 라이브러리이고, `unim-daemon`이 D-Bus 세션 버스에
 `org.atit.unim.InputMethod`를 등록해 상태를 관리하며, 각 프론트엔드가 클라이언트로 붙습니다.
 창마다 독립된 입력 컨텍스트를 받아 서로 간섭하지 않습니다. Windows는 데몬 없이 TSF DLL이
 코어를 앱 안에서 직접 불러 씁니다.
@@ -487,25 +487,25 @@ macOS와 모바일, 단어·문장 예측.
 
 | 계층 | 명세 |
 |------|------|
-| 코어 | [`src/`](src/SPEC.md) · [`unim-capi/`](unim-capi/SPEC.md) · [`unim-cli/`](unim-cli/SPEC.md) |
-| D-Bus | [`unim-daemon/`](unim-daemon/SPEC.md) · [`unim-dbus/`](unim-dbus/SPEC.md) |
-| 프론트엔드 | [gtk3](unim-frontends/gtk3/SPEC.md) · [gtk4](unim-frontends/gtk4/SPEC.md) · [qt5](unim-frontends/qt5/SPEC.md) · [qt6](unim-frontends/qt6/SPEC.md) · [xim](unim-frontends/xim/SPEC.md) · [wayland](unim-frontends/wayland/SPEC.md) · [gnome](unim-gnome-extension/SPEC.md) |
+| 코어 | [`crates/unim/src/`](crates/unim/src/SPEC.md) · [`crates/unim-capi/`](crates/unim-capi/SPEC.md) · [`crates/unim-cli/`](crates/unim-cli/SPEC.md) |
+| D-Bus | [`crates/unim-daemon/`](crates/unim-daemon/SPEC.md) · [`crates/unim-dbus/`](crates/unim-dbus/SPEC.md) |
+| 프론트엔드 | [gtk3](crates/unim-frontends/gtk3/SPEC.md) · [gtk4](crates/unim-frontends/gtk4/SPEC.md) · [qt5](crates/unim-frontends/qt5/SPEC.md) · [qt6](crates/unim-frontends/qt6/SPEC.md) · [xim](crates/unim-frontends/xim/SPEC.md) · [wayland](crates/unim-frontends/wayland/SPEC.md) · [gnome](crates/unim-gnome-extension/SPEC.md) |
 | 공용 | [팝업](docs/dev/specs/POPUP_SPEC.md) · [IME 동작](docs/dev/architecture/IME_BEHAVIOR.md) |
 
 - 문서 색인: [`docs/README.md`](docs/README.md)
 - 개발 규약·로깅·설정 동기화: [`GEMINI.md`](docs/dev/architecture/GEMINI.md)
-- 기여: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`AGENTS.md`](docs/dev/architecture/AGENTS.md)
-- 예제: [`examples/README.md`](examples/README.md) — `cargo run --example string_processing`
+- 기여: [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) · [`AGENTS.md`](docs/dev/architecture/AGENTS.md)
+- 예제: [`docs/examples/README.md`](docs/examples/README.md) — `cargo run --example string_processing`
 
 ## 라이선스
 
 MIT입니다. 전문은 [LICENSE](LICENSE)에 있습니다.
 
-함께 배포하는 외부 데이터는 각 출처의 라이선스를 따릅니다. 자세한 내용은 [NOTICE](NOTICE)와
-[`LICENSES/`](LICENSES/)에 정리해 두었습니다.
+함께 배포하는 외부 데이터는 각 출처의 라이선스를 따릅니다. 자세한 내용은 [NOTICE](packaging/legal/NOTICE)와
+[`packaging/legal/LICENSES/`](packaging/legal/LICENSES/)에 정리해 두었습니다.
 
-- 한자 사전 (`src/data/hanja.txt`) — [libhangul](https://github.com/libhangul/libhangul), BSD 3-Clause
-- 이모지 데이터 (`src/emoji/data.rs`) — [Unicode CLDR](https://cldr.unicode.org/) `emoji-test.txt` (15.0), Unicode License v3
+- 한자 사전 (`crates/unim/src/data/hanja.txt`) — [libhangul](https://github.com/libhangul/libhangul), BSD 3-Clause
+- 이모지 데이터 (`crates/unim/src/emoji/data.rs`) — [Unicode CLDR](https://cldr.unicode.org/) `emoji-test.txt` (15.0), Unicode License v3
 - 자판 표준 (`docs/references/keymaps/*.json`) — KS X 5002, 세벌식 390/391 등 공개 표준
 - Rust 의존성 — 전부 MIT / Apache-2.0 / BSD / Unicode, MIT와 호환됩니다
 - 시스템 라이브러리 — GTK3/4, Qt5/6, libwayland, libX11, libxkbcommon, glib 등은 동적 링크합니다

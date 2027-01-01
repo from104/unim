@@ -1,0 +1,210 @@
+UNIM — Unified Korean Input Method
+Copyright (c) 2024-2026 from104
+
+This project is licensed under the MIT License (see LICENSE).
+
+The following third-party data and code are bundled in this repository under
+their own licenses. The full license texts are kept in the LICENSES/ directory.
+
+────────────────────────────────────────────────────────────────────────────
+1. libhangul Hanja Dictionary
+   Path:        crates/unim/src/data/hanja.txt
+   Source:      libhangul project — https://github.com/libhangul/libhangul
+   Copyright:   Copyright (c) 2005, 2006 Choe Hwanjin
+   License:     BSD 3-Clause License
+   Full text:   LICENSES/libhangul-hanja.LICENSE
+   Notes:       The original BSD 3-Clause header is preserved verbatim at
+                the top of crates/unim/src/data/hanja.txt. Per Clause 3 of the license,
+                the name of the author may not be used to endorse or promote
+                products derived from this software without specific prior
+                written permission.
+
+────────────────────────────────────────────────────────────────────────────
+2. Unicode CLDR Emoji Data
+   Path:        crates/unim/src/emoji/data.rs (auto-generated)
+   Source:      Unicode CLDR — https://cldr.unicode.org/
+                (derived from /usr/share/unicode/emoji/emoji-test.txt,
+                 Unicode 15.0, 2023-06-05)
+   Copyright:   Copyright © 1991-2023 Unicode, Inc.
+   License:     Unicode License v3
+   Full text:   LICENSES/unicode-cldr.LICENSE
+   Notes:       Generated via tools/gen_emoji.py. Categories and code points
+                follow the official Unicode emoji-test.txt classification.
+
+────────────────────────────────────────────────────────────────────────────
+3. Keymap Standards
+   Path:        docs/references/keymaps/*.json
+   Source:      National and de facto standards (KS X 5002, Sebeolsik 390,
+                Sebeolsik 391, QWERTY/Dvorak/Colemak/Workman layouts).
+   License:     Standards bodies do not assert copyright over keymap layouts.
+   Notes:       Each JSON file declares its standards body in the
+                metadata.author field. The JSON encoding itself is original
+                to this project (MIT).
+
+3-1. 3-P3, 3-P2 and Sin-Sebeolsik P2 Keyboard Layouts
+   Path:        crates/unim/src/keystroke/keymap/ko_3bul_p3.json, ko_3bul_p2.json,
+                ko_3bul_sin3_p2.json
+   Source:      https://pat.im/1128, https://pat.im/1136
+   Author:      팥알 (pat.im)
+   License:     MIT, by the author's permission given to the UNIM project on
+                2026-12-28 for the layouts and jamo combination rules they
+                created.
+   Notes:       The JSON encoding is original to this project. The symbol
+                extension and old Hangul parts are not included.
+
+3-2. Other Layouts by 팥알
+   Path:        crates/unim/src/keystroke/keymap/
+   Layouts:
+                - 3-2011 (ko_3bul_2011.json)
+                  팥알 (pat.im), https://pat.im/855
+                - 3-2012 (ko_3bul_2012.json)
+                  팥알 (pat.im), https://pat.im/938
+                - 3-2014 (ko_3bul_2014.json)
+                  팥알 (pat.im), https://pat.im/1088
+                - 3-2015P (ko_3bul_2015p.json)
+                  팥알 (pat.im), https://pat.im/1090
+                - Sin-Sebeolsik 2012 (ko_3bul_sin3_2012.json)
+                  팥알 (pat.im), https://pat.im/978
+   License:     MIT, by the same permission as 3-1.
+   Notes:       Typed in from the author's charts. The author notes that
+                3-2011 was not made alone and claims no copyright over it.
+
+3-3. Sebeolsik Layouts by Other Authors
+   Path:        crates/unim/src/keystroke/keymap/
+   Layouts:
+                - 3-87 (ko_3bul_87.json)
+                  공병우 (1980년대), https://pat.im/1145
+                - 3-89 (ko_3bul_89.json)
+                  한글 문화원 (1989), https://pat.im/1363
+                - Ahn Jong-hyeok No-shift (ko_3bul_sun1990.json)
+                  안종혁 (1990), https://pat.im/1365
+                - 3-95 (Kim Chang-yong) (ko_3bul_95.json)
+                  김창용 (1995), https://pat.im/1369
+                - Hangul Munhwawon 314 (ko_3bul_314.json)
+                  한글문화원 (2014), https://pat.im/1372
+                - 3-2015 (ko_3bul_2015.json)
+                  소인배 (2015), https://pat.im/1374
+                - 3-2015M (ko_3bul_2015m.json)
+                  메탈리쟈 (2015), https://pat.im/1374
+                - 3-18Na (ko_3bul_18na.json)
+                  나빌레라 (2018), https://kldp.org/node/160815
+                - Sin-Sebeolsik 1995 (ko_3bul_sin3_1995.json)
+                  신광조 (1995), https://pat.im/1149
+                - Sin-Sebeolsik 2003 (ko_3bul_sin3_2003.json)
+                  박경남 (2003), https://pat.im/1149
+                - Sin-Sebeolsik 2015 (ko_3bul_sin3_2015.json)
+                  소인배 (2015), https://pat.im/1104
+   License:     The sources state no license for these layouts. UNIM uses
+                only the key positions and jamo combination rules and names
+                the author; no file or image by the authors is included.
+   Notes:       Typed in from the charts on the pages above; the JSON
+                encoding is original to this project (MIT). No patent on
+                these layouts was found, but no full patent search was made.
+                If you hold rights to a layout listed here and want it
+                changed or removed, please open an issue.
+
+────────────────────────────────────────────────────────────────────────────
+
+4. transcribe.cpp speech-recognition runtime (unim-voice package only)
+   Used by:     unim-voice (shared libraries in lib/unim-voice on Linux; transcribe.dll and
+                ggml-*.dll next to unim-voice.exe on Windows)
+   Source:      https://github.com/handy-computer/transcribe.cpp
+                (crates transcribe-cpp / transcribe-cpp-sys 0.6.0)
+   Copyright:   Copyright (c) 2026 The transcribe.cpp authors
+   License:     MIT
+   Full text:   LICENSES/transcribe-cpp.LICENSE
+   Bundled:     ggml (MIT, Copyright (c) 2023-2026 The ggml authors),
+                Silero VAD (MIT, Copyright (c) 2020-present Silero Team),
+                miniz (MIT, RAD Game Tools / Rich Geldreich)
+                — full texts in LICENSES/transcribe-cpp-THIRD-PARTY.md
+   Notes:       Speech-recognition model files are not part of UNIM. They are
+                downloaded separately and carry their own licenses (shown
+                before download): Cohere Transcribe 2.0, Cohere Transcribe
+                2.0 Nano and Qwen3-ASR 0.6B (GGUF conversions by
+                handy-computer on Hugging Face), all Apache-2.0. The model
+                catalog also lists the PL-HFT dysarthric-speech models, each
+                with its own license shown before download.
+
+────────────────────────────────────────────────────────────────────────────
+
+5. sherpa-onnx speech-recognition runtime (unim-voice package only)
+   Used by:     unim-voice in the deb, rpm and Windows MSI builds
+                (statically linked prebuilt library)
+   Source:      https://github.com/k2-fsa/sherpa-onnx (v2.0.4,
+                crates sherpa-onnx / sherpa-onnx-sys 2.0.4)
+   Copyright:   Copyright (c) Xiaomi Corporation and the sherpa-onnx authors
+   License:     Apache-2.0
+   Full text:   LICENSES/sherpa-onnx.LICENSE
+   Bundled:     ONNX Runtime 1.28.2 (MIT, Microsoft Corporation),
+                kaldi-native-fbank, kaldi-decoder, kaldi-hmm-gmm, kaldifst,
+                OpenFst, simple-sentencepiece (Apache-2.0),
+                KISS FFT (BSD-3-Clause), utf8proc (MIT)
+                — details and full texts in LICENSES/sherpa-onnx-THIRD-PARTY.md
+
+────────────────────────────────────────────────────────────────────────────
+
+6. TinyASR speech engine program (unim-voice package only)
+   Used by:     unim-voice-engine-tinyasr, a separate program that unim-voice
+                starts as a child process and talks to over pipes. No other
+                UNIM program links to it.
+   Source:      https://github.com/dkaraush/tinyasr
+                (commit 39021c5372df3d311c9968583c60331e03ab097b, unmodified)
+                and crates/unim-voice-engines/tinyasr, unim-voice-ipc and
+                unim-voice-api in https://github.com/from104/unim
+   License:     GPL-3.0-or-later (the whole program)
+   Full text:   LICENSES/tinyasr.LICENSE
+   Notes:       The complete corresponding source is at the two addresses
+                above; each release also carries it as
+                unim-voice-engine-tinyasr-<version>-source.tar.xz.
+                The Korean model (GPL-3.0-or-later) is downloaded separately
+                after its license is shown. It was trained on YODAS v3
+                (ESPnet, CC BY 3.0,
+                https://huggingface.co/datasets/espnet/yodas3) and comes with
+                the Silero VAD model (MIT,
+                https://github.com/snakers4/silero-vad).
+
+────────────────────────────────────────────────────────────────────────────
+
+7. Microsoft Visual C++ Runtime (Windows MSI only)
+   Path:        vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll and
+                msvcp140_1.dll in the installation folder and its voice
+                subfolder
+   Source:      Microsoft Visual Studio 2022 redistributable files
+   Copyright:   Copyright (c) Microsoft Corporation. All rights reserved.
+   License:     Distributable Code under the Microsoft Visual Studio 2022
+                license terms — https://visualstudio.microsoft.com/license-terms/
+   Notes:       Unmodified files signed by Microsoft. They are not covered by
+                UNIM's MIT License and are not part of this repository.
+
+────────────────────────────────────────────────────────────────────────────
+
+8. Korean/English judging model
+   Path:        crates/unim/src/data/lang_judge.bin
+   Contents:    Letter-sequence statistics and a small neural network trained
+                for UNIM (see tools/lang-judge/README.md). The texts below
+                were used only to compute numbers; no text is included.
+   Trained on:  - Naver sentiment movie corpus (NSMC), CC0 1.0,
+                  https://github.com/e9t/nsmc
+                - Kubernetes documentation, (c) The Kubernetes Authors,
+                  CC BY 4.0, https://github.com/kubernetes/website
+                - tldr-pages, (c) the tldr-pages team and contributors,
+                  CC BY 4.0, https://github.com/tldr-pages/tldr
+                - Public-domain books from Project Gutenberg
+                - UNIM's English word list
+   Changes:     The CC BY 4.0 texts were split into words and reduced to
+                hashed counts and network weights.
+                License text: https://creativecommons.org/licenses/by/4.0/
+
+────────────────────────────────────────────────────────────────────────────
+
+Rust crate dependencies are tracked in Cargo.lock. All transitive dependencies
+are MIT, Apache-2.0, BSD, ISC, or Unicode-license compatible, except in the
+separate program of section 6, which has its own Cargo.lock. unim-voice also
+links ring (Apache-2.0 AND ISC) and webpki-roots (CDLA-Permissive-2.0, Mozilla
+root certificate list) for downloading recognition models over HTTPS. Run
+`cargo metadata --format-version 1` for the full machine-readable list.
+
+System libraries (GTK3/4, Qt5/6, libwayland, libX11, libxkbcommon, glib, etc.)
+are linked dynamically and remain under their respective upstream licenses
+(LGPL-2.1 / LGPL-3.0 / MIT / X11). UNIM does not statically link or vendor
+any of these libraries.

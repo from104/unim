@@ -1,0 +1,71 @@
+[package]
+name = "unim-osk"
+version.workspace = true
+edition = "2024"
+rust-version = "1.95"  # slint 1.19 요구
+description = "UNIM on-screen keyboard - accessible key input and layout viewer (Slint)"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "unim-osk"
+path = "src/main.rs"
+
+[dependencies]
+unim-num.workspace = true
+unim = { path = "../unim" }
+unim-keymap-common = { path = "../unim-keymap-common", features = ["active-layout"] }
+
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+rust-i18n.workspace = true
+slint = { workspace = true, features = [
+    "std",
+    "backend-winit",
+    "renderer-skia",
+    "accessibility",
+    "compat-1-2",
+] }
+# 포커스를 받지 않는 창 속성·자리 옮기기에 쓴다. 버전은 slint 와 같아야 한다.
+i-slint-backend-winit = { workspace = true, features = ["renderer-skia"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+unim-dbus = { path = "../unim-dbus" }
+i-slint-backend-winit = { workspace = true, features = ["renderer-skia", "x11"] }
+libc.workspace = true
+zbus = { workspace = true, features = ["async-io", "blocking-api"] }
+# 글쇠 보내기: X11(XTEST), KDE(fake-input), wlroots 계열(virtual-keyboard). 판은 winit·Wayland 프런트와 같다.
+x11rb = { version = "0.13", features = ["xtest"] }
+wayland-client.workspace = true
+wayland-protocols-misc = { workspace = true, features = ["client"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }
+xkbcommon = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+unim-windows-common = { path = "../unim-windows-common" }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Input_XboxController",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+# Windows exe 아이콘 리소스 + VERSIONINFO (unim-settings 와 같은 방식).
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
+[lints]
+workspace = true

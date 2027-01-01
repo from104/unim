@@ -10,7 +10,7 @@
 
 ### (a) 사일런트 설치(UILevel<4)에서 위저드 CA 가 조건식에 걸려 스킵되는가 → **참, 그러나 mitigated**
 
-- `installer/wix/unim.wxs` 451-461행:
+- `packaging/windows/wix/unim.wxs` 451-461행:
   ```xml
   <Custom Action="LaunchSetupWizardFresh" After="LaunchPopupRenderer">
     NOT Installed AND NOT WIX_UPGRADE_DETECTED AND UILevel>=4
@@ -31,14 +31,14 @@
 - **잔여 노출면**: `install.ps1` 을 거치지 않고 `msiexec /i unim.msi /qn` 을 직접(예:
   SCCM/GPO 무인 배포) 호출하는 경로는 이 보강이 없다 — 위저드가 영구히 안 뜨고, 뒤이어
   아래 (b)/(c) 의 자동 복구 수단도 Windows 에는 없다(`--first-run-if-needed` 로그인당
-  autostart 는 **Linux 전용**, `.desktop` 파일로만 존재 — `unim-settings/data/
+  autostart 는 **Linux 전용**, `.desktop` 파일로만 존재 — `crates/unim-settings/data/
   io.github.from104.unim.FirstRun.desktop`; Windows 에는 대응하는 HKLM/HKCU Run 키나
   예약 작업이 `unim.wxs` 에 없다 — Run 키가 있는 건 `unim-popup-win.exe` 뿐, 268-283행).
   이번 구현 범위 밖(계약에 없음)이라 손대지 않았고, 아래 §3 잔여 리스크에 기록한다.
 
 ### (b) 위저드 미완주 시 트레이 등록이 안 남는 구조인가 → **참, 그리고 세미버 게이트가 영구화한다**
 
-- `unim-settings/src/wizard.rs`:
+- `crates/unim-settings/src/wizard.rs`:
   - `WIZ_DEFAULT_IME` 페이지는 `is_new(WIZ_INTRODUCED) && !platform::wizard_is_default_ime()`
     일 때만 노출된다(107-109행). `기본 입력기 지정`(`set_as_default()`)은 **오직 [마침]
     클릭 시**(229-264행)에만 실행된다 — X 로 닫으면 절대 실행되지 않는다.
@@ -59,7 +59,7 @@
 
 ### (c) ActivateProfile 성공해도 이미 실행 중인 explorer.exe 세션엔 반영 안 되는가 → **참 — 이번 구현의 대상**
 
-- `unim-tsf/src/register.rs` 214-218행(및 `unim-windows-common/src/ime.rs` 26-30행에
+- `crates/unim-tsf/src/register.rs` 214-218행(및 `crates/unim-windows-common/src/ime.rs` 26-30행에
   동일 주석의 복제)이 이미 명문화: `SetDefaultLanguageProfile`/`ActivateProfile` 은
   **HKCU·현재 세션**에 작용하고, `TF_IPPMF_FORSESSION` 은 그 호출을 실행한 **프로세스의
   세션**(마법사 exe 프로세스)에 반영된다 — 하지만 언어바를 그리는 것은 **이미 그 세션에서
@@ -72,20 +72,20 @@
 
 ## 2. 구현한 것
 
-- `unim-windows-common/src/ime.rs::restart_explorer()` — `taskkill /F /IM explorer.exe`
+- `crates/unim-windows-common/src/ime.rs::restart_explorer()` — `taskkill /F /IM explorer.exe`
   후 `explorer.exe` 재기동. 옵트인 전용, 마법사가 스스로 호출하지 않는다.
-- `unim-settings/src/platform/{windows,linux,mod}.rs::wizard_restart_explorer()` —
+- `crates/unim-settings/src/platform/{windows,linux,mod}.rs::wizard_restart_explorer()` —
   3-way 함수 표면(Windows 실구현·Linux/fallback no-op)에 새 항목 추가.
-- `unim-settings/ui/settings.slint` — 완료 페이지(kind==5)에 `wiz-platform-windows &&
+- `crates/unim-settings/ui/settings.slint` — 완료 페이지(kind==5)에 `wiz-platform-windows &&
   wiz-whats-new` 게이트 카드 신설: "탐색기가 자동으로 안 읽을 수 있다" 안내(=재로그인
   고지) + "지금 탐색기 재시작" 버튼(옵트인, 클릭 전엔 아무 것도 실행되지 않음).
   신규 설치(FirstRun)는 계약 2가 "갱신 케이스"로 범위를 명시해 대상에서 제외했다 —
   동일 근본원인이 FirstRun 에도 있으므로 후속 확장 후보(§3).
-- `unim-settings/src/wizard.rs` — `wiz-platform-windows` 게이트 설정(`cfg!` 기반, Linux
+- `crates/unim-settings/src/wizard.rs` — `wiz-platform-windows` 게이트 설정(`cfg!` 기반, Linux
   는 항상 false → 렌더 트리 불변) + 콜백 배선.
 - **폐기한 접근**: `docs/dev/windows/DEPLOY-TRUST-PLAN.md` §b-1 의 `WixUI_Minimal` +
   `WIXUI_EXITDIALOGOPTIONALCHECKBOX` ExitDialog 체크박스 안은 **구현하지 않았다** —
-  `installer/wix/unim.wxs` 에는 애초에 `<UI>`/`UIRef`/`WixUI*` 블록 자체가 없어(grep 결과
+  `packaging/windows/wix/unim.wxs` 에는 애초에 `<UI>`/`UIRef`/`WixUI*` 블록 자체가 없어(grep 결과
   0건) 그 다이얼로그가 존재하지 않는다. 대신 이미 있는 `--whats-new` CA(444-449·
   458-460행)가 여는 마법사 완료 페이지에 안내를 이관했다.
 
@@ -104,8 +104,8 @@
 4. **set_as_default 제거 결정과의 정합**(계약 3, 보고만): "Windows 설정 UI 별도 exe
    분리" 결정(계획 PASS, 미구현)은 DLL 내부 modal(옛 Win32 설정창)을 별도 exe 로
    대체하며 `set_as_default` 를 그 자리에서 제거하는 방향이었다. 현재 코드는 아직
-   그 이전 상태 그대로다 — `unim-tsf/src/lang_bar.rs:792`(언어바 우클릭
-   "기본 입력기로 설정" 메뉴)와 `unim-tsf/src/settings_dialog.rs:1461`(옛 내장 Win32
+   그 이전 상태 그대로다 — `crates/unim-tsf/src/lang_bar.rs:792`(언어바 우클릭
+   "기본 입력기로 설정" 메뉴)와 `crates/unim-tsf/src/settings_dialog.rs:1461`(옛 내장 Win32
    다이얼로그의 `ID_BTN_SET_DEFAULT` + `MessageBoxW`)가 **여전히**
    `crate::register::set_as_default()` 를 DLL STA 스레드에서 직접 호출한다. 이번 D-2
    변경은 `unim-settings.exe`/`unim-windows-common` 쪽에만 손을 대 이 두 호출부와

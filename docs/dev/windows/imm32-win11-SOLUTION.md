@@ -122,7 +122,7 @@ Win11에서 서드파티 IMM32 `.ime`는 1급 시민이 아니다(`ImmInstallIME
   COM export(`DllGetClassObject`/`DllRegisterServer` 등)가 undecorated로 정상 노출되는 것 확인.
   `target/i686-pc-windows-msvc/release/unim_tsf.dll` 산출.
 
-### 3-2. `installer/wix/unim.wxs` — 32-bit TSF 컴포넌트 추가
+### 3-2. `packaging/windows/wix/unim.wxs` — 32-bit TSF 컴포넌트 추가
 
 현재 `UnimTsfDll` 컴포넌트(line 63-180)는 `Win64="yes"` 단독. 32-bit 미러를 추가한다.
 
@@ -142,7 +142,7 @@ Win11에서 서드파티 IMM32 `.ime`는 1급 시민이 아니다(`ImmInstallIME
 3. `<Feature>`에 `<ComponentRef Id="UnimTsfDll32" />` 추가.
 4. **WIN_OUT_DIR32 빌드 산출 보장:** CI/로컬 빌드 스크립트가 i686 unim_tsf.dll을 먼저 빌드하도록.
 
-### 3-3. `unim-tsf/src/register.rs` — InstallLayoutOrTip 추가 + 양면 self-reg 대응
+### 3-3. `crates/unim-tsf/src/register.rs` — InstallLayoutOrTip 추가 + 양면 self-reg 대응
 
 `register_server()`는 DLL이 로드된 아키텍처의 HKCR(=해당 뷰)에 쓰므로 32-bit DLL의
 `DllRegisterServer`가 호출되면 자동으로 WOW6432Node에 박힌다 — **코드는 아키텍처 중립이라 그대로 OK.**
@@ -163,7 +163,7 @@ Win11에서 서드파티 IMM32 `.ime`는 1급 시민이 아니다(`ImmInstallIME
 ### 3-4. IMM32 `.ime` 갈래 정리 (폐기)
 
 - **빼는 것:** wxs `UnimImm32Ime64`/`UnimImm32Ime32` 컴포넌트(line 252-304) + Feature ref(345-346),
-  `unim-windows-common/src/activation.rs`의 Preload/Substitutes/Assemblies 수작업,
+  `crates/unim-windows-common/src/activation.rs`의 Preload/Substitutes/Assemblies 수작업,
   `unim-popup-win` `ensure_imm32_active()` 호출(main.rs:106).
 - **단, 단계적으로:** 32-bit TSF 경로가 카톡에서 실측 검증되기 전까지 IMM32 잔재를 즉시 삭제하지 말 것.
   먼저 32-bit TSF를 추가→검증→그다음 IMM32 컴포넌트 제거(롤백 안전망 유지).
@@ -210,4 +210,4 @@ Win11에서 서드파티 IMM32 `.ime`는 1급 시민이 아니다(`ImmInstallIME
 - A1: `docs/dev/windows/re-local-mskorean.md`, `C:/tmp/kakao_dlls.txt`, `C:/tmp/kakao_summary.txt`
 - A2: `docs/dev/windows/re-opensource-imes.md`
 - A3: `docs/dev/windows/re-package-teardown.md`, `_re_work/imesetup.cpp`, `_re_work/kakao_listdlls.txt`, `_re_work/kakao_tsf_evidence.txt`
-- A4: `docs/dev/windows/re-registration-apis.md`, `unim-windows-common/examples/proc_modules.rs`
+- A4: `docs/dev/windows/re-registration-apis.md`, `crates/unim-windows-common/examples/proc_modules.rs`

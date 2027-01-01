@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate src/emoji/data.rs from Unicode emoji-test.txt.
+"""Generate crates/unim/src/emoji/data.rs from Unicode emoji-test.txt.
 
 Produces a flat list of (emoji_str, category_idx, en_name, subgroup).
 Filters out the Component group and skin-tone variants to match the
@@ -9,7 +9,7 @@ PR #1 변경 (이모지 전면 개선):
 - 9 카테고리 → 8 카테고리 (People → Smileys 흡수, id="SmileysPeople")
 - Flags ko 라벨: "깃발" → "국기"
 - Smileys ko 라벨: "표정" → "표정·인물" (인덱스 0, id "SmileysPeople")
-- 출력 경로 변경: src/hangul/emoji_data.rs → src/emoji/data.rs
+- 출력 경로 변경: crates/unim/src/hangul/emoji_data.rs → crates/unim/src/emoji/data.rs
 - "Recent" 카테고리는 데이터에 들어가지 않고 runtime 동적 (yaml 영속화).
 
 Run from repo root:
@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 
 SRC = Path("/usr/share/unicode/emoji/emoji-test.txt")
-OUT = Path(__file__).resolve().parent.parent / "src/emoji/data.rs"
+OUT = Path(__file__).resolve().parent.parent / "crates/unim/src/emoji/data.rs"
 
 # 8 메이저 카테고리. (id, 한국어, 영어)
 # People & Body 그룹은 SmileysPeople 로 흡수된다 (사용자 결정 #5).

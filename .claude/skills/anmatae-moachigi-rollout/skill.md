@@ -24,7 +24,7 @@ UNIM에 안마태 자판 표준안과 모아치기 동작을 도입하는 작업
 - [ ] `docs/references/research/안마태 자판 조사.md` 존재
 - [ ] `docs/references/research/쿼티형 세벌식 초안.md` 존재
 - [ ] `docs/dev/plans/LAYOUT_PROFILE_V1.md` 및 `V2.md` 존재 (v3는 이번 작업으로 신설)
-- [ ] `src/hangul/composer.rs`, `composer_with_3bul.rs` 빌드 가능 상태
+- [ ] `crates/unim/src/hangul/composer.rs`, `composer_with_3bul.rs` 빌드 가능 상태
 - [ ] develop 브랜치 깨끗 (uncommitted 0)
 
 ## 데이터 전달 디렉토리
@@ -70,7 +70,7 @@ _workspace/anmatae/
 
 ### Phase 1 — v3 schema 설계 (engine-frontend-manager)
 
-**위임 대상**: `engine-frontend-manager` (책임 영역: 설정 코어 src/config.rs + 입력 엔진. v3 schema는 LayoutProfile 내부 표현 확장 + loader 변경이므로 본 매니저 영역)
+**위임 대상**: `engine-frontend-manager` (책임 영역: 설정 코어 crates/unim/src/config.rs + 입력 엔진. v3 schema는 LayoutProfile 내부 표현 확장 + loader 변경이므로 본 매니저 영역)
 
 **Agent 동기 호출 prompt 골자**:
 ```
@@ -101,8 +101,8 @@ _workspace/anmatae/
 **위임 대상**: `engine-frontend-manager`
 
 **핵심 산출물**:
-- `src/hangul/composer_with_anmatae.rs` 신설
-- `src/hangul/composer.rs::HangulComposer` trait에 `add_jamo_with_region`(또는 동등) 확장. default impl은 기존 add_jamo_with_meta 위임으로 후방 호환
+- `crates/unim/src/hangul/composer_with_anmatae.rs` 신설
+- `crates/unim/src/hangul/composer.rs::HangulComposer` trait에 `add_jamo_with_region`(또는 동등) 확장. default impl은 기존 add_jamo_with_meta 위임으로 후방 호환
 - 영역별 버퍼링 큐 (cho_region, jung_region, jong_region)
 - 음절 경계 알고리즘 — `region_filled` 모드: 영역이 채워졌고 같은 영역 키가 다시 들어오면 force_compose
 - 종성 양방향 결합 (jong_unordered): `(ㄹ, ㄱ) → ㄺ` 양방향 자동 등록
@@ -114,7 +114,7 @@ _workspace/anmatae/
 [목적] HangulComposerAnmatae 신규 + HangulComposer trait region 확장 + 세벌식 부분 적용
 [입력]
   - _workspace/anmatae/01_schema_v3.md (Phase 1 산출물)
-  - src/hangul/composer.rs, composer_with_3bul.rs (현재 구조 참고)
+  - crates/unim/src/hangul/composer.rs, composer_with_3bul.rs (현재 구조 참고)
 [제약]
   - 빌드 zero-warning, cargo test --workspace 통과 필수
   - 두벌식·세벌식 기존 테스트 회귀 0

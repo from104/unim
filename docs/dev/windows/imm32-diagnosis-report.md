@@ -11,7 +11,7 @@
 - 대상: UNIM v0.3.24 (`feat/windows-msi-redesign`)
 - 작성일: 2026-06-17
 - 증거 원본: `docs/dev/windows/_archive/imm32-diagnosis-evidence.md`
-- 검증: 본 보고서의 코드/레지스트리 주장은 `installer/wix/unim.wxs`, `unim-imm32/src/register.rs`, `scripts/build-msi.bat`를 직접 확인하여 교차검증함.
+- 검증: 본 보고서의 코드/레지스트리 주장은 `packaging/windows/wix/unim.wxs`, `crates/unim-imm32/src/register.rs`, `tools/build-msi.bat`를 직접 확인하여 교차검증함.
 
 ---
 
@@ -49,7 +49,7 @@ KakaoTalk·한컴에서 UNIM이 전혀 작동하지 않는 **결정적 원인은
 5. **D 추가:** 첫 실행 per-user 단계에서
    - `HKCU\Keyboard Layout\Substitutes`: `e0200412` → `00000412` 매핑(또는 역) — Preload는 substitute 키를 가리킴.
    - `HKCU\Software\Microsoft\CTF\Assemblies\0x00000412\{TIP_KEYBOARD GUID}\Default`에 UNIM TIP CLSID/Profile 기록 → OS가 TSF TIP과 IMM HKL을 "동일 입력 항목"으로 인식.
-   - 현 `scripts/unim-set-default.ps1` 로직을 install-path 코드로 승격.
+   - 현 `tools/unim-set-default.ps1` 로직을 install-path 코드로 승격.
 6. **E 추가:** 서명 파이프라인 + GitHub Actions secret(`SIGN_CERT`/`SIGN_PASS`).
 
 ---

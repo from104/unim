@@ -13,7 +13,7 @@
 
 ### A-1. 목적과 범위
 
-기존 `src/typefix_userdict.rs` 는 **AutoTypeFix 역방향(한→영) 교정 전용
+기존 `crates/unim/src/typefix_userdict.rs` 는 **AutoTypeFix 역방향(한→영) 교정 전용
 영문 whitelist** 다 — ASCII 알파벳만 허용(`is_ascii_alphabetic` 가드), 매칭도
 `contains_reverse(word_lower)` 단일 용도. "사용자 사전"이라는 이름과 달리
 일반 IME 의 사용자 사전(낱말 등록·상용구·약어 확장)이 아니다.
@@ -138,7 +138,7 @@ unim config dict clear [--kind ...]
 
 | # | 지점 | 작업 |
 |---|------|------|
-| 1 | `src/config.rs` | 사전 자체는 별도 yaml 이므로 Config 필드는 **스위치만**: `engine.user_dictionary.enabled`(bool, 기본 true), `snippet_boundary_trigger`(bool, 기본 false), `snippet_manual_key`(Option<String>) |
+| 1 | `crates/unim/src/config.rs` | 사전 자체는 별도 yaml 이므로 Config 필드는 **스위치만**: `engine.user_dictionary.enabled`(bool, 기본 true), `snippet_boundary_trigger`(bool, 기본 false), `snippet_manual_key`(Option<String>) |
 | 2 | `unim-cli` | A-6 서브커맨드 + `config get/set` 신규 키 |
 | 3 | locales (`unim-cli`/`unim-settings-gtk`/`unim-settings` ko·en) | 신규 키 전부 양언어 |
 | 4 | `unim-dbus` | GetConfig/SetConfig 에 신규 키 노출 + 사전 파일 변경 시 ConfigChanged 시그널(Linux) |
@@ -196,7 +196,7 @@ wmux 결함의 사후 패치), F1 은 OnTestKeyDown 안에서 `commit_for_passth
 
 ### B-2. 목표 설계 — 순수 함수 `classify_key`
 
-신규 `unim-tsf/src/key_disposition.rs`:
+신규 `crates/unim-tsf/src/key_disposition.rs`:
 
 ```rust
 /// 키 1개에 대한 처리 방침. 판정만 하고 어떤 부작용도 없다.

@@ -128,10 +128,10 @@ jobs:
       - name: Verify GUID/version sync (gen-guids.sh)
         shell: bash
         run: |
-          bash installer/wix/gen-guids.sh
-          if ! git diff --exit-code installer/wix/generated/guids.wxi; then
-            echo "::error::installer/wix/generated/guids.wxi out of sync with unim-tsf/src/globals.rs"
-            echo "::error::Run 'bash installer/wix/gen-guids.sh' locally and commit the result."
+          bash packaging/windows/wix/gen-guids.sh
+          if ! git diff --exit-code packaging/windows/wix/generated/guids.wxi; then
+            echo "::error::packaging/windows/wix/generated/guids.wxi out of sync with crates/unim-tsf/src/globals.rs"
+            echo "::error::Run 'bash packaging/windows/wix/gen-guids.sh' locally and commit the result."
             exit 1
           fi
 
@@ -319,7 +319,7 @@ jobs:
 
           $winOut32 = "target\i686-pc-windows-msvc\release"
 
-          & scripts\ci\stage-vcruntime.ps1 -Out crt-stage -Names vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll
+          & tools\ci\stage-vcruntime.ps1 -Out crt-stage -Names vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll
 
           & $candle `
             -arch x64 `
@@ -327,21 +327,21 @@ jobs:
             -dWIN_OUT_DIR="$winOut" `
             -dWIN_OUT_DIR32="$winOut32" `
             -dCRT_DIR="crt-stage" `
-            -out "installer\wix\unim.wixobj" `
-            "installer\wix\unim.wxs"
+            -out "packaging\windows\wix\unim.wixobj" `
+            "packaging\windows\wix\unim.wxs"
 
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # 음성 입력 조각: DLL 목록은 빌드가 정하므로(CPU 변형·Vulkan) 스테이지 폴더에서 만든다.
           $stage = (Resolve-Path "voice-stage").Path
           $wxi = Join-Path $env:RUNNER_TEMP "voice-dlls.wxi"
-          & scripts\ci\gen-voice-wxi.ps1 -DllDir $stage -Out $wxi
+          & tools\ci\gen-voice-wxi.ps1 -DllDir $stage -Out $wxi
           & $candle `
             -arch x64 `
             -dVOICE_STAGE="$stage" `
             -dVoiceDllsWxi="$wxi" `
-            -out "installer\wix\unim-voice.wixobj" `
-            "installer\wix\unim-voice.wxs"
+            -out "packaging\windows\wix\unim-voice.wixobj" `
+            "packaging\windows\wix\unim-voice.wxs"
 
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -350,8 +350,8 @@ jobs:
             -sval `
             -ext WixUtilExtension `
             -out "$msi" `
-            "installer\wix\unim.wixobj" `
-            "installer\wix\unim-voice.wixobj"
+            "packaging\windows\wix\unim.wixobj" `
+            "packaging\windows\wix\unim-voice.wixobj"
 
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -376,10 +376,10 @@ jobs:
 
       # 러너에는 Visual C++ 런타임이 늘 깔려 있어 아래 설치 시험으로는 누락이 드러나지 않는다. 0.5.2 까지
       # 재배포 패키지가 없는 깨끗한 Windows 에서 설치가 1603 으로 실패했다. 그래서 임포트를 직접 본다.
-      - name: Check that the MSI carries its Visual C++ runtime (scripts/ci/check-msi-runtime.ps1)
+      - name: Check that the MSI carries its Visual C++ runtime (tools/ci/check-msi-runtime.ps1)
         shell: pwsh
         run: |
-          & scripts\ci\check-msi-runtime.ps1 -MsiPath "dist\unim-${{ steps.version.outputs.version }}-x64.msi"
+          & tools\ci\check-msi-runtime.ps1 -MsiPath "dist\unim-${{ steps.version.outputs.version }}-x64.msi"
 
       # ── SignPath Foundation Authenticode 서명 (시크릿/변수 없으면 조용히 스킵) ──
       #
@@ -481,7 +481,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
           echo "Signed MSI installed: $msi ($(stat -c%s "$msi") bytes)"
 
-      # ── Defender 오탐 게이트 (scripts/ci/verify-msi.ps1 -Phase scan) ───────
+      # ── Defender 오탐 게이트 (tools/ci/verify-msi.ps1 -Phase scan) ───────
       #
       # 2026-09-03 회사컴에서 Windows Defender 가 unim_tsf.dll(0.4.1) 을
       # Trojan:Win32/Bearfoos.B!ml 로 오판해 하루 4회 격리한 사고 대응. 실측상
@@ -495,7 +495,7 @@ jobs:
       # 이 게이트가 이번 diff 로 처음 도입돼 실제 CI 러너에서 아직 그린 실적이
       # 없다 — continue-on-error 로 승격 대기시키고, 그린 실적이 쌓이면
       # 필수 게이트로 승격한다(Install/Uninstall 검증과 동일한 승격 방침).
-      - name: 'Defender scan gate (scripts/ci/verify-msi.ps1 -Phase scan) (승격 대기)'
+      - name: 'Defender scan gate (tools/ci/verify-msi.ps1 -Phase scan) (승격 대기)'
         continue-on-error: true
         timeout-minutes: 10
         shell: powershell
@@ -512,12 +512,12 @@ jobs:
           # 나눠 진짜 2-원소 배열이 되게 한다. 산출 경로 자체는 위 cargo build
           # 단계(--target-dir 미지정, WIN_TARGET/i686 그대로)와 일치 — 경로
           # 불일치가 아니라 이 인자 전달 버그였다.
-          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi.ps1" `
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "tools\ci\verify-msi.ps1" `
                 -MsiPath $msi -Phase scan -ArtifactDir "msi-verify" `
                 -ScanPaths "target\${env:WIN_TARGET}\release;target\i686-pc-windows-msvc\release;voice-stage"
           exit $LASTEXITCODE
 
-      # ── 설치·등록·DLL 로드·기능·제거 실측 (scripts/ci/verify-msi.ps1) ──────
+      # ── 설치·등록·DLL 로드·기능·제거 실측 (tools/ci/verify-msi.ps1) ──────
       #
       # 위 sanity check 는 "파일이 있고 100KB 를 넘는다" 까지다. 아래 3단계가
       # 실제로 설치되는지 / TSF 가 등록되는지 / DLL 이 로드되는지 / 한글이
@@ -533,14 +533,14 @@ jobs:
       # 뒤따르는 Uninstall/아티팩트 업로드/릴리스 첨부까지 통째로 막지 않도록
       # 한시적으로 실패를 허용한다. 스크린샷·로그는 아래 'Upload verification
       # artifacts' 로 항상 올라간다.
-      - name: 'Install + verify (scripts/ci/verify-msi.ps1) (승격 대기: 2회 연속 통과 후 필수화)'
+      - name: 'Install + verify (tools/ci/verify-msi.ps1) (승격 대기: 2회 연속 통과 후 필수화)'
         continue-on-error: true
         timeout-minutes: 10
         shell: powershell
         run: |
           $msi = "dist\unim-${{ steps.version.outputs.version }}-x64.msi"
           $ps  = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi.ps1" `
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "tools\ci\verify-msi.ps1" `
                 -MsiPath $msi -Phase install -ArtifactDir "msi-verify"
           exit $LASTEXITCODE
 
@@ -555,7 +555,7 @@ jobs:
         run: |
           $msi = "dist\unim-${{ steps.version.outputs.version }}-x64.msi"
           $ps  = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi.ps1" `
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "tools\ci\verify-msi.ps1" `
                 -MsiPath $msi -Phase typing -ArtifactDir "msi-verify"
           exit $LASTEXITCODE
 
@@ -564,7 +564,7 @@ jobs:
       # 승격 대기인 동안엔 이 스텝도 함께 승격 대기로 둔다 — 그래야 Install
       # 실패 시에도 always() 로 반드시 돌아 제거를 시도하고, 뒤따르는 아티팩트
       # 업로드·릴리스 첨부가 스킵되지 않는다.
-      - name: 'Uninstall + verify (scripts/ci/verify-msi.ps1) (승격 대기: 2회 연속 통과 후 필수화)'
+      - name: 'Uninstall + verify (tools/ci/verify-msi.ps1) (승격 대기: 2회 연속 통과 후 필수화)'
         if: always()
         continue-on-error: true
         timeout-minutes: 8
@@ -572,13 +572,13 @@ jobs:
         run: |
           $msi = "dist\unim-${{ steps.version.outputs.version }}-x64.msi"
           $ps  = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi.ps1" `
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "tools\ci\verify-msi.ps1" `
                 -MsiPath $msi -Phase uninstall -ArtifactDir "msi-verify"
           exit $LASTEXITCODE
 
       # 0.5.1 까지는 음성 입력이 별도 MSI 였다. 두 MSI 를 모두 깐 PC 에서 이 MSI 로 올렸을 때 옛 음성
       # MSI 가 사라지고 음성 파일은 새 판으로 남는지 본다. 사용자의 설치가 깨지는 경로라 필수다.
-      - name: 'Upgrade from v0.5.1 main + voice MSI (scripts/ci/verify-msi-upgrade.ps1)'
+      - name: 'Upgrade from v0.5.1 main + voice MSI (tools/ci/verify-msi-upgrade.ps1)'
         timeout-minutes: 10
         shell: powershell
         env:
@@ -589,7 +589,7 @@ jobs:
             --pattern 'SHA256SUMS-msi' --pattern 'SHA256SUMS-voice-msi'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $ps  = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi-upgrade.ps1" `
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "tools\ci\verify-msi-upgrade.ps1" `
                 -OldDir old-msi `
                 -MsiPath "dist\unim-${{ steps.version.outputs.version }}-x64.msi" `
                 -VoiceStage voice-stage -ArtifactDir "msi-verify"

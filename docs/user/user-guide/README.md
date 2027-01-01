@@ -408,7 +408,7 @@ Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건�
 > ```
 > 켜짐/꺼짐을 서로 다른 음높이로 구분해 알려 준다.
 >
-> **단, 모드 공유 방식에 따라 이 비프가 안 들릴 수 있다**: 트레이 아이콘·GNOME 확장에서 모드를 바꿀 때 비프가 울리는 경로는 「전역 공유」에서만 동작한다(`unim-dbus/src/engine_worker.rs:1766-1772`). 「앱별 분리」으로 바꾸면 트레이 토글로는 현재 포커스 창의 모드가 실제로 안 바뀌므로(의도된 동작 — 잘못된 신호 방지) 이 경로의 비프가 무음 처리된다. 청각 신호에 의존해 한/영 전환을 확인한다면, 「앱별 분리」으로 바꾸는 순간 트레이 조작으로 나는 비프 신호를 잃는다는 점을 감안한다.
+> **단, 모드 공유 방식에 따라 이 비프가 안 들릴 수 있다**: 트레이 아이콘·GNOME 확장에서 모드를 바꿀 때 비프가 울리는 경로는 「전역 공유」에서만 동작한다(`crates/unim-dbus/src/engine_worker.rs:1766-1772`). 「앱별 분리」으로 바꾸면 트레이 토글로는 현재 포커스 창의 모드가 실제로 안 바뀌므로(의도된 동작 — 잘못된 신호 방지) 이 경로의 비프가 무음 처리된다. 청각 신호에 의존해 한/영 전환을 확인한다면, 「앱별 분리」으로 바꾸는 순간 트레이 조작으로 나는 비프 신호를 잃는다는 점을 감안한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 > **접근성 — 화면 낭독기와 전환음**: Windows 에서는 한/영 전환이 **화면 낭독기(NVDA·내레이터)에 통지**되고, 조합 중인 글자와 후보 창도 낭독기가 읽을 수 있게 노출된다.
@@ -1695,9 +1695,9 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 
 - 동작이 이상하다 → [트러블슈팅](../troubleshooting/README.md)
 - 다른 IME와 비교 / 안정성 / 마이그레이션 → [FAQ](../faq/README.md)
-- 판별 변경 내역 → [변경 이력](../../../CHANGELOG.md)
-- 기여하고 싶다 → [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)
-- 핵심 동작 명세 → [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md), [`docs/dev/specs/POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)
+- 판별 변경 내역 → [변경 이력](../../CHANGELOG.md)
+- 기여하고 싶다 → [`.github/CONTRIBUTING.md`](../../../.github/CONTRIBUTING.md)
+- 핵심 동작 명세 → [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md), [`docs/dev/specs/POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)
 
 ---
 
