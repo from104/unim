@@ -1130,7 +1130,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <ul>
 <li>동작이 이상하다 → <a href="#troubleshooting">트러블슈팅</a></li>
 <li>다른 IME와 비교 / 안정성 / 마이그레이션 → <a href="#faq">FAQ</a></li>
-<li>판별 변경 내역 → <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a></li>
+<li>판별 변경 내역 → <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">변경 이력</a></li>
 <li>기여하고 싶다 → <a href="https://github.com/from104/unim/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a></li>
 <li>핵심 동작 명세 → <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a>, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>docs/dev/specs/POPUP_SPEC.md</code></a></li>
 </ul>
@@ -1145,7 +1145,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p>Windows에서 UNIM은 <strong>TSF</strong>(Text Services Framework — 윈도우가 앱에 입력기를 물려 주는 표준 규격) 방식으로 동작합니다. 리눅스처럼 데스크톱 전역 단축키를 등록하는 절차가 없고(음성 입력과 화면 키보드 단축키만 예외이며 설정 앱에서 바꿀 수 있습니다), 대신 UNIM이 <strong>앱 안에서 직접</strong> 키를 가로채거나 작업표시줄의 언어바로 조작합니다. 이 문서는 그중 <strong>Windows에서만 다른 부분</strong>을 정리합니다.</p>
 <p>팝업 안 이동·확정·취소, 조합 중 백스페이스처럼 <strong>입력 엔진이 처리하는 키는 리눅스와 완전히 동일</strong>합니다. 그 목록은 <a href="#user-guide--6-키-매핑-치트시트">사용자 매뉴얼 §6 키 매핑 치트시트</a>를 보세요.</p>
 <blockquote>
-<p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README.md</code></a></p>
+<p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README-en.md</code></a></p>
 </blockquote>
 <hr />
 <h3 id="keyboard-shortcuts--화면-키보드와-숫자패드-단축키">화면 키보드와 숫자패드 단축키</h3>
@@ -1710,13 +1710,13 @@ $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/m
 <li><strong>따로 설치했던 「UNIM Voice Input」 은 자동으로 지워진다.</strong> 음성 입력이 UNIM 에 들어왔기 때문이며, 받아 둔 모델과 설정은 남는다.</li>
 <li>설치한 뒤 <strong>재부팅하거나 다시 로그인한다.</strong> 켜 둔 앱은 다시 켜기 전까지 옛 입력기를 쓴다.</li>
 </ul>
-<p>새 기능 전체는 <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a>에 있다.</p>
+<p>새 기능 전체는 <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">변경 이력</a>에 있다.</p>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>
 <li><a href="#user-guide">사용자 매뉴얼</a></li>
 <li><a href="#troubleshooting">트러블슈팅</a></li>
-<li><a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a> — 모든 판의 상세 내역</li>
+<li><a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">변경 이력</a> — 모든 판의 상세 내역</li>
 <li><a href="https://github.com/from104/unim/releases">릴리스 페이지</a></li>
 <li><a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a></li>
 <li><a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>docs/dev/specs/POPUP_SPEC.md</code></a></li>

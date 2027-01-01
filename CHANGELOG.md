@@ -1,645 +1,647 @@
 # Changelog
 
-All notable changes to the UNIM (Universal Next-generation Input Method) project are recorded in this file.
+<!-- markdownlint-disable MD024 -->
 
-The format is based on [Keep a Changelog] and this project follows [Semantic Versioning].
+UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주목할만한 변경 사항은 이 파일에 기록됩니다.
+
+형식은 [Keep a Changelog (korean)]를 기반으로 하며 이 프로젝트는 [Semantic Versioning (korean)]을 따릅니다.
 
 ## [Unreleased]
 
 ## [0.5.3] 2026-12-31
 
-### Added
+### 추가됨
 
-#### Screen keyboard
+#### 화면 키보드
 
-- Screen keyboard (`unim-osk`). Keys pressed with a mouse or touch go to the app you are using, and Korean composition, Hanja, AutoTypeFix and snippets work as on a physical keyboard. There are four boards (Full size, Small, One hand, Numbers), and the keys show your current layout. A view-only mode shows the layout without typing. Open it from the app list (the Start menu on Windows), the Accessibility page of the settings app, or the tray or GNOME menu. It works on X11, KDE, wlroots compositors (Sway, labwc), GNOME (needs the extension) and Windows, but not on login and lock screens
-- Accessibility settings of the screen keyboard: dwell click, minimum press time, ignoring repeated presses, scanning with one or two switches, gamepad buttons as switches, high contrast, text size, reduced motion, opening at login, and opening by itself in text fields (Linux only)
-- Keys you press on the physical keyboard light up on the screen keyboard and in the numeric keypad window. This never happens in password fields, and "Show keys you press on the keyboard" in the screen keyboard's Settings turns it off
-- Opacity of the screen keyboard and the numeric keypad window can be set from 50 to 100% (initially 100% for the screen keyboard and 70% for the keypad window). `Ctrl+Shift+F12` opens and closes the screen keyboard; change or clear the shortcut under "Screen keyboard shortcut" in the settings app or with `unim-cli config set screen-keyboard-keys`
-- Drag any part of the screen keyboard's toolbar without a button, or the top row of the numeric keypad window except "−", to move the window
+- 화면 키보드(`unim-osk`). 마우스나 터치로 글쇠를 누르면 쓰던 앱에 그 글쇠가 들어가고, 한글 조합·한자·자동 오타 교정·상용구가 실제 키보드처럼 동작한다. 판은 전체·줄임·한 손·숫자 넷이고, 글쇠에는 지금 쓰는 자판이 그려진다. 글쇠를 보내지 않고 배열만 볼 수도 있다. 앱 목록(Windows 는 시작 메뉴), 설정 앱 「접근성」, 트레이·GNOME 메뉴에서 연다. X11·KDE·wlroots 계열(Sway·labwc)·GNOME(확장 필요)·Windows 에서 쓸 수 있고, 로그인·잠금 화면에서는 쓸 수 없다
+- 화면 키보드의 접근성 설정: 머물러서 누르기, 눌러야 하는 시간, 거듭 누름 무시, 스위치 1개·2개로 고르기(스캔), 게임패드 단추를 스위치로 쓰기, 고대비, 글자 크기, 움직임 줄이기, 로그인할 때 열기, 입력 칸에서 저절로 열기(리눅스만)
+- 화면 키보드와 숫자패드 창에서 실제로 누른 글쇠가 제자리에 켜진다. 비밀번호 칸에서는 켜지지 않고, 화면 키보드 「설정」의 「실제로 누른 글쇠 비추기」로 끌 수 있다
+- 화면 키보드와 숫자패드 창의 투명도를 50~100% 로 정할 수 있다(처음 값은 화면 키보드 100%, 숫자패드 창 70%). 화면 키보드는 `Ctrl+Shift+F12` 로 켜고 끄며, 단축키는 설정 앱 「화면 키보드 단축키」나 `unim-cli config set screen-keyboard-keys` 로 바꾸거나 비운다
+- 화면 키보드는 도구 줄에서 단추가 없는 곳을, 숫자패드 창은 맨 윗줄에서 「−」를 뺀 곳을 끌어 옮길 수 있다
 
-#### Hangul and English on the numeric keypad
+#### 숫자패드 한글·영문 입력
 
-- Type Hangul on the numeric keypad with a phone layout: Cheonjiin, Naratgul or Sky. Choose it in the settings app under Layout, "Numeric keypad layout", or with `unim-cli config set korean-keypad-layout ko_pad_cheonjiin`. It is off by default and works alongside the usual Korean layout while NumLock is on. `+` commits or types a space, `-` deletes, and `/` switches Korean/English. The top phone row can sit on 7 8 9 or on 1 2 3, and a pause of 0.5 to 3 seconds can start a new letter (off by default). In password fields the keypad types digits. Layout files of this kind use `"type": "keypad"` (schema_version 6), which UNIM 0.5.2 and older do not read
-- `Ctrl+Shift+F11` turns typing on the numeric keypad on and off. The chosen keypad layout is kept while it is off, and Cheonjiin is used if none was chosen. The tray, GNOME panel and Windows language indicator menus can also turn it on and off. Change or clear the shortcut under "Numeric keypad typing shortcut" in the settings app or with `unim-cli config set keypad-keys`
-- Type English on the numeric keypad. In English mode the keypad becomes a phone keypad (abc, def …) and repeated presses pick the letter. The digit comes last, `0` types a space, `*` switches case and `+` moves on to the next letter. It needs no setting of its own: it works whenever a numeric keypad layout is on
-- Numeric keypad layout window. While you can type letters on the keypad, a see-through window in the corner shows the layout. Press Num Lock twice or "−" to fold it into a small button, drag it anywhere, or press its keys. Press the layout name in its top row to choose the Hangul layout. Turn it off with "Show the layout in a small window" in the settings app or `unim-cli config set korean-keypad-popup false`. On Linux it needs the screen keyboard package (`unim-osk`)
+- 숫자패드로 휴대폰 자판(천지인·나랏글·스카이) 한글 입력. 설정 앱 「자판」의 「숫자패드 자판」이나 `unim-cli config set korean-keypad-layout ko_pad_cheonjiin` 으로 고른다. 기본은 꺼져 있고, 켜면 NumLock 이 켜져 있는 동안 본 한글 자판과 함께 쓴다. `+` 는 확정이나 공백, `-` 는 지우기, `/` 는 한/영 전환이다. 휴대폰의 맨 윗줄을 7·8·9 와 1·2·3 가운데 어디에 둘지 고를 수 있고, 0.5~3초 가운데 정한 시간만큼 쉬었다 누르면 새 글자로 보게 할 수도 있다(기본 꺼짐). 비밀번호 칸에서는 숫자가 들어간다. 이 자판 파일은 `"type": "keypad"`(schema_version 6)이며 UNIM 0.5.2 이하는 읽지 못한다
+- 숫자패드 글자 입력을 `Ctrl+Shift+F11` 로 켜고 끈다. 고른 숫자패드 자판은 꺼도 남고, 고른 것이 없으면 천지인으로 켜진다. 설정 앱 「숫자패드 입력 단축키」나 `unim-cli config set keypad-keys` 로 바꾸거나 비운다. 리눅스 트레이, GNOME 패널, Windows 언어 표시의 메뉴에서도 켜고 끈다
+- 숫자패드로 영문 입력. 영문 모드에서 숫자패드가 휴대폰 글쇠판(abc, def …)이 되어 거듭 눌러 글자를 고른다. 차례 끝에 숫자가 나오고, `0` 은 띄어쓰기, `*` 는 대소문자, `+` 는 다음 글자다. 숫자패드 자판을 골라 켜 두면 따로 설정하지 않아도 된다
+- 숫자패드 배열 창. 숫자패드로 글자를 칠 수 있는 동안 화면 구석에 배열이 비치는 창을 띄운다. Num Lock 을 두 번 누르거나 「−」를 누르면 작은 단추로 접히고, 끌어서 옮기거나 창의 글쇠를 눌러 칠 수도 있다. 맨 윗줄의 자판 이름을 누르면 한글 자판을 고른다. 설정 앱의 「배열을 작은 창으로 보기」나 `unim-cli config set korean-keypad-popup false` 로 끈다. 리눅스에서는 화면 키보드 꾸러미(`unim-osk`)가 있어야 한다
 
-#### Built-in layouts
+#### 내장 자판
 
-- Built-in 3-P3 (`ko_3bul_p3`), 3-P2 (`ko_3bul_p2`) and Sin-Sebeolsik P2 (`ko_3bul_sin3_p2`) layouts. All three are galma layouts made by [팥알](https://pat.im) and are included with the author's permission. With the double-final option under Layout Options, Shift types a double final in one stroke. If you added a layout with the same name yourself, yours stays in use
-- 16 more built-in Sebeolsik layouts: 3-87, 3-89, Ahn Jong-hyeok No-shift, 3-95, 3-2011, 3-2012, Hangul Munhwawon 314, 3-2014, 3-2015, 3-2015M, 3-2015P, 3-18Na, and Sin-Sebeolsik 1995, 2003, 2012 and 2015. They were checked against published charts; authors and sources are listed in the layout files, `NOTICE` and the FAQ
+- 내장 자판에 3-P3(`ko_3bul_p3`)·3-P2(`ko_3bul_p2`)·신세벌식 P2(`ko_3bul_sin3_p2`) 추가. 모두 [팥알](https://pat.im) 님이 만든 갈마들이 자판이며, 제작자의 허락을 받아 넣었다. 「자판 옵션」의 겹받침 확장을 켜면 Shift 와 함께 겹받침을 한 번에 넣는다. 같은 이름으로 직접 추가한 자판이 있으면 그 자판을 그대로 쓴다
+- 내장 세벌식 자판 16종 추가: 3-87, 3-89, 안종혁 순아래, 3-95, 3-2011, 3-2012, 한글문화원 314, 3-2014, 3-2015, 3-2015M, 3-2015P, 3-18Na, 신세벌식 1995·2003·2012·2015. 공개된 배열표와 대조해 넣었고, 만든 이와 출처는 자판 파일·`NOTICE`·FAQ 에 적었다
 
-#### Choosing and making layouts
+#### 자판 고르기와 만들기
 
-- Quick selection menus. Change the Korean layout, the English layout, the numeric keypad and the voice model right from the menu of the Linux tray icon, the GNOME panel or the Windows language indicator (`한`/`A`). Layouts you added are listed too, and only voice models you have downloaded are shown. A new voice model is used the next time you turn voice input on
-- "Restart UNIM" in the menu of the Linux tray icon, the GNOME panel and the Windows language indicator. On Linux it starts the daemon, popup and voice service afresh without logging out, and on GNOME it restarts the extension too. If a new version is installed, UNIM switches to it. X11 apps and apps using UNIM's GTK or Qt module must be restarted afterwards. On Windows it starts afresh the program behind the popup, notices and voice input
-- Settings app: the Korean Layout list is grouped into Dubeolsik, Sebeolsik, Sebeolsik galma and Sebeolsik moachigi. The group comes from the structure of the layout file, and at first only the group of the current layout is open. Layouts you added are marked "Mine", and the list follows changes in the layouts folder right away
-- Settings app: an Edit button next to Korean Layout opens the chosen layout in Keymap Studio. For a built-in layout, Keymap Studio offers to make a copy. On the command line, use `unim-keymap-studio --edit NAME`. If the copy's display name is already taken by another layout, “copy” (or “사본” after a Korean name) is added so the list tells them apart
-- Settings app: "Add a layout from a file" on the Layout page. Pick a layout file (`.json`) and it appears in the layout list of its language right away. If the file cannot be used, the reason is shown. If a layout with the same name exists, UNIM asks before replacing it and keeps the old file as `.bak`
-- You can type with an English layout you made yourself. An English layout saved in Keymap Studio, or added with "Add a layout from a file", appears in the English Layout list of the settings app, with an Edit button next to it. AutoTypeFix, Korean typing, the key labels in the symbol and emoji popups, and `unim-cli` (`config set english-layout`, `convert -e`) follow the same layout. Keys left empty type their QWERTY character
-- Keymap Studio: a "Try typing" tab. Type with your edits on your keyboard or the on-screen board without saving. Works for Korean and English layouts and does not change the layout your system uses
-- Support for galma layouts (3-P3, Sin Sebeolsik and others), where one key types a vowel after an initial and a final consonant after a vowel. On 3-P3, `h` `r` `d` now gives `넣`. Layout files describe this with the `galma` field in `key_meta` (schema_version 5), and AutoTypeFix and typing practice follow the same rule. Keymap studio edits it on the Extended tab, and "Fill galma from the Shift row" fills all keys at once. UNIM 0.5.2 and older do not read schema_version 5 files
+- 빠른 선택 메뉴. 리눅스 트레이 아이콘, GNOME 패널, Windows 언어 표시(`한`/`A`)의 메뉴에서 한글 자판, 영문 자판, 숫자패드, 음성 모델을 바로 바꾼다. 직접 넣은 자판도 나오고, 음성 모델은 받아 둔 것만 나온다. 바꾼 음성 모델은 음성 입력을 다음에 켤 때부터 쓴다
+- 메뉴에 「UNIM 다시 시작」 추가(리눅스 트레이 아이콘, GNOME 패널, Windows 언어 표시). 리눅스에서는 로그아웃하지 않고 데몬·팝업·음성 서비스를 새로 띄우며, GNOME 에서는 확장도 다시 시작한다. 새 판이 설치돼 있으면 새 판으로 바뀐다. X11 앱과 UNIM 의 GTK·Qt 모듈을 쓰는 앱은 그 뒤에 다시 켜야 한다. Windows 에서는 팝업·알림·음성 입력을 맡은 프로그램을 새로 띄운다
+- 설정 앱 「한글 자판」 목록을 두벌식·세벌식·세벌식 갈마들이·세벌식 모아치기로 묶는다. 분류는 자판 파일의 구조에서 저절로 정해지고, 처음에는 지금 쓰는 자판의 묶음만 펼쳐져 있다. 직접 넣은 자판에는 「내 자판」 표시가 붙고, 자판 폴더가 바뀌면 목록도 바로 바뀐다
+- 설정 앱 「한글 자판」 옆 「편집」 단추. 고른 자판을 키맵 스튜디오에서 열며, 내장 자판이면 사본 만들기를 바로 띄운다. 명령줄에서는 `unim-keymap-studio --edit 이름`. 사본의 표시 이름이 다른 자판과 겹치면 「사본」(영어 이름에는 copy)을 붙여 목록에서 구별되게 한다
+- 설정 앱 「자판」에 「파일에서 자판 추가」. 자판 파일(`.json`)을 고르면 바로 그 언어의 자판 목록에 나온다. 쓸 수 없는 파일이면 이유를 보여 주고, 같은 이름의 자판이 있으면 묻고 나서 바꾸며 이전 파일은 `.bak` 으로 남긴다
+- 직접 만든 영문 자판을 입력에 쓸 수 있다. 키맵 스튜디오에서 저장하거나 「파일에서 자판 추가」로 넣은 영문 자판이 설정 앱 「영문 자판」 목록에 나오고, 옆의 「편집」 단추로 연다. 자동 오타 교정, 한글 입력, 특수문자·이모지 팝업의 글쇠 표시, `unim-cli`(`config set english-layout`, `convert -e`)도 같은 자판을 따른다. 비워 둔 글쇠는 QWERTY 글자를 낸다
+- 키맵 스튜디오에 「시범 입력」 탭. 고친 자판을 저장하지 않고 실제 키보드나 화면의 자판으로 바로 쳐 볼 수 있다. 한글·영문 자판 모두 되며 시스템에서 쓰는 자판은 바뀌지 않는다
+- 갈마들이 자판(3-P3, 신세벌식 등) 지원. 글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되어 3-P3 에서 `h` `r` `d` 를 치면 `넣` 이 된다. 자판 파일의 `key_meta` 에 `galma` 필드로 적으며(schema_version 5) 자동 오타 교정과 타자 연습에도 같은 규칙이 적용된다. 키맵 스튜디오 「확장」 탭에서 고칠 수 있고, 「Shift 칸으로 갈마들이 채우기」로 한꺼번에 채울 수 있다. 0.5.2 까지는 schema_version 5 파일을 읽지 않는다
 
-#### Voice input
+#### 음성 입력
 
-- Voice input: voice keywords. Add words that are often misheard, such as names and technical terms, in the settings app under Voice keywords or with `unim-cli voice keyword add`, and the recognition model is told about them in advance. Used by the Qwen3-ASR, Whisper and TinyASR models; the Cohere models cannot take keywords. Turn it off per model with Use keywords under Model options
-- Voice input: TinyASR, a small recognition model (about 40 MB to download, around 125 MB of memory, CPU only). Download it under "Recognition model files" in the settings app. It is less accurate than Qwen3-ASR 0.6B, the model recommended for CPUs. Its engine is GPL-3.0-or-later, so it runs as a separate program (`unim-voice-engine-tinyasr`), and it can only compute: it cannot reach your files, the network or other programs
+- 음성 입력: 음성 키워드 추가. 이름이나 전문 용어처럼 자주 잘못 알아듣는 낱말을 설정 앱 「음성 키워드」나 `unim-cli voice keyword add` 로 넣으면 인식 모델에 미리 알려 준다. Qwen3-ASR·Whisper·TinyASR 모델에서 쓰며, Cohere 모델은 키워드를 받지 못한다. 모델마다 「모델 옵션」의 「키워드 쓰기」로 끌 수 있다
+- 음성 입력: 작은 인식 모델 TinyASR 추가(받는 크기 약 40MB, 메모리 125MB 안팎, CPU). 설정 앱 「인식 모델 파일」에서 받는다. 정확도는 CPU 권장 모델인 Qwen3-ASR 0.6B 보다 낮다. 엔진은 GPL-3.0 이상이라 별도 프로그램(`unim-voice-engine-tinyasr`)으로 돌며, 사용자의 파일·네트워크·다른 프로그램에 손대지 못하고 계산만 한다
 
-#### Command line (`unim-cli`)
+#### 명령줄(`unim-cli`)
 
-- `unim-cli --json`: every command prints its result as one JSON object. Failures carry an `error.code` that does not depend on the language, how to fix it and the accepted values, which suits scripts and AI agents
-- New `unim-cli` commands: `config get`, `config unset`, `config keys` (accepted values and default of every key), `layout`, `snippet get`, `daemon status` and `convert --text`. A mistyped name gets a suggestion
+- `unim-cli --json`: 모든 명령이 결과를 JSON 객체 하나로 낸다. 실패하면 언어와 무관한 `error.code` 와 고칠 방법, 쓸 수 있는 값이 들어가 스크립트와 AI 에이전트가 읽기 좋다
+- `unim-cli` 새 명령: `config get`·`config unset`·`config keys`(키마다 받는 값과 기본값), `layout`, `snippet get`, `daemon status`, `convert --text`. 이름을 잘못 치면 비슷한 이름을 알려 준다
 
-### Changed
+### 변경됨
 
-- `unim-cli` was rewritten. The commands and setting keys of 0.5.2 still work; the look of `config show` and of messages changed
-- `unim-cli config reset`, and `clear` for the word and Hanja lists, need `-y` when not run in a terminal. `config reset` keeps the current file as `config.json.backup-…`
-- `unim-cli config set` refuses unknown shortcuts and rule sets instead of warning and saving them. Commands that only show settings no longer create or change the settings file
-- `unim-cli trigger` with an unknown action, and removing a voice model that is not there, now fail (the exit code used to be 0)
-- `unim-cli dict` without a subcommand shows the help and exits with code 2 (it used to be 0). `unim-cli config` still shows the current settings
-- `unim-cli dict blacklist remove` takes words as well as numbers
-- Windows: after you correct a word typed in English mode with Backspace and the like, AutoTypeFix leaves that word alone, as it already does on Linux
-- Linux packages: the screen keyboard is a new package, `unim-osk`. Installing or upgrading the full package `unim` brings it in
+- `unim-cli` 를 새로 작성. 0.5.2 의 명령과 설정 키는 그대로 쓸 수 있고, `config show` 와 안내 문구의 모양은 바뀌었다
+- `unim-cli config reset` 과 단어·한자 목록의 `clear` 는 터미널이 아니면 `-y` 가 있어야 한다. `config reset` 은 쓰던 파일을 `config.json.backup-…` 으로 남긴다
+- `unim-cli config set` 은 모르는 단축키·규칙 묶음을 경고하고 저장하는 대신 거절한다. 설정을 보기만 하는 명령은 설정 파일을 만들거나 고치지 않는다
+- `unim-cli trigger` 에 없는 동작을 주거나, 없는 음성 모델을 지우려 하면 실패로 끝난다(전에는 종료 코드 0)
+- `unim-cli dict` 처럼 하위 명령을 빼면 안내를 보이고 종료 코드 2 로 끝난다(전에는 0). `unim-cli config` 는 그대로 지금 설정을 보여 준다
+- `unim-cli dict blacklist remove` 는 번호뿐 아니라 단어로도 지운다
+- Windows: 영문으로 치던 낱말을 Backspace 등으로 고친 뒤 이어 치면, 그 낱말은 자동 오타 교정이 건드리지 않는다. 리눅스와 같아졌다
+- 리눅스 꾸러미: 화면 키보드가 새 꾸러미 `unim-osk` 로 나뉘어 있고, 전체 꾸러미 `unim` 을 설치하거나 올리면 함께 들어온다
 
-### Fixed
+### 수정됨
 
-#### Installation and stability
+#### 설치와 안정성
 
-- Windows: the MSI rolled back with error 1603 on PCs without the Visual C++ Redistributable, such as a fresh Windows 11. The installer now carries the runtime it needs, so nothing has to be installed first
-- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). The later advisories RUSTSEC-2026-0740 and 0741 are resolved by moving to zbus 5.19.2. Such a message no longer stops them, and if the connection is lost for another reason they restart within a few seconds (voice input starts again the next time you turn it on). X11 apps that were already open may need a restart to type Korean again
-- Linux: when the tray icon started before the daemon was running, the icon never appeared and stayed stuck. The first request that woke the daemon got no reply
-- `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in
+- Windows: Visual C++ 재배포 패키지가 없는 PC(새로 설치한 Windows 11 등)에서 MSI 설치가 오류 1603 으로 되돌려지던 문제 수정. 이제 필요한 런타임을 MSI 가 함께 담아, 따로 설치할 것이 없다
+- 리눅스: 규격에 어긋난 D-Bus 메시지 하나(같은 사용자로 도는 아무 프로그램이나 보낼 수 있음)에 데몬·XIM·순수 Wayland·팝업·음성 프로세스가 떠 있으면서도 응답하지 않아, 다시 로그인할 때까지 한글 입력이 멈출 수 있던 문제 수정(zbus 보안 권고 RUSTSEC-2026-0724). 뒤이어 나온 권고 RUSTSEC-2026-0740·0741 도 zbus 5.19.2 로 올려 해결했다. 이제 그런 메시지를 받아도 멈추지 않으며, 다른 이유로 연결이 끊겨도 몇 초 안에 다시 시작한다(음성 입력은 다음에 켤 때 다시 뜬다). 이미 떠 있던 X11 앱은 다시 켜야 한글이 입력될 수 있다
+- 리눅스: 데몬이 아직 떠 있지 않을 때 트레이 아이콘이 먼저 시작되면 아이콘이 나타나지 않고 멈춰 있던 문제 수정. 데몬을 깨운 첫 요청이 답을 받지 못했다
+- `install.sh`: 0.5.2 이상에서 올릴 때 GNOME 에서도 다시 로그인하라고 안내하던 문구 수정
 
-#### Settings and user data
+#### 설정과 사용자 데이터
 
-- Hanja bookmarks (★) no longer disappear when you add them from two apps in turn, or when the bookmark file could not be read once. Each change now updates only that entry in the latest file, and bookmarks added in one app show up the next time the Hanja popup opens in another. If the file cannot be read or written, the star stays as it was. A damaged file is kept as `hanja-bookmarks.json.broken-…` instead of being overwritten
-- Running several `unim-cli` commands at the same time could lose changes to settings, snippets, word lists and the Hanja dictionary
-- Linux: changing one setting could bring back old values of settings changed just before with `unim-cli config`, an AutoTypeFix shortcut or by editing the file
-- Settings: if you changed the voice model or device with `unim-cli` while the settings app was open, changing another voice setting in the app brought the old value back
-- Settings: switches, drop-downs, sliders and presets no longer look applied when saving fails. They go back to the saved values and the reason is shown at the bottom. Text you typed in a field is kept and goes in with the next save
-- Windows: saving in the fallback settings dialog no longer replaces a layout you added yourself with a built-in one
-- GNOME extension: if the daemon could not hand over the settings at startup (for example when the settings file was briefly unreadable), shortcuts, automatic English switching and notification settings stayed inactive until a setting was changed. The extension now keeps asking until it gets them
+- 한자 즐겨찾기(★)를 두 앱에서 번갈아 등록하거나 즐겨찾기 파일을 한 번 읽지 못했을 때 기존 즐겨찾기가 사라지던 문제 수정. 이제 바꾼 항목 하나만 최신 파일에 반영하고, 한 앱에서 등록한 즐겨찾기는 다른 앱에서 한자 팝업을 다음에 열 때 보임. 파일을 읽거나 쓸 수 없으면 별 표시를 바꾸지 않음. 깨진 파일은 덮어쓰지 않고 `hanja-bookmarks.json.broken-…` 으로 보관
+- `unim-cli` 를 여러 개 동시에 실행하면 설정·상용구·단어·한자 사전의 변경이 서로 덮어써져 사라지던 문제
+- 리눅스: `unim-cli config`, 자동 오타 교정 단축키, 파일 편집으로 바꾼 설정이, 다른 설정을 하나 바꿀 때 옛 값으로 돌아갈 수 있던 문제 수정
+- 설정: 설정 앱을 연 동안 `unim-cli` 로 음성 모델이나 장치를 바꾼 뒤 설정 앱에서 다른 음성 설정을 바꾸면, 먼저 바꾼 값이 되돌아가던 문제 수정
+- 설정: 저장에 실패해도 스위치·콤보·슬라이더·프리셋이 적용된 것처럼 보이던 문제 수정. 이제 저장된 값으로 되돌아가고 아래에 이유가 나온다. 글 칸에 친 내용은 지우지 않고 다음 저장에 함께 넣는다
+- Windows: 예비 설정창에서 저장하면 직접 넣은 자판이 내장 자판으로 바뀌던 문제 수정
+- GNOME 확장: 시작할 때 데몬에서 설정을 받지 못하면(설정 파일을 잠깐 읽지 못한 때 등) 설정을 다시 바꿀 때까지 단축키·자동 영문 전환·알림 설정이 적용되지 않던 문제 수정. 이제 받을 때까지 다시 묻는다
 
-#### AutoTypeFix and Korean/English conversion
+#### 자동 오타 교정과 한/영 변환
 
-- Linux: pressing `Ctrl+Z` right after an automatic correction now restores what you typed. Before, undoing a Korean-to-English correction lost the original text, undoing an English-to-Korean one could also delete the character before the word, and on GNOME Wayland the app's own undo ran instead. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app
-- Windows terminals: when the app stalled for a moment while AutoTypeFix was deleting the original text, keys typed meanwhile went in first and the start of the original stayed (`dkssud ` → `dk안녀`). Those keys now wait until the deletion is done, giving `안녕`
-- Windows: after clearing English-mode text with Esc, Backspace and the like and typing again, AutoTypeFix also counted the keys of the cleared text and doubled characters (`wn` Esc `wnth` → `주주소`)
-- Korean-to-English conversion with Ahnmatae and Sebeolsik 390 no longer drops or changes letters of some syllables, such as `카` and `왜`
-- Korean-to-English conversion, both of selected text and with `unim-cli -d`, no longer deletes letters typed on their own such as `ㅠㅠ` and `ㅋㅋ`
-- On Linux, turning a word such as `process` typed in Korean mode into English also deleted the character before the word
-- On Linux, AutoTypeFix could delete other characters before the cursor if you clicked elsewhere in the middle of a word and kept typing, or did so after moving with the arrow keys in GTK apps (in GTK4 apps, also after Backspace in English mode)
-- Linux: holding down a shortcut that turns AutoTypeFix on or off (such as `Shift+F8`) switched it back right away. GTK and XIM apps do not tell UNIM whether a key is being held, so there a second press within one second also counts as holding
+- 리눅스: 자동 오타 교정 직후 `Ctrl+Z` 를 누르면 친 글로 되돌아가도록 수정. 전에는 한→영 교정을 되돌리면 원래 글이 사라졌고, 영→한 교정을 되돌리면 앞 글자까지 지워질 수 있었으며, GNOME Wayland 에서는 앱의 실행 취소가 대신 돌았다. 커서 앞이 교정된 낱말인지 확인할 수 없으면 `Ctrl+Z` 를 앱에 그대로 넘긴다
+- Windows 터미널: 자동 오타 교정이 원문을 지우는 순간 앱이 잠깐 멈추면 그사이 친 키가 먼저 들어가 원문 앞부분이 남던 문제 수정(`dkssud ` → `dk안녀`). 이제 그 키를 지우기 뒤로 미뤄 `안녕` 이 된다
+- Windows: 영문으로 친 글을 Esc·Backspace 등으로 지우고 다시 치면 자동 오타 교정이 지운 글의 키까지 세어 글자가 겹치던 문제 수정(`wn` Esc `wnth` → `주주소`)
+- 안마태·세벌식 390 에서 한글을 영문 글쇠로 바꿀 때 `카`·`왜` 같은 일부 음절의 글자가 빠지거나 다른 글이 되던 문제
+- 선택한 글이나 `unim-cli -d` 로 한글을 영문 글쇠로 바꿀 때 `ㅠㅠ`·`ㅋㅋ` 처럼 홀로 쓴 자모가 지워지던 문제
+- 리눅스에서 한글 상태로 친 `process` 같은 낱말이 영어로 고쳐질 때 낱말 앞의 한 글자가 함께 지워지던 문제
+- 리눅스에서 낱말을 치다 다른 곳을 클릭하고 이어 치거나, GTK 앱에서 화살표로 옮긴 뒤(GTK4 는 영문을 지운 뒤에도) 이어 치면 자동 오타 교정이 앞의 다른 글자를 지울 수 있던 문제
+- 리눅스: 자동 오타 교정을 켜고 끄는 단축키(`Shift+F8` 등)를 길게 누르면 켜졌다 곧바로 다시 꺼지던 문제 수정. GTK 앱과 XIM 앱은 길게 누른 것인지 알려 주지 않아, 1초 안에 다시 누른 것도 길게 누른 것으로 본다
 
-#### Typing
+#### 글자 입력
 
-- Windows: in apps that hide committed text from the input method, such as Notepad, moving the caret with the arrow keys or a click and then converting a Hanja word could join what you type now with syllables typed before the move, and delete a different character before the caret (type `대한민`, erase `민`, press ←, type `국` and press the Hanja key: `대` was lost). Only text typed after the move is converted now
-- Choosing or cancelling a symbol with the Hanja key while a word is being composed (word mode) no longer drops the syllables before the initial consonant
-- Windows: with AutoTypeFix (English→Korean) off, non-QWERTY English layouts such as Colemak and Dvorak still typed as QWERTY. Password fields and the UNIM settings app still follow the Windows layout
-- Per-key rules of a Korean layout (`key_meta`) no longer land on the wrong keys when the English layout is not QWERTY. With Sebeolsik 390 and Dvorak, typing `ㅏ` after the `ㅗ` on the `v` position used to join into `과`. Key names now mean QWERTY positions
-- Punctuation typed in Korean mode no longer turns into other characters when the English layout is not QWERTY. With Dubeolsik, the `.` position gave `v` on Dvorak, and the `;` position gave `o` on Colemak and `i` on Workman. Digits and symbols in Korean mode now follow QWERTY positions whatever the English layout is, including layouts you made, and AutoTypeFix and Korean/English text conversion (also in `unim-cli`) follow the same positions
-- Typing `}` (Shift+`]`) on Colemak and Workman no longer enters a space
-- Linux: digits typed on the numeric keypad did not appear in GTK apps that use the UNIM GTK module (mostly X11 sessions)
-- Typing digits on the numeric keypad now stops voice input, like the other character keys
+- Windows: 메모장처럼 확정된 글을 입력기에 알려 주지 않는 앱에서 글을 친 뒤 화살표나 클릭으로 커서를 옮기고 한자 단어 변환을 하면, 옮기기 전에 친 글자와 이어 붙여 커서 앞의 다른 글자를 지울 수 있던 문제 수정(`대한민` 에서 `민` 을 지우고 ← `국` 한자키 → `대` 가 사라짐). 이제 커서를 옮긴 뒤에 친 글자만 변환한다
+- 낱말 단위로 조합하는 중(단어 모드) 초성에서 한자 키로 기호를 고르거나 취소하면 초성 앞의 글자가 사라지던 문제 수정
+- Windows: 자동 오타 교정(영문→한글)을 끄면 Colemak·Dvorak 등 QWERTY 가 아닌 영문 자판을 골라도 QWERTY 로 입력되던 문제 수정. 비밀번호 칸과 UNIM 설정 앱에서는 여전히 Windows 자판대로 들어간다
+- 영문 자판이 QWERTY 가 아닐 때 한글 자판의 글쇠별 규칙(`key_meta`)이 엉뚱한 글쇠에 걸리던 문제 수정. 세벌식 390 과 Dvorak 을 함께 쓰면 `v` 자리 `ㅗ` 뒤에 `ㅏ` 를 쳤을 때 `과` 로 합쳐졌다. 이제 글쇠 이름은 QWERTY 자리를 뜻한다
+- 영문 자판이 QWERTY 가 아닐 때 한글 상태에서 문장부호가 엉뚱한 글자로 나오던 문제 수정. 두벌식과 Dvorak 을 함께 쓰면 `.` 자리에서 `v` 가, Colemak·Workman 은 `;` 자리에서 `o`·`i` 가 나왔다. 이제 한글 상태의 숫자와 부호는 영문 자판(직접 만든 자판 포함)과 상관없이 QWERTY 자리대로 나오며, 자동 오타 교정과 한/영 글 바꾸기(`unim-cli` 포함)도 같은 자리를 따른다
+- Colemak·Workman 에서 `}`(Shift+`]`)를 치면 빈칸이 들어가던 문제 수정
+- 리눅스: UNIM GTK 모듈을 쓰는 GTK 앱(주로 X11 세션)에서 숫자패드로 친 숫자가 들어가지 않던 문제 수정
+- 음성 입력 중 숫자패드로 숫자를 쳐도 다른 글자 글쇠처럼 음성 입력이 멈추도록 수정
 
-#### Command line and typing practice
+#### 명령줄과 타자 연습
 
-- `unim-cli` text conversion emptied the file when input and output were the same file
-- `unim-cli config interactive` crashed when not run in a terminal
-- `unim-cli -k` (text conversion) refused every layout except five, including `anmatae`, which its help text listed. It now takes any built-in or user Korean layout by name, such as `-k ko_3bul_p3`
-- Typing practice: the close button in the About window is now level with the title
+- `unim-cli` 텍스트 변환에서 입력과 출력에 같은 파일을 주면 파일이 비워지던 문제
+- `unim-cli config interactive` 를 터미널 밖에서 실행하면 비정상 종료하던 문제
+- `unim-cli -k`(텍스트 변환)가 다섯 자판만 받고 도움말에 적힌 `anmatae` 도 거절하던 문제. 이제 내장·사용자 한글 자판을 모두 이름으로 고를 수 있다(예: `-k ko_3bul_p3`)
+- 타자 연습: 프로그램 정보 창의 닫기 단추가 제목보다 낮게 놓이던 문제 수정
 
-### Known issues
+### 알려진 문제
 
-#### Not fixed yet
+#### 아직 고치지 못한 문제
 
-- AutoTypeFix: in English mode, contractions (`didn't`), words with punctuation attached (`work.`) and names missing from the English dictionary (`American`) can be wrongly turned into Korean. Press `Ctrl+Z` right away to undo it, or turn correction off for a while with `Shift+F8` when typing a lot of English
-- Snippets: in Chrome on Windows, a text with several lines loses its line breaks
-- Voice input (Linux): the speech engine in the deb and rpm packages is built without CPU acceleration (AVX2 and the like), so recognition is slow with every model except TinyASR when no GPU is used. On one PC the Cohere model took on average 14 (8 threads) to 28 (4 threads) times as long as a build with the acceleration on. Windows is not affected. A fix is planned for the next version
-- AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`). This was not rechecked in Telegram with the released build. It does not happen in Windows Terminal or WPF apps
-- AutoTypeFix (Linux): if you pause for more than 5 seconds with a letter still being composed, or press Backspace, and then type an English word without a space, the character before the word can be deleted. Clicking elsewhere within 0.4 seconds of the last key and typing on can do the same
-- Wayland other than GNOME (KDE Plasma 6, Sway, labwc, Hyprland and others): the Hanja, special-character and emoji popups and the voice bar cannot be relied on. The released packages lack the part that places a window next to the cursor there (`gtk4-layer-shell`), so the voice bar is not drawn, and on Sway the popup closes as soon as it opens (popups on other compositors were not checked). Typing Korean works. Use an X11 session or GNOME if you need the popups
-- GNOME Wayland: after moving to another page of the Hanja popup, clicking a candidate inserts the one at the same place on the first page instead (for example, on page two of 「하」 clicking `厦` inserts `夏`). Bookmarking by right-click also lands on the first page's candidate. Choosing with the keyboard works correctly
-- Voice input (GNOME): the small voice bar appears on the screen even when the voice package (`unim-voice`) is not installed. Turn it off with `unim-cli config set voice-bar-visible false`
-- Settings: if `unim-cli` and the daemon (or the settings app) save at exactly the same moment, one of the changes can be lost. Also, a settings app that is already open does not show a layout picked in the quick selection menu right away; the saved value is correct
+- 자동 오타 교정: 영문 모드에서 줄임말(`didn't`), 부호가 붙은 낱말(`work.`), 영어 사전에 없는 이름(`American`)을 한글로 잘못 바꿀 수 있다. 바뀐 직후 `Ctrl+Z` 로 되돌리고, 영어를 길게 칠 때는 `Shift+F8` 로 잠시 끈다
+- 상용구: Windows 의 Chrome 에서는 여러 줄 내용을 넣으면 줄바꿈이 빠진다
+- 음성 입력(리눅스): deb·rpm 꾸러미의 음성 엔진이 CPU 가속(AVX2 등) 없이 빌드되어, GPU 를 쓰지 않으면 TinyASR 을 뺀 모델의 인식이 느리다. 한 PC 에서 Cohere 모델로 잰 값으로는 가속을 켠 빌드보다 평균 14배(8스레드)~28배(4스레드) 걸렸다. Windows 판은 해당하지 않는다. 다음 판에서 고칠 예정이다
+- 자동 오타 교정: 텔레그램(Windows)에서 한/영을 바꾼 직후 첫 낱말을 교정할 때 마지막 글자가 덜 합쳐질 수 있다(`dkssud` → `안녀ㅇ`). 공개판으로는 텔레그램에서 다시 확인하지 못했다. Windows Terminal 과 WPF 앱에서는 나타나지 않는다
+- 자동 오타 교정(리눅스): 조합 중인 글자를 둔 채 5초 넘게 쉬거나 Backspace 를 친 뒤, 빈칸 없이 영어 낱말을 이어 치면 낱말 앞의 한 글자가 지워질 수 있다. 마지막 글쇠를 친 뒤 0.4초 안에 다른 곳을 클릭하고 이어 쳐도 그럴 수 있다
+- GNOME 이 아닌 Wayland(KDE Plasma 6·Sway·labwc·Hyprland 등): 한자·특수문자·이모지 팝업과 음성 막대를 믿고 쓸 수 없다. 배포 꾸러미에 이 환경에서 창을 커서 곁에 띄우는 기능(`gtk4-layer-shell`)이 들어 있지 않아, 음성 막대는 그려지지 않고 팝업은 Sway 에서 뜨자마자 닫힌다(다른 컴포지터의 팝업은 확인하지 못함). 한글 입력은 된다. 팝업이 필요하면 X11 세션이나 GNOME 을 쓴다
+- GNOME Wayland: 한자 팝업을 다음 쪽으로 넘긴 뒤 후보를 마우스로 누르면, 누른 후보가 아니라 첫 쪽의 같은 자리 후보가 들어간다(예: 「하」의 둘째 쪽에서 `厦` 를 누르면 `夏`). 우클릭 즐겨찾기도 첫 쪽의 후보에 걸린다. 키보드로 고르면 맞게 들어간다
+- 음성 입력(GNOME): 음성 입력 꾸러미(`unim-voice`)를 설치하지 않아도 화면에 작은 음성 막대가 뜬다. `unim-cli config set voice-bar-visible false` 로 끈다
+- 설정: `unim-cli` 와 데몬(또는 설정 앱)이 정확히 같은 순간에 설정을 저장하면 한쪽 변경이 사라질 수 있다. 또 열려 있는 설정 앱은 빠른 선택 메뉴에서 바꾼 자판을 바로 보여 주지 않는다. 저장된 값은 맞다
 
-#### Known limits
+#### 알아 둘 제한
 
-- The new default shortcuts `Ctrl+Shift+F12` (screen keyboard) and `Ctrl+Shift+F11` (typing with the numeric keypad) act before anything an app does with the same keys, such as printing in Word or hiding tool windows in JetBrains IDEs (both `Ctrl+Shift+F12`). If they clash, change or clear them in the settings app. On Windows, the screen keyboard shortcut does not work while another program holds `Ctrl+Shift+F12` as a global hotkey
-- Voice input: if you upgrade while still using the voice program of 0.5.1, the recognition model may have changed. Version 0.5.1 reads the old settings file (`config.yaml`), and 0.5.2 and later read `config.json`. If it differs, choose your model again under Voice Input in the settings app
-- Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have)
-- Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps other than terminals on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull
-- Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens
-- GNOME 48 and later: opening the overview with the Super key, or another window coming to the front by itself, during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1)
-- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
-- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
-- XIM: `unim-xim` does not start inside a container that sees only the X server's abstract socket and not its file socket (`/tmp/.X11-unix/X<N>`). Normal desktops are not affected
-- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
-- Screen keyboard: in Windows apps that do not show the text before the caret, such as console windows, snippets typed by clicking on-screen keys may not expand, and AutoTypeFix may not act in terminals
-- TinyASR (Windows): the empty app profile (AppContainer) that confines the engine is created once per user and stays after UNIM is removed
-- Showing keys you press: when a program such as `sudo` asks for a password in a terminal, UNIM cannot tell it is a password, so the keys light up. Turn off "Show keys you press on the keyboard" when others can see your screen
+- 새 기본 단축키 `Ctrl+Shift+F12`(화면 키보드)·`Ctrl+Shift+F11`(숫자패드 글자 입력)는 앱에서 같은 키로 쓰던 기능(Word 의 인쇄, JetBrains 개발 도구의 도구 창 숨기기는 `Ctrl+Shift+F12`)보다 먼저 듣는다. 겹치면 설정 앱에서 바꾸거나 비운다. Windows 에서 다른 프로그램이 `Ctrl+Shift+F12` 를 전역 단축키로 쓰고 있으면 화면 키보드 단축키가 듣지 않는다
+- 음성 입력: 0.5.1 의 음성 프로그램을 쓰다가 올리면 인식 모델이 바뀌어 있을 수 있다. 0.5.1 은 옛 설정 파일(`config.yaml`)을, 0.5.2 부터는 `config.json` 을 읽기 때문이다. 다르면 설정 앱 「음성 입력」에서 쓰던 모델을 다시 고른다
+- 상용구: 카카오톡·한글(한컴)·텔레그램처럼 확정된 글을 입력기에 보여 주지 않는 Windows 앱(IMM32)에서는 방금 친 글을 기억해 바꾼다. 그래서 `..` 의 두 점을 0.25초 안에 이어 쳐야 하고, 약어를 치다가 마우스를 움직이거나 누르면 바꾸지 않는다. 줄바꿈이나 탭이 든 내용과 500자가 넘는 내용은 바꾸지 않는다. WinForms 등 표준 옛 입력란에서는 확장하지 않는다. 바꾸지 않을 때 친 약어는 그대로 남는다. 카카오톡에서는 아직 시험하지 못했다(텔레그램·한글(한컴)에서는 확인)
+- 두벌식 순아래: 이미 확정된 앞 음절을 고칠 수 없는 곳(IBus 로 연결된 앱, Windows 의 옛 입력란과 터미널이 아닌 IMM32 앱)에서는 모음을 한 번 더 쳐도 받침을 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다
+- 안마태 모아치기: 동시 입력 시간은 첫 키부터 잰다. 여러 키를 느리게 겹쳐 치면 한 음절이 둘로 갈릴 수 있으므로, 그럴 때는 설정에서 시간을 늘린다
+- GNOME 48 이상: 조합 중에 Super 키로 개요를 열거나 다른 창이 저절로 앞으로 나오면 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). Alt+Tab·Alt+Esc·Super+Tab 으로 창을 바꿀 때는 남는다(GNOME 48.7·50.1 에서 확인)
+- sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+- X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
+- XIM: X 서버의 파일 소켓(`/tmp/.X11-unix/X<N>`) 없이 abstract 소켓만 보이는 컨테이너 안에서는 `unim-xim` 이 켜지지 않는다. 일반 데스크톱은 해당 없음
+- Windows: 카카오톡·한글(한컴)·텔레그램처럼 옛 입력 방식(IMM32)으로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합 — 그 경로는 조합 중 글자를 한 자만 다룸
+- 화면 키보드: 콘솔 창처럼 커서 앞 글을 알려 주지 않는 Windows 앱에서는 화면 글쇠를 마우스로 눌러 친 상용구가 바뀌지 않을 수 있고, 터미널의 자동 오타 교정도 걸리지 않을 수 있다
+- TinyASR(Windows): 엔진을 가두는 데 쓰는 빈 앱 프로필(AppContainer)이 사용자마다 하나 생기고, UNIM 을 지워도 남는다
+- 실제로 누른 글쇠 비추기: 터미널에서 `sudo` 등이 비밀번호를 물을 때는 비밀번호 칸인지 알 수 없어 글쇠가 켜진다. 화면을 남에게 보일 때는 「실제로 누른 글쇠 비추기」를 끈다
 
 ## [0.5.2] 2026-12-27
 
-### Added
+### 추가됨
 
-- GNOME: upgrading the package now takes effect without logging out. When you pause typing, the extension, daemon, popup and voice service switch together, and the focused field and Korean/English mode carry over. If an app is open that could not type Korean again until restarted once the daemon changes (X11 apps, apps using UNIM's GTK or Qt module), nothing switches and a notification offers "Switch now". This works for upgrades from 0.5.2 on; going from 0.5.1 or older to 0.5.2 still needs one re-login
-- Text snippets: type a registered abbreviation followed by `..` and it turns into the registered text (`mail..` becomes your e-mail address). `Shift+Backspace` right after restores what you typed, and `Ctrl+Shift+F8` opens a window for adding a snippet (selected text fills the abbreviation field). The new Snippets page in the settings app adds, edits, searches, sorts, imports and exports entries; `unim-cli snippet` (`list`, `add`, `edit`, `remove`, `import`, `export`, `path`) does the same. Snippets act only when at least one is registered and take priority over AutoTypeFix. They are off in password fields, and abbreviations and texts are never logged. They are stored in `snippets.toml` in the settings folder.
-- Dubeolsik no-shift layout (`ko_2bul_noshift`): type 2-set Korean without Shift. The same consonant twice makes a double consonant (`ㄱㄱㅗ` gives `꼬`), `ㅕㅣ` gives `ㅖ` and `ㅑㅣ` gives `ㅒ`. Where a final consonant meets the next initial, it splits like the standard layout (`ㅎㅏㄱㄱㅛ` gives `학교`), and typing the last vowel once more pulls the final over into a double initial (`ㅎㅏㄱㄱㅛㅛ` gives `하꾜`). Backspace right after, or the same vowel again, undoes the pull (the latter can be turned off with `korean-vowel-pull-stretch-cancel`). Layout files turn this on with the `supports_vowel_pull` field of `schema_version` 4.
-- Splitting a lone double consonant: when only a double initial made by tapping the same consonant twice is being composed (no vowel, no earlier letter in the word), Space commits two single consonants (`ㄱ`,`ㄱ`,Space gives `ㄱㄱ `). It works on Sebeolsik layouts and on 2-set no-shift. The layout spec gets a `unpack_lone_double_on_space` field (schema_version 4, default off; `ko_2bul_noshift` and `ko_3bul_noshift` write `false`), and the setting `engine.korean.unpack_lone_double` (`layout`, `on`, `off`; default `layout`) overrides it. Available in the settings app, `unim-cli config set korean-unpack-lone-double`, D-Bus `korean_unpack_lone_double`, the Windows fallback settings dialog and keymap studio. `ko_3bul_noshift` moves to schema_version 4 (version 1.1) with no other change.
-- Per-model voice options: punctuation (keep, remove at sentence end, remove all), transcription language (Korean, English, auto-detect) and number conversion (ITN). Only options the model supports are shown. Set them in the settings app under Voice input, Model options, or with `unim-cli voice model option`. They take effect the next time voice input starts. `unim-voice --wav` accepts `--language`, `--itn` and `--punctuation` for testing.
-- GNOME extension: the indicator menu gains an AutoTypeFix check item, reconnect-to-daemon, Keymap Studio, Typing Practice and voice on/off entries. With no daemon connection, a left click on the panel opens the menu, and the panel button's accessible name follows the state.
-- GNOME extension: the shortcut rows in preferences open a key-capture dialog (Esc cancels, Backspace disables). An empty value disables the shortcut.
-- Settings app, keymap studio and typing practice: an About window shows the version and the Slint attribution.
+- GNOME: 패키지를 올리면 로그아웃하지 않아도 새 판으로 바뀐다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 함께 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다. 데몬이 바뀌면 다시 켤 때까지 한글이 끊기는 앱(X11 앱, UNIM 의 GTK·Qt 모듈을 쓰는 앱)이 열려 있으면 바꾸지 않고 「지금 바꾸기」 알림으로 묻는다. 0.5.2 부터의 업그레이드에 적용되며, 0.5.1 이하에서 0.5.2 로 올릴 때는 한 번 다시 로그인해야 한다
+- 상용구: 등록한 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다(`메일..` → 이메일 주소). 바로 `Shift+Backspace` 를 누르면 되돌아가고, `Ctrl+Shift+F8` 은 등록 창을 연다(글을 선택해 두면 약어 칸에 채운다). 설정 앱 「상용구」 페이지에서 추가·고치기·검색·정렬·파일 가져오기·내보내기를 하고, `unim-cli snippet`(`list`·`add`·`edit`·`remove`·`import`·`export`·`path`)으로도 다룬다. 등록한 항목이 있을 때만 동작하고 자동 오타 교정보다 우선한다. 비밀번호 칸에서는 꺼지며 약어와 내용은 로그에 남기지 않는다. 저장 파일은 설정 폴더의 `snippets.toml`
+- 두벌식 순아래(`ko_2bul_noshift`) 자판: Shift 없이 두벌식을 친다. 같은 자음을 두 번 치면 쌍자음(`ㄱㄱㅗ` = `꼬`), `ㅕㅣ` = `ㅖ`, `ㅑㅣ` = `ㅒ`. 받침과 겹치는 자리는 표준 두벌식처럼 나누고(`ㅎㅏㄱㄱㅛ` = `학교`), 끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다(`ㅎㅏㄱㄱㅛㅛ` = `하꾜`). 끌어온 직후 Backspace 를 누르거나 같은 모음을 또 치면 되돌아간다(뒤의 것은 `korean-vowel-pull-stretch-cancel` 로 끌 수 있음). 자판 명세는 `schema_version` 4 의 `supports_vowel_pull` 필드로 이 동작을 켠다
+- 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
+- 음성 모델별 옵션 추가: 문장부호(그대로·문장 끝만 지우기·모두 지우기), 받아쓰기 언어(한국어·영어·자동 판별), 숫자 변환(ITN). 모델이 지원하는 옵션만 보인다. 설정 앱 음성 입력의 「모델 옵션」이나 `unim-cli voice model option` 으로 정하며 다음에 음성 입력을 켤 때부터 반영된다. 시험용으로 `unim-voice --wav` 에 `--language`·`--itn`·`--punctuation` 추가
+- GNOME 확장 인디케이터 메뉴에 자동 오타 교정 체크 항목·데몬 다시 연결·키맵 스튜디오·타자 연습·음성 입력 켜기/끄기 추가. 데몬 연결이 없을 때 패널 좌클릭이 메뉴를 열고, 패널 버튼 접근성 이름이 상태를 따름
+- GNOME 확장 설정 창의 변환 단축키 행이 키 캡처 대화상자로 바뀜(Esc 취소, Backspace 사용 안 함). 빈 값은 단축키 사용 안 함
+- 설정·키맵 스튜디오·타자 연습에 버전과 Slint 표시를 보여 주는 프로그램 정보 창 추가.
 
-### Changed
+### 변경됨
 
-- Settings and user files are now stored as JSON: `config.json`, `typefix-userdict.json`, `typefix-blacklist.json`, `hanja-userdict.json` and `emoji-recent.json` replace the `.yaml` files. On the first start after upgrading, each existing YAML file from 0.5.1 or earlier is converted once and the old file is left in place, so going back to 0.5.1 still reads it (settings changed after the upgrade are not written to the old file). A YAML file that cannot be read is not converted and is left untouched; UNIM then starts with defaults for that file. On D-Bus, `GetConfigYaml` and `SetConfigYaml` are replaced by `GetConfigJson` and `SetConfigJson`. `examples/config/example.json` replaces `example.yaml`.
-- AutoTypeFix settings: the four on/off options that tune when a correction is held back are grouped. `skip_on_english_word`, `skip_on_complete_syllable` and `rollback_detection` become `engine.auto_typefix.suppress.english_word`, `.complete_syllable` and `.rollback`, and `user_dict_enabled` becomes `engine.auto_typefix.user_dict.enabled`. Old keys in an existing settings file are read and moved on load, and the next save writes only the new keys. The CLI key names (`auto-typefix-skip-english-word` and so on) and the D-Bus key names (`auto_typefix_skip_on_english_word` and so on) are unchanged.
-- The settings app, keymap studio and typing practice have a new design. The three apps and the GNOME extension's menu and preferences share one set of colours and sizes and follow dark and light mode. Keymap studio edits the selected key directly in a side card, marks changed keys and lists them before saving. Typing practice widens the on-screen keyboard to the window and shows WPM per line and the most-missed keys in the results.
-- GNOME extension: `enable-ime` now defaults to on. It applies only in a GNOME Wayland session; X11 skips the IME path regardless of the value. Wayland users who never stored a value (and so ran on the old default of off) get it turned on after upgrading; only a value explicitly set to off is kept. Once on, the extension handles Korean input instead of IBus. With IME off, the panel icon and menu header show daemon connection and mode, and the conversion shortcuts report that IME is off instead of "conversion complete". `<Super>e` can clash with the stock GNOME home-folder shortcut and can be changed in preferences (default unchanged).
-- Windows: voice input is now part of the main MSI. The separate `unim-voice-<ver>-x64.msi` and `SHA256SUMS-voice-msi` are no longer published. Upgrading UNIM removes the "UNIM Voice Input" of 0.5.1 or older and keeps downloaded models and settings. The voice bar, hotkey and `unim-voice` process do not appear until a recognition model is downloaded. The MSI grew from about 44 MB to about 71 MB. The voice question and `UNIM_VOICE` in `install.ps1` only apply when pinning 0.5.1 or older
-- Trimmed the speech model catalog to five models: Cohere Transcribe 2.0, Nano, Qwen3-ASR 0.6B (new, Q8_0, about 850 MB), Qwen3 dysarthria and Whisper dysarthria. Zipformer Korean and Dolphin small were removed after low accuracy on real speech. Files already downloaded for those two (the `zipformer-korean-2024-06-24/` and `dolphin-small-ctc-multi-lang-int8-2025-04-02/` folders under the model folder) stay; delete them by hand if not needed.
-- Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
-- Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
-- On Windows, the settings app now uses its own gear icon (`installer/assets/unim-settings.ico`) for the exe, taskbar, window and Start menu shortcut instead of the product logo, matching Linux.
-- Slint for the settings app, keymap studio, and typing practice moves from 1.12.1 to 1.19.1. Building UNIM now needs Rust 1.95 or later (workspace `rust-version` and the deb/rpm build checks).
-- Moved the speech engine registry, model catalog, VAD, post-processing and model download into a new crate, `unim-asr`. It does not depend on UNIM config, D-Bus or the IME, so other apps can use the same engines and catalog. The core `unim::config` and `unim::voice_models` paths, config values and `unim-voice` behavior are unchanged.
-- Added extensions to `unim-asr` for other apps: per-call language, cancel and word timestamps (`recognize_with`), error classes (`AsrError`, keeping the text of a truncated output), VAD segment positions (`Span`, `Cut`, `prime`), a resampler, transcript hallucination rules and per-language suspicion checks, model download with progress events and cancel (`download`), and device selection (`decide_device`). `unim-voice` behavior is unchanged.
-- Added language identification to `unim-asr` (`LangId`, VoxLingua107 ECAPA Q8_0, 27 MB, listed in a separate `LANGID_CATALOG` so it never shows up as a speech model) and microphone support (`capture` feature: `list_mics`, recorder fallback, `MicEvent::Lost` when the recorder dies). The settings app and voice bar read the microphone list with the same parser.
-- Development: dependency versions shared by several crates live in `[workspace.dependencies]`. Linux CI runs clippy (any warning fails) and `cargo deny` (security advisories, licenses, sources; `deny.toml`), and Windows CI runs clippy on the Windows crates (not blocking yet). Local targets: `make clippy`, `make clippy-windows`, `make deny`. Dependencies with security advisories were updated (tokio 1.51.6, serde_json 1.0.157, bytes, url, crossbeam-epoch, pulldown-cmark, zip). `once_cell` was replaced by `std::sync::LazyLock`.
-- Development: the workspace turns on clippy's strict `pedantic` group for every crate (exceptions are allowed one item at a time with a written reason), and long functions are split. A new internal crate `unim-num` holds the float-integer conversions. Integer narrowing now saturates instead of wrapping.
-- Development: major dependency upgrades (zbus 5, gtk4 0.11 and libadwaita 0.9, xim fork 0.6 with x11rb 0.14) and a move to Rust edition 2024. `chrono` is replaced by `jiff` and `daemonize` by in-tree code. Large source files are split into modules by role, with no change in behavior.
+- 설정·사용자 파일을 JSON 으로 저장: `config.json`·`typefix-userdict.json`·`typefix-blacklist.json`·`hanja-userdict.json`·`emoji-recent.json` 이 `.yaml` 파일을 대신한다. 올린 뒤 처음 실행할 때 0.5.1 까지의 YAML 파일을 한 번 옮기고 옛 파일은 그대로 남기므로, 0.5.1 로 되돌아가도 옛 설정을 읽는다(올린 뒤에 바꾼 값은 옛 파일에 들어가지 않는다). 읽을 수 없는 YAML 파일은 옮기지 않고 손대지 않으며, 그 파일은 기본값으로 시작한다. D-Bus 의 `GetConfigYaml`·`SetConfigYaml` 은 `GetConfigJson`·`SetConfigJson` 으로 바뀜. `examples/config/example.yaml` 대신 `example.json`
+- 자동 오타 교정 설정: 교정을 미루는 조건을 정하는 켜고 끄기 넷을 묶음. `skip_on_english_word`·`skip_on_complete_syllable`·`rollback_detection` 은 `engine.auto_typefix.suppress.english_word`·`.complete_syllable`·`.rollback` 으로, `user_dict_enabled` 는 `engine.auto_typefix.user_dict.enabled` 로 바뀜. 기존 설정 파일의 옛 키는 읽을 때 옮기고, 다음 저장부터 새 키만 남음. CLI 키(`auto-typefix-skip-english-word` 등)와 D-Bus 키(`auto_typefix_skip_on_english_word` 등)의 이름은 그대로
+- 설정·키맵 스튜디오·타자 연습 화면을 새 디자인으로 바꿈. 세 앱과 GNOME 확장의 메뉴·설정 창이 같은 색·크기 값을 쓰고 다크·라이트를 따른다. 키맵 스튜디오는 고른 키를 옆 카드에서 바로 고치고, 바꾼 키를 표시해 저장 전에 목록으로 보여 준다. 타자 연습은 자판을 창 폭으로 넓히고, 결과에 줄별 WPM 과 많이 틀린 키를 보여 준다
+- GNOME 확장 `enable-ime` 기본값을 켬으로 변경. GNOME Wayland 세션에서만 적용되며 X11 에서는 값과 무관하게 IME 경로를 건너뛴다. 값을 저장한 적 없는(옛 기본값 꺼짐을 그대로 쓰던) Wayland 사용자도 업그레이드 뒤 켜지며, 설정에서 명시적으로 끈 값만 유지된다. 켜진 뒤에는 IBus 대신 확장이 한글 입력을 처리한다. IME 가 꺼져 있으면 패널 아이콘·헤더가 데몬 연결 상태와 모드를 보이고, 변환 단축키는 "변환 완료" 대신 IME 꺼짐을 알림. `<Super>e` 는 기본 GNOME 의 홈 폴더 단축키와 겹칠 수 있으므로 설정에서 바꿀 수 있음(기본값 유지)
+- Windows: 음성 입력을 본 MSI 에 포함. 별도 `unim-voice-<버전>-x64.msi`·`SHA256SUMS-voice-msi` 는 더 이상 내지 않는다. 0.5.1 까지의 「UNIM Voice Input」 은 UNIM 을 올릴 때 자동으로 지우고, 받아 둔 모델과 설정은 남긴다. 인식 모델을 받기 전에는 음성 막대·단축키·`unim-voice` 프로세스가 나타나지 않는다. MSI 는 약 44MB 에서 약 71MB 로 커졌다. `install.ps1` 의 음성 질문과 `UNIM_VOICE` 는 0.5.1 이하를 고정해 설치할 때만 쓴다
+- 음성 인식 모델 카탈로그를 다섯 개로 정리: Cohere Transcribe 2.0·Nano·Qwen3-ASR 0.6B(새로 추가, Q8_0 약 850MB)·Qwen3 구음장애판·Whisper 구음장애판. 실제 음성 평가에서 인식률이 낮았던 Zipformer Korean·Dolphin small 제외. 이미 받은 두 모델의 파일(모델 폴더 아래 `zipformer-korean-2024-06-24/`·`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 폴더)은 남으므로 필요 없으면 직접 지운다.
+- 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
+- 고를 모델이 없는 음성 인식 엔진(지금 sherpa-onnx)을 설정 앱·CLI 의 엔진 목록에서 숨김. 엔진 자체는 그대로 둔다
+- Windows 설정 앱의 exe·작업표시줄·창·시작 메뉴 바로가기 아이콘을 대표 로고에서 설정 앱 전용 아이콘(톱니바퀴, `installer/assets/unim-settings.ico`)으로 바꿈. 리눅스와 같은 그림이다.
+- 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
+- 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
+- `unim-asr` 에 다른 앱용 확장 추가: 구간별 언어·멈춤·낱말 시각(`recognize_with`), 오류 분류(`AsrError`, 잘린 출력의 앞부분 살리기), VAD 구간 위치(`Span`·`Cut`·`prime`), 리샘플러, 녹취용 환각 규칙·언어별 의심 판정, 진행 이벤트·멈춤을 받는 모델 받기(`download`), 연산 장치 판정(`decide_device`). `unim-voice` 동작은 그대로
+- `unim-asr` 에 언어 판별(`LangId`, VoxLingua107 ECAPA Q8_0 27 MB, 인식 모델 목록과 따로 둔 `LANGID_CATALOG`)과 마이크(`capture` 기능: `list_mics`, 녹음 프로그램 넘김, 끊김 알림 `MicEvent::Lost`) 추가. 설정 앱·음성 막대의 마이크 목록도 같은 해석을 쓴다
+- 개발: 여러 크레이트가 함께 쓰는 의존성 버전을 `[workspace.dependencies]` 한 곳에서 정함. 리눅스 CI 가 clippy(경고 하나라도 실패)와 `cargo deny`(보안 권고·라이선스·출처, `deny.toml`)를 돌리고, Windows CI 가 Windows 크레이트 clippy 를 돌린다(아직 막지 않음). 로컬은 `make clippy`·`make clippy-windows`·`make deny`. 보안 권고가 있던 의존성을 올림(tokio 1.51.6, serde_json 1.0.157, bytes, url, crossbeam-epoch, pulldown-cmark, zip). `once_cell` 을 `std::sync::LazyLock` 으로 바꿈
+- 개발: 모든 크레이트에 clippy 의 깐깐한 묶음(`pedantic`)을 켬(예외는 이유를 적어 항목 하나씩만 둠). 긴 함수를 쪼갬. 실수·정수 변환을 모은 내부 크레이트 `unim-num` 을 새로 둠. 정수를 좁히는 변환은 넘치면 감기지 않고 끝값에 멈춤
+- 개발: 의존성 큰 판 올림(zbus 5, gtk4 0.11·libadwaita 0.9, xim 포크 0.6·x11rb 0.14)과 Rust edition 2024 전환. `chrono` 는 `jiff` 로, `daemonize` 는 자체 코드로 바꿈. 큰 소스 파일을 역할별 모듈로 나눔(동작 그대로)
 
-### Fixed
+### 수정됨
 
-- Ahnmatae layout chord input (with the chord window on): a chord holding only an initial and a final consonant at a window boundary no longer vanishes from the screen (e.g. fast overlapped `안녕` gave `아ㅕㅇ`), and a syllable split as [initial] then [medial+final], or [initial+medial] then [final], now merges into the previous syllable instead of scattering jamo at normal typing speed (`한글` gave `ㅎㅏㄴㄱㅡㄹ`). Also fixed: jamo dropped from chords mixed with non-jamo keys or right after a reversed bidirectional combination, ⌫ after a three-key final cluster (ㄾ etc.) erasing the whole syllable, and a pending chord left behind (to be flushed later) on entering a password field, input-category sync, auto-English switch or shortcuts
-- Rewriting committed text (AutoTypeFix, hanja word conversion) could delete the wrong characters or lose the next keys when it overlapped with fast typing or a focus change (GTK 3/4, Qt 5/6, XIM, pure Wayland, GNOME extension).
-- Three tray icon problems on non-GNOME desktops (KDE, Xfce, sway, …): the icon never appeared when the indicator started before the panel (it now appears as soon as the panel is up); the fixed white icon was invisible on light panels (new tray icons `unim-korean-symbolic` and `unim-english-symbolic` follow the theme's text colour; panels that do not recolour icons, such as waybar, still show them white); the Korean/English marks in the menu were a "✓" character plus spaces and lined up badly (now radio items). The Settings item also gets an icon
-- The Qt5/Qt6 input method modules took keys even when no text field had focus, so app shortcuts went into the composition in Korean mode. Keys now pass to the app when the focused widget takes no input method (`inputMethodAccepted()` is false), the same rule as the ibus Qt module. The Korean/English toggle key also goes to the app in that case.
-- Linux voice input no longer fails to start when the first recorder (`pw-record`) exits without sending audio. It falls back to `parecord`, then `arecord`.
-- GNOME: the voice bar showed English text on Korean systems whose language list has English after Korean, because 17 strings were missing from the Korean translation.
-- The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
-- Typing practice: composing Korean in the middle of the input field appended the text at the end, and a passage could not be renamed when only letter case changed.
-- `unim-cli` printed internal message names instead of text when the system language was neither Korean nor English (including `C.UTF-8`). It now falls back to English.
-- Windows: the file descriptions of the UNIM programs had a garbled dash (`UNIM Korean IME â€” Settings`), which also showed in the installer's "files in use" window.
-- Windows: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, Chrome could delete the corrected word together with the text before it (the deletion keys were sent while Ctrl was still held; they are now sent once Ctrl is released), Chrome with word-by-word commit could duplicate the text on the next key, apps such as WPF ran their own undo instead, and undoing a Korean-to-English correction only removed the word. If the text before the caret is no longer the corrected word, `Ctrl+Z` goes to the app untouched
-- Settings could be reset to defaults when the settings file could not be read for a moment (locked by another program, access denied). UNIM now leaves the file alone, runs on defaults without saving them, and picks the settings up again once the file is readable. The same goes for the old `config.yaml` and user dictionaries during the upgrade to JSON, and a damaged settings file is replaced only after it has been backed up.
-- Windows: symbols, digits and spaces typed in Korean mode, and emoji, did not reach the text fields of the settings app, keymap studio and typing practice; letters typed in English mode did not reach the keymap studio and typing practice either.
-- Text snippets: in Linux apps that do not report the text before the cursor, such as terminals, an abbreviation typed as the first word after switching windows, clicking, or using an arrow key or a Ctrl shortcut now expands. So does one typed right after pressing Enter or Tab while a Hangul syllable was being composed. Clicking elsewhere in the middle of an abbreviation and typing on can no longer delete text at the new place
-- Text snippets: in Windows terminals (Windows Terminal and Command Prompt windows), an abbreviation now expands even if you pause before typing the trigger. A word that AutoTypeFix has just corrected (`wnth` to `주소`) now also expands when you type the trigger right after it
-- In apps that use XIM on GNOME Wayland, such as xterm, using snippets, AutoTypeFix or hanja word conversion, or pressing Enter while composing Korean, opened the "Remote Interaction" permission window, and the text did not change until you allowed it. No permission is needed any more. Typing on quickly after pressing Enter during composition also no longer puts the line break in the wrong place
-- The snippet trigger is now saved when you press Enter or leave the field, not while you type (before, deleting `..` could save a single `.`, which left a `.` behind after a snippet expanded)
-- A setting changed elsewhere (CLI, tray menu, shortcut) while the settings app was open was put back by the second save in the app. On Windows, the AutoTypeFix shortcut in apps such as KakaoTalk also put back settings changed after the app had started.
+- 안마태 자판 모아치기(동시 입력 시간을 켰을 때): 시간 창 경계에 초성+종성만 든 묶음이 생기면 그 자모가 화면에서 사라지던 문제(예: 안녕을 빠르게 겹쳐 치면 `아ㅕㅇ`)와, [초성] 다음 [중성+종성]·[초성+중성] 다음 [종성]으로 나뉜 묶음을 앞 음절과 합치지 않아 보통 속도로 치면 자모가 흩어지던 문제(`한글` → `ㅎㅏㄴㄱㅡㄹ`)를 고침. 비자모가 섞인 묶음·양방향 역순 결합 직후 묶음에서 자모가 빠지던 문제, 3종성 겹받침(ㄾ 등) 뒤 ⌫ 가 음절을 통째로 지우던 문제, 비밀번호 칸 진입·한/영 동기화·자동 영문 전환·단축키 때 대기 중 묶음이 남아 나중에 흘러나올 수 있던 문제도 고침
+- 확정된 글을 고쳐 쓰는 동작(자동 오타 교정·한자 단어 변환)이 빠른 타자나 포커스 이동과 겹치면 엉뚱한 글자를 지우거나 뒤에 친 키를 잃을 수 있던 문제 수정(GTK 3/4, Qt 5/6, XIM, 순수 Wayland, GNOME 확장)
+- GNOME 이 아닌 데스크톱(KDE·Xfce·sway 등)의 트레이 아이콘 문제 세 가지 해결: 인디케이터가 패널보다 먼저 뜨면 아이콘이 끝까지 안 보이던 문제(이제 패널이 뜨는 대로 붙는다), 흰색으로 고정된 아이콘이 밝은 패널에서 안 보이던 문제(트레이용 `unim-korean-symbolic`·`unim-english-symbolic` 추가, 테마 글자색을 따름. 다시 칠하지 않는 패널(waybar 등)에서는 예전처럼 흰색), 메뉴의 한/영 표시를 「✓」 글자와 공백으로 맞춰 줄이 어긋나던 문제(라디오 항목으로 바꿈). 「설정」 항목에도 아이콘을 달았다
+- Qt5/Qt6 입력기 모듈이 글자 칸에 포커스가 없을 때도 키를 가로채 한글 모드에서 앱 단축키가 조합으로 들어가던 문제 해결. 포커스 위젯이 입력기를 받지 않으면(`inputMethodAccepted()` 거짓) 키를 앱에 넘긴다. ibus Qt 모듈과 같은 규칙이며, 이때는 한/영 전환키도 앱에 간다
+- Linux 음성 입력에서 첫 녹음 프로그램(`pw-record`)이 소리 없이 끝나면 받아쓰기가 시작되지 않던 문제 해결. `parecord`·`arecord` 로 넘어간다
+- GNOME 의 음성 막대 문구가 한국어 시스템에서 영어로 나오던 문제 수정. 시스템 언어 목록에 한국어 다음으로 영어가 있을 때 한국어 번역에 빠진 문구 17개가 영어로 보였다
+- 접근성(AT-SPI) 버스 소켓이 없으면 설정·키맵 스튜디오·타자 연습이 `accesskit_unix` 패닉으로 시작하자마자 죽던 문제 해결. 이제 접근성 연결 없이 뜸
+- 타자 연습: 입력칸 중간에서 한글을 조합하면 글자가 맨 뒤에 붙던 문제, 지문 이름의 대소문자만 바꿀 수 없던 문제 수정
+- 시스템 언어가 한국어도 영어도 아니면(`C.UTF-8` 포함) `unim-cli` 가 문구 대신 내부 이름을 보여 주던 문제 수정. 이제 영어로 나온다
+- Windows: UNIM 프로그램들의 파일 설명에서 줄표가 깨져(`UNIM Korean IME â€” Settings`) 설치 중 「파일 사용 중」 창에도 그대로 보이던 문제 수정
+- Windows: 자동 오타 교정 직후 `Ctrl+Z` 를 누르면 친 글로 되돌아가도록 수정. 전에는 Chrome 에서 Ctrl 이 눌린 채 삭제 키를 보내 교정된 낱말과 그 앞 글까지 지워질 수 있었고(이제 Ctrl 을 뗀 뒤 보낸다), 단어 단위 확정이면 다음 키에서 글이 중복됐으며, WPF 같은 앱에서는 앱의 실행 취소가 대신 돌았고, 한글→영문 교정은 낱말만 지워지고 원문이 돌아오지 않았다. 커서 앞이 교정된 낱말이 아니면 `Ctrl+Z` 를 앱에 그대로 넘긴다
+- 설정 파일을 잠깐 읽지 못할 때(다른 프로그램이 잠금, 접근 거부) 설정이 기본값으로 초기화될 수 있던 문제 수정. 이제 파일을 그대로 두고 기본값으로 동작하되 저장하지 않으며, 파일을 읽을 수 있게 되면 설정을 다시 불러온다. JSON 으로 옮기는 업그레이드 때의 옛 `config.yaml` 과 사용자 사전도 같고, 손상된 설정 파일은 백업에 성공했을 때만 새로 만든다.
+- Windows: 설정 앱·키맵 스튜디오·타자 연습의 글칸에 한글 상태의 기호·숫자·공백과 이모지가 들어가지 않고, 키맵 스튜디오·타자 연습에는 영문 상태의 글자도 들어가지 않던 문제 수정
+- 상용구: 터미널처럼 커서 앞 글을 알려 주지 않는 리눅스 앱에서 창을 옮기거나 클릭하거나 방향키·Ctrl 조합을 쓴 직후, 또는 한글 조합 중에 Enter·Tab 을 친 다음에 첫 낱말로 친 약어가 바뀌지 않던 문제를 고침. 약어를 치다가 다른 곳을 클릭하고 이어 치면 새 자리의 글자가 지워질 수 있던 문제도 고침
+- 상용구: Windows 터미널(Windows Terminal·명령 프롬프트 창)에서 약어를 치고 잠깐 쉰 뒤 트리거를 치면 바뀌지 않던 문제를 고침. 자동 오타 교정으로 고쳐진 낱말(`wnth` → `주소`)에 바로 트리거를 쳐도 바뀌지 않던 문제도 고침
+- GNOME Wayland 의 xterm 처럼 XIM 을 쓰는 앱에서 상용구·자동 오타 교정·한자 단어 변환을 쓰거나 한글 조합 중 Enter 를 치면 「원격 상호 작용」 허용 창이 뜨고, 허용하기 전에는 글자가 바뀌지 않던 문제 수정. 이제 권한 없이 동작한다. 조합 중 글을 치고 바로 Enter 를 이어 칠 때 줄바꿈 순서가 뒤바뀌던 문제도 고침
+- 상용구 트리거는 치는 도중이 아니라 Enter 를 치거나 칸을 떠날 때 저장한다(전에는 `..` 를 지우다 `.` 하나가 저장돼, 상용구로 바뀐 뒤 `.` 이 남을 수 있었다)
+- 설정 앱이 열린 동안 다른 곳(CLI, 트레이 메뉴, 단축키)에서 바꾼 설정이 앱의 두 번째 저장 때 되돌아가던 문제 수정. Windows 카카오톡 같은 앱에서 자동 오타 교정 단축키를 누르면 앱을 켠 뒤 바꾼 설정이 되돌아가던 문제도 수정.
 
-### Known issues
+### 알려진 문제
 
-#### Not fixed yet
+#### 아직 고치지 못한 문제
 
-- Snippets: in Chrome on Windows, a text with several lines loses its line breaks.
-- AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`). This was not rechecked in Telegram with the released build. It does not happen in Windows Terminal or WPF apps.
-- AutoTypeFix: in Windows terminals, clearing text typed in English mode with Esc and typing another word right away (within 5 seconds by default) makes the correction count the keys typed before Esc as well (clear `wn`, type `wnth`: `주주소`). Clearing while a Korean syllable is being composed is not affected. Switching between Korean and English after clearing, or waiting more than 5 seconds, avoids it.
-- AutoTypeFix: on Linux, `Ctrl+Z` right after an automatic correction is not reliable yet. On GNOME Wayland the app's own undo runs instead; elsewhere the original text may not come back, or the character before the word may be deleted too. Delete the wrong word and type it again.
+- 상용구: Windows 의 Chrome 에서는 여러 줄 내용을 넣으면 줄바꿈이 빠진다
+- 자동 오타 교정: 텔레그램(Windows)에서 한/영을 바꾼 직후 첫 낱말을 교정할 때 마지막 글자가 덜 합쳐질 수 있다(`dkssud` → `안녀ㅇ`). 공개판으로는 텔레그램에서 다시 확인하지 못했다. Windows Terminal 과 WPF 앱에서는 나타나지 않는다
+- 자동 오타 교정: Windows 터미널에서 영문으로 친 글을 Esc 로 지우고 곧바로(기본 5초 안) 다른 낱말을 치면, 지우기 전에 친 키까지 함께 세어 교정이 어긋난다(`wn` 을 지우고 `wnth` → `주주소`). 한글을 조합하던 중에 지웠을 때는 정상이다. 지운 뒤 한/영을 바꾸거나 5초 넘게 기다렸다 치면 피할 수 있다
+- 자동 오타 교정: 리눅스에서는 자동 교정 직후의 `Ctrl+Z` 를 아직 믿고 쓸 수 없다. GNOME Wayland 에서는 앱의 실행 취소가 대신 동작하고, 그 밖의 환경에서는 원래 글이 돌아오지 않거나 앞 글자가 함께 지워질 수 있다. 잘못 바뀐 낱말은 지우고 다시 친다
 
-#### Known limits
+#### 알아 둘 제한
 
-- Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have).
-- Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps other than terminals on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.
-- Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens.
-- GNOME 48 and later: opening the overview with the Super key, or another window coming to the front by itself, during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1)
-- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
-- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
-- XIM: `unim-xim` does not start inside a container that sees only the X server's abstract socket and not its file socket (`/tmp/.X11-unix/X<N>`). Normal desktops are not affected.
-- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
+- 상용구: 카카오톡·한글(한컴)·텔레그램처럼 확정된 글을 입력기에 보여 주지 않는 Windows 앱(IMM32)에서는 방금 친 글을 기억해 바꾼다. 그래서 `..` 의 두 점을 0.25초 안에 이어 쳐야 하고, 약어를 치다가 마우스를 움직이거나 누르면 바꾸지 않는다. 줄바꿈이나 탭이 든 내용과 500자가 넘는 내용은 바꾸지 않는다. WinForms 등 표준 옛 입력란에서는 확장하지 않는다. 바꾸지 않을 때 친 약어는 그대로 남는다. 카카오톡에서는 아직 시험하지 못했다(텔레그램·한글(한컴)에서는 확인)
+- 두벌식 순아래: 이미 확정된 앞 음절을 고칠 수 없는 곳(IBus 로 연결된 앱, Windows 의 옛 입력란과 터미널이 아닌 IMM32 앱)에서는 모음을 한 번 더 쳐도 받침을 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다
+- 안마태 모아치기: 동시 입력 시간은 첫 키부터 잰다. 여러 키를 느리게 겹쳐 치면 한 음절이 둘로 갈릴 수 있으므로, 그럴 때는 설정에서 시간을 늘린다
+- GNOME 48 이상: 조합 중에 Super 키로 개요를 열거나 다른 창이 저절로 앞으로 나오면 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). Alt+Tab·Alt+Esc·Super+Tab 으로 창을 바꿀 때는 남는다(GNOME 48.7·50.1 에서 확인)
+- sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+- X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
+- XIM: X 서버의 파일 소켓(`/tmp/.X11-unix/X<N>`) 없이 abstract 소켓만 보이는 컨테이너 안에서는 `unim-xim` 이 켜지지 않는다. 일반 데스크톱은 해당 없음
+- Windows: 카카오톡·한글(한컴)·텔레그램처럼 옛 입력 방식(IMM32)으로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합 — 그 경로는 조합 중 글자를 한 자만 다룸
 
 ## [0.5.1] 2026-12-16
 
-### Added
+### 추가됨
 
-- Windows: typing practice (`unim-typing-practice.exe`) ships in the MSI with a "UNIM Typing Practice" Start menu shortcut. The layout is read from the UNIM config file; corpus files are picked with the standard Windows open dialog
-- KDE Plasma 6 Wayland input — an `input-method-v1` backend for KWin and a desktop file (`io.github.from104.unim.Wayland.desktop`) that lets KWin start the input method. Select UNIM under System Settings → Keyboard → Virtual Keyboard
-- Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows `LC_ALL`/`LANG`, else the OS display language
-- Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
-- Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
-- Voice input engine choice: new setting `engine.voice.engine` (`auto`, `transcribe-cpp`, `sherpa-onnx`) in the settings app, `unim-cli config set voice-engine` and D-Bus. Choosing an engine narrows the model list; choosing a model of another engine switches the engine
-- sherpa-onnx speech engine (CPU, ONNX Runtime linked statically) in the deb, rpm and Windows voice MSI builds of `unim-voice`. The prebuilt static library is downloaded by `scripts/fetch-sherpa-onnx.sh` and checked against a pinned sha256
-- Voice models: Dolphin small (sherpa-onnx, 40 languages), Zipformer Korean (sherpa-onnx), and the PL-HFT dysarthric-speech models (Qwen3-ASR, Whisper turbo; consent and attribution notice before download, input split at 29.5 s). Multi-file models download into their own folder under one lock
+- Windows: 타자 연습(`unim-typing-practice.exe`)을 MSI 에 포함, 시작 메뉴 「UNIM Typing Practice」 바로가기 추가. 자판은 UNIM 설정 파일에서 읽고 지문 파일은 Windows 공용 열기 대화상자로 고름
+- KDE Plasma 6 Wayland 입력 지원 — KWin 용 `input-method-v1` 백엔드와 KWin 이 입력기를 띄울 데스크톱 파일(`io.github.from104.unim.Wayland.desktop`) 추가. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택
+- Windows 명령줄 도구 `unim-cli.exe` 를 MSI 에 포함(설치 폴더, 시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, `voice model` 명령이 동작하고 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 종료. 출력 언어는 `LC_ALL`·`LANG` 을, 둘 다 없으면 OS 표시 언어를 따름
+- Windows 앱별 강제 모드(`app_rules`) — 실행 파일 이름 부분 일치(대소문자 무시)로, 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용. 리눅스와 같은 순서(전역 공유 채택 뒤, 처음 본 앱에만)
+- Windows 에서 키맵 스튜디오(`unim-keymap-studio.exe`)를 MSI 에 포함, 시작 메뉴 바로가기 추가
+- 음성 입력 엔진 선택: 새 설정 `engine.voice.engine`(`auto`·`transcribe-cpp`·`sherpa-onnx`)을 설정 앱·`unim-cli config set voice-engine`·D-Bus 로 바꿈. 엔진을 고르면 모델 목록이 그 엔진 것으로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 따라 바뀜
+- sherpa-onnx 음성 엔진(CPU, ONNX Runtime 정적 링크)을 deb·rpm·Windows 음성 MSI 의 `unim-voice` 에 포함. 미리 빌드된 정적 라이브러리는 `scripts/fetch-sherpa-onnx.sh` 가 받아 고정된 sha256 으로 확인
+- 음성 모델 추가: Dolphin small(sherpa-onnx, 40개 언어), Zipformer 한국어(sherpa-onnx), PL-HFT 구음장애 음성 모델(Qwen3-ASR·Whisper turbo — 내려받기 전 동의와 출처 고지, 입력을 29.5초 단위로 나눔). 파일 여러 개짜리 모델은 잠금 하나 아래 자기 폴더로 내려받음
 
-### Changed
+### 변경됨
 
-- Sebeolsik 390/391 Sun-arae batchim: ㄵ is now typed as ㄴ+ㄴ+ㅅ (ㄴ+ㅎ+ㅅ no longer produces ㄵ), and ㄿ is now typed as ㄹ+ㅂ+ㅎ (ㄹ+ㅎ+ㅂ no longer produces ㄿ); ㄹ+ㅎ+ㄴ→ㄾ is the only remaining ㅎ-reinterpretation combo. Both layout definitions are now version 1.1
-- Split each speech engine into its own crate (`unim-voice-engines/transcribe-cpp`, `sherpa-onnx`). Engines depend only on the shared contract crate `unim-voice-api` and know nothing of each other or of the state machine. A new engine is one crate, one registry line and catalog rows
-- Engine names are string ids instead of a code enum. Config values (`auto`, `transcribe-cpp`, `sherpa-onnx`) and the unknown-to-`auto` rule are unchanged. The CLI fills its allowed-value message and help from the engine table
-- The transcribe.cpp engine is now a build feature (`transcribe-cpp`, on by default). A build without engines prints `engine\tnone` in `--list-devices` so it is not mistaken for 0.5.0
-- Voice input now runs as four stages joined only by channels: capture, speech segmenting, recognition, text input. Stop and cancel are taken while recognition runs, and stop closes the microphone first so speech after the press is not taken
-- Building the deb and rpm packages now requires Rust 1.88 or newer (sherpa-onnx engine). A plain `make build` still builds with 1.82
-- Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
-- Keymap Studio `--version` option
-- AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
-- Typing practice (`unim-typing-practice`) UI rewritten from GTK4/libadwaita to Slint. Existing features, shortcuts and layout kept. Corpus file picking uses the XDG Desktop Portal (zenity as fallback); the app draws its own window frame
-- Typing practice: header buttons, corpus list, menu and dialogs work from the keyboard alone (`Shift+Tab`, `F4`, `F10`, visible focus ring); `--help` and `--version` options added
-- Typing practice: shortcuts and paste blocking read the layout's logical key, so paste is no longer let through on Dvorak and similar layouts
-- Typing practice: long target lines shrink to fit the card instead of being clipped; picking a special file (`/dev/zero`, FIFO) as a corpus no longer hangs the app
-- Settings app: the crowded General page is split into five topic pages (Layout, Input Behavior, Keys & Switching, Accessibility, Voice Input). The sidebar has ten items (Voice Input only in builds with voice support), a page opens scrolled to the top, and the minimum window height is 600 px so the sidebar is not cut off
-- Settings search now looks through every settings page, not only the current one. Cards with no matching row and plain notes fold away while searching (dictionary lists are not searched)
-- App icon background changed from black to beige, with a thin outline so the tile stays visible on light taskbars (installer, settings)
-- Linux app icons (indicator, settings, Keymap Studio, typing practice) also use the beige background. On Windows, Keymap Studio and typing practice now use their own icons, as on Linux, instead of the product logo (exe, Start menu shortcut, window)
+- 세벌식 390·391 순아래받침: ㄵ 을 ㄴ+ㄴ+ㅅ 으로 치도록 바꿈(ㄴ+ㅎ+ㅅ 는 더 이상 ㄵ 이 되지 않음), ㄿ 을 ㄹ+ㅂ+ㅎ 으로 치도록 바꿈(ㄹ+ㅎ+ㅂ 는 더 이상 ㄿ 이 되지 않음). ㅎ 을 거쳐 다시 읽는 조합은 ㄹ+ㅎ+ㄴ→ㄾ 하나만 남음. 두 자판 정의 버전 1.1
+- 음성 인식 엔진을 엔진마다 따로 된 크레이트(`unim-voice-engines/transcribe-cpp`·`sherpa-onnx`)로 분리. 엔진은 공용 계약 크레이트 `unim-voice-api` 에만 기대고 서로·상태 기계를 모름. 새 엔진은 크레이트 하나와 등록 목록 한 줄, 모델 목록 줄로 추가
+- 엔진 이름을 코드 열거형에서 문자열 id 로 바꿈. 설정 값(`auto`·`transcribe-cpp`·`sherpa-onnx`)과 모르는 값은 `auto` 로 읽는 규칙은 그대로. CLI 의 허용 값 안내·도움말은 엔진 표에서 채움
+- transcribe.cpp 엔진도 빌드 기능(`transcribe-cpp`, 기본 켜짐)으로 끄고 켤 수 있음. 엔진 없는 빌드는 `--list-devices` 에 `engine\tnone` 을 내 0.5.0(엔진 줄 없음)과 구분
+- 음성 입력 처리를 녹음 → 말 구간 자르기 → 인식 → 글자 입력 네 단계로 나누고 단계 사이를 채널로만 연결. 인식이 도는 동안에도 끄기·취소를 바로 받고, 끄면 마이크를 먼저 닫아 누른 뒤의 소리는 받지 않음
+- deb·rpm 패키지 빌드에 Rust 1.88 이상 필요(sherpa-onnx 엔진). 일반 `make build` 는 1.82 로 빌드됨
+- 키맵 스튜디오(`unim-keymap-studio`)를 GTK4·libadwaita 에서 Slint 로 재작성 — 설정 앱과 같은 winit·Skia 백엔드. 기능(네 탭·키 편집·조합·규칙 세트·키 메타·새로 만들기·복제·가져오기·내보내기·단축키·저장 확인)은 그대로 유지, 파일 대화상자는 xdg-desktop-portal 사용
+- 키맵 스튜디오 `--version` 옵션 추가
+- 자동 오타 교정: 비활성(Inactive) 상태의 억제 단어는 마지막으로 걸린 뒤 30일이 지나면 지움(목록과 파일에 쌓이지 않음)
+- 타자 연습(`unim-typing-practice`) 화면을 GTK4/libadwaita 에서 Slint 로 재작성. 기존 기능·단축키·화면 구성 유지. 지문 파일 고르기는 XDG Desktop Portal(없으면 zenity) 사용, 창 틀은 앱이 직접 그림
+- 타자 연습: 키보드만으로 머리 단추·지문 목록·메뉴·대화상자 조작 가능(`Shift+Tab`·`F4`·`F10`, 포커스 링 표시), `--help`·`--version` 옵션 추가
+- 타자 연습: 단축키·붙여넣기 차단을 자판의 논리 글자로 판정해 Dvorak 등에서 붙여넣기 차단이 새던 문제 해결
+- 타자 연습: 긴 목표 줄이 카드 폭을 넘으면 글자 크기를 줄여 잘리지 않게 수정, 특수 파일(`/dev/zero`·FIFO)을 지문으로 고르면 멈추던 문제 해결
+- 설정 앱: 카드가 몰려 여러 화면을 스크롤하던 「일반」 페이지를 자판·입력 동작·키와 전환·접근성·음성 입력 다섯 페이지로 나눔. 사이드바 10항목(음성 입력은 지원 빌드에서만), 페이지를 옮기면 맨 위부터 보이고, 사이드바가 잘리지 않게 창 최소 높이를 600px 로 올림
+- 설정 검색이 현재 페이지가 아니라 모든 설정 페이지에서 찾음. 검색 중에는 맞는 행이 없는 카드와 안내문을 접음(사전 목록은 검색 대상 아님)
+- 앱 대표 아이콘 배경을 검정에서 베이지로 바꾸고 얇은 테두리를 넣어 밝은 작업표시줄에서도 잘 보이게 함(설치 프로그램·설정)
+- 리눅스 앱 아이콘(입력기 표시·설정·키맵 스튜디오·타자 연습)도 베이지 배경으로 바꿈. Windows 키맵 스튜디오·타자 연습도 리눅스처럼 대표 로고 대신 각자 아이콘을 씀(exe·시작 메뉴 바로가기·창)
 
-### Fixed
+### 수정됨
 
-- Settings app: English translations were never bundled, so the settings window stayed in Korean in an English locale (through 0.5.0). Six missing English strings (Windows Explorer restart notice) added
-- Voice input: a config-change restart (`Quit`) could commit the segment being heard or play the end beep. A `Quit` that arrives while stopping now commits what was said and drops a deferred start
-- Voice input: a dedicated GPU could drop out of the device list when several engines reported GPUs with the same kind name
-- deb and rpm builds compiled transcribe.cpp twice
-- XIM: in ON-THE-SPOT clients a composed jamo did not appear until the next key. libX11 queues preedit callbacks that arrive while the client waits for a SetICValues or ResetIC reply; the server now resends SetEventMask after those replies to flush the queue
-- XIM: messages sent through a window property were read four times too long and deleted, losing the next message appended to the same property
-- XIM: the floating preedit window was not redrawn on Expose and did not follow the cursor
-- XIM: with CapsLock on, pressing a modifier such as Shift cleared the preedit
-- Windows: switching to another input method left the voice input bar on screen and kept listening. Switching away now stops listening and hides the small bar; it returns once UNIM is active again
-- Voice input: with no field to type into (nothing focused, or a password field) the small bar shows a red "unavailable" microphone (slashed on Linux, prohibited sign on Windows). The mic button and the Windows voice hotkey then do not start listening and show "No text field to type into" (Linux and Windows)
-- Composing text was lost when focus moved to another window on Wayland (a special-character cancel request sent on focus-out cleared the composition)
-- Flatpak and Snap apps could not connect to UNIM through the IBus portal (the portal object now lives at `/org/freedesktop/IBus`, as in ibus)
-- The Flatpak IM environment override now applies to every Wayland session, not only GNOME (Korean input failed in Flatpak Qt apps on KDE and Sway)
-- XIM server leaked a D-Bus signal subscription task and match rule per closed input context, and leaked the input context, its window and its engine state when a client was killed without disconnecting
-- GTK 3/4 IM modules: AutoTypeFix idle callback could run after the context was freed; three D-Bus reply leaks
-- Qt IM modules: signal receiver objects were never freed
-- GNOME extension: one-shot timeouts are removed when the extension is disabled
-- Daemon forked after the tokio runtime started (now forks first); working directory is `/` instead of `/tmp`
-- Daemon: per-app mode memory is capped, focus events for already destroyed contexts no longer leave entries behind, a context is rolled back when its D-Bus object cannot be registered
-- Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
-- Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
-- Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
-- Follow-up review of the fixes above:
-  - Windows popup renderer: reverse-channel writes are keyed by connection id instead of the pipe handle value, so a reused handle number no longer receives text meant for a closed connection
-  - Windows TSF: the popup reverse-channel reader no longer blocks forever when the connection closes just before a read starts
-  - Windows TSF settings dialog: closing it while a message box from a button is open no longer frees the dialog state under that button's handler
-  - Windows TSF: when the same instance is reactivated, a password-field mode left from a previous activation is reset, and the language bar indicator follows the forced English mode
-  - Daemon: a late focus event for a destroyed context no longer replaces the last focused context
-  - XIM server: a client that dies right after connecting no longer leaves its connection and window behind, and one failed cleanup no longer skips the rest
-- Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
+- 설정 앱: 영어 번역이 빌드에 들어가지 않아 영어 환경에서도 설정 창이 한국어로 나오던 문제 수정(0.5.0 까지). 빠진 영어 문구 6건(Windows 탐색기 재시작 안내) 추가
+- 음성 입력: 설정 변경 재시작(`Quit`) 때 듣던 구간이 커밋되거나 끝 신호음이 울릴 수 있던 경합 수정. 끄는 중에 온 `Quit` 은 끈 말은 커밋하고 미뤄 둔 켜기는 하지 않음
+- 음성 입력: 엔진 여럿이 같은 종류 이름의 GPU 를 낼 때 외장 GPU 가 목록에서 빠질 수 있던 문제 수정
+- deb·rpm 빌드에서 transcribe.cpp 가 두 번 컴파일되던 문제 수정
+- XIM: ON-THE-SPOT 앱에서 조합 중 자모가 다음 키를 칠 때까지 화면에 안 나오던 문제 수정. 앱의 커서 위치 갱신·조합 초기화 응답을 기다리는 동안 온 조합 메시지를 libX11 이 큐에 가두던 것을 응답 뒤 SetEventMask 재전송으로 풀어냄
+- XIM: property 로 온 메시지를 4배 길이로 읽고 지워 이어 붙은 다음 메시지(키 입력)를 잃던 문제 수정
+- XIM: 떠 있는 조합창이 가려졌다 드러날 때 다시 그려지지 않고 커서를 따라가지 않던 문제 수정
+- XIM: CapsLock 이 켜진 상태에서 Shift 등 수식키를 눌러도 조합이 지워지던 문제 수정
+- Windows: 다른 입력기로 바꿔도 음성 입력 막대가 남고 듣기가 이어지던 문제 수정. 입력기 전환 시 듣기 중단·작은 막대 숨김, UNIM 으로 돌아오면 다시 표시
+- 음성 입력: 글을 넣을 칸이 없을 때(포커스 없음·비밀번호 칸) 작은 막대 마이크를 붉은 "안 됨" 마이크(리눅스 사선, Windows 금지 표시)로 표시. 그때 마이크 버튼과 Windows 음성 단축키는 듣기를 켜지 않고 "입력할 칸이 없어요" 안내 (리눅스·Windows)
+- Wayland 에서 조합 중 다른 창으로 옮기면 조합 글자가 사라지던 문제 해결 (포커스 이탈 때의 특수문자 취소 요청이 조합 상태를 지우던 결함)
+- Flatpak·Snap 앱이 IBus 포털로 UNIM 에 연결하지 못하던 문제 해결 (포털 객체 경로를 ibus 와 같은 `/org/freedesktop/IBus` 로 수정)
+- Flatpak 앱의 입력기 환경변수 비우기를 GNOME 뿐 아니라 모든 Wayland 세션에 적용 (KDE·Sway 의 Flatpak Qt 앱에서 한글이 안 나오던 문제)
+- XIM 서버: 입력 컨텍스트를 닫을 때마다 D-Bus 신호 구독 작업과 match 규칙이 남던 누수, 클라이언트가 연결을 끊지 않고 죽으면 입력 컨텍스트·창·엔진 상태가 남던 누수 수정
+- GTK 3/4 입력 모듈: 컨텍스트가 해제된 뒤에도 자동 오타 교정 idle 콜백이 돌 수 있던 문제, D-Bus 응답 누수 3건 수정
+- Qt 입력 모듈: 신호 수신 객체가 해제되지 않던 누수 수정
+- GNOME 확장: 확장을 끌 때 한 번 도는 타이머를 지움
+- 데몬: tokio 런타임을 띄운 뒤 fork 하던 것을 fork 먼저 하도록 바꿈, 작업 폴더를 `/tmp` 대신 `/` 로
+- 데몬: 앱별 모드 기억에 상한을 둠, 이미 사라진 컨텍스트의 포커스 이벤트가 항목을 남기지 않음, D-Bus 객체 등록에 실패하면 컨텍스트를 되돌림
+- 트레이·설정 앱이 데몬이 다시 시작될 때마다 D-Bus 감시 작업을 하나씩 더 띄우던 문제 수정
+- Windows TSF: COM range 누수 6곳, 표시 속성 열거자가 초기화 안 된 출력 배열에 쓰던 문제, 스레드가 도는 중에 DLL 이 내려갈 수 있던 문제, 닫히고 재사용된 팝업 파이프 핸들을 쓸 수 있던 문제, 설정 대화상자가 해제한 상태를 쓰던 문제 수정. `%APPDATA%\unim` 의 NULL DACL 을 읽기 전용 DACL 로 바꾸고, HWND 집합에서 사라진 창을 뺌
+- Windows 팝업 렌더러: Direct2D 장치 손실 때의 충돌(`RefCell` 이중 대여), 닫히고 재사용된 파이프 핸들로 역방향 채널을 쓰던 문제 수정. 실행 중에도 로그 파일을 돌려 씀
+- 위 수정의 후속 검토:
+  - Windows 팝업 렌더러: 역방향 채널 쓰기를 파이프 핸들 값 대신 연결 id 로 가려, 재사용된 핸들 번호가 닫힌 연결 몫의 글을 받지 않음
+  - Windows TSF: 읽기 직전에 연결이 닫히면 팝업 역방향 채널 읽기가 영영 멈추던 문제 수정
+  - Windows TSF 설정 대화상자: 단추가 띄운 메시지 상자가 열린 채로 대화상자를 닫으면 그 단추 처리 중에 대화상자 상태가 해제되던 문제 수정
+  - Windows TSF: 같은 인스턴스가 다시 활성화될 때 이전 활성화에서 남은 비밀번호 칸 모드를 초기화하고, 언어 표시줄 표시기가 강제 영문 모드를 따름
+  - 데몬: 사라진 컨텍스트의 늦은 포커스 이벤트가 마지막 포커스 컨텍스트를 바꾸지 않음
+  - XIM 서버: 연결 직후 죽은 클라이언트가 연결과 창을 남기지 않고, 정리 하나가 실패해도 나머지 정리를 건너뛰지 않음
+- Windows 음성: `stop` 없이 녹음이 버려져도 마이크 녹음 스레드와 이벤트 핸들을 놓음, stderr 돌리기에 실패하면 로그 핸들을 닫음. 설정 마법사와 음량 슬라이더의 COM 초기화 짝을 맞춤
 
-### Security
+### 보안
 
-- Daemon crash when an app reported a selection past the end of its surrounding text and then asked to register the selection to the user dictionary (any process on the session bus could stop the daemon this way)
-- Input contexts now answer only the connection that created them (and the popup service); another process on the session bus can no longer read or drive someone else's input context. Same for the IBus-compatible contexts
-- Password and PIN fields: surrounding text is no longer cached or sent over D-Bus (GTK 3/4, GNOME extension), the Hanja key no longer opens the emoji or Hanja popup, and Windows now applies password mode when UNIM is activated while a password field already has focus
-- Debug logs no longer record which key was typed (only control keys are named); the log directory is created 0700 and log files 0600
-- Windows popup and voice pipe clients check that the pipe server runs in the same session and connect at identification level
-- Daemon PID file and settings lock no longer fall back to the shared `/tmp` before the user's cache folder; `--replace` only stops a process named `unim-daemon` owned by the same user
-- `SetConfigYaml` rejects documents over 1 MiB; microphone names starting with `-` are not passed to `pactl`
-- IBus address file name can no longer leave `~/.config/ibus/bus/` through `WAYLAND_DISPLAY` or `DISPLAY`, and an address file without the UNIM marker is not deleted
-- Windows help opens only from the install folder or a UNIM executable folder, not from the host app folder; `taskkill.exe` and `explorer.exe` are run by absolute path
-- Windows popup renderer: a window message carrying a raw pointer (microphone list) replaced, render messages with more than 256 rows or columns ignored
-- Windows: UWP (AppContainer) apps can still read `%APPDATA%\unim` settings and layouts, but no longer the Hanja and AutoTypeFix user dictionaries, Hanja bookmarks, suppression words, recent emoji or crash markers. Inside UWP apps UNIM works without those records
-- Follow-up review of the fixes above:
-  - IBus portal (Flatpak) input contexts now also answer only the connection that created them; an engine context is rolled back when registering its IBus object fails
-  - The popup service may call another app's input context only for popup methods (Hanja/special-character candidates, select, cancel, page, bookmark) and only when it runs from the UNIM install; its own `org.atit.unim.Popup` interface answers only its popup windows and GNOME Shell, and stops relaying to a context after its popup hides
-  - Wayland frontend: surrounding text in password and PIN fields is no longer sent over D-Bus
-  - Debug logs no longer record Unicode keysyms, keypad characters or Qt scan codes; the Qt IM modules create the log folder and files readable only by the user; the GNOME extension's development probe no longer logs the length of password-field text
-  - Windows: the UWP read restriction is applied to a private file before its contents are written, and the crash-record folder is created and protected at startup
-  - Daemon `--replace` ignores PID files that point to another user's process and no longer stops daemons on other session buses
-- C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
+- 앱이 주변 글 끝을 넘는 선택 영역을 알린 뒤 그 선택을 사용자 사전에 등록하라고 하면 데몬이 죽던 문제 수정(세션 버스의 어느 프로세스든 이렇게 데몬을 멈출 수 있었음)
+- 입력 컨텍스트가 자기를 만든 연결(과 팝업 서비스)에만 응답. 세션 버스의 다른 프로세스가 남의 입력 컨텍스트를 읽거나 조작할 수 없음. IBus 호환 컨텍스트도 같음
+- 비밀번호·PIN 칸: 주변 글을 캐시하거나 D-Bus 로 보내지 않음(GTK 3/4, GNOME 확장), 한자 키로 이모지·한자 팝업이 열리지 않음. Windows 는 비밀번호 칸에 포커스가 있는 채로 UNIM 이 켜져도 비밀번호 모드를 적용
+- 디버그 로그에 어떤 키를 쳤는지 남기지 않음(제어 키 이름만). 로그 폴더는 0700, 로그 파일은 0600 으로 만듦
+- Windows 팝업·음성 파이프 클라이언트가 파이프 서버가 같은 세션에서 도는지 확인하고 식별(identification) 수준으로 연결
+- 데몬 PID 파일과 설정 잠금이 사용자 캐시 폴더보다 먼저 공용 `/tmp` 로 넘어가지 않음. `--replace` 는 같은 사용자의 `unim-daemon` 이름 프로세스만 멈춤
+- `SetConfigYaml` 이 1 MiB 넘는 문서를 거부. `-` 로 시작하는 마이크 이름은 `pactl` 에 넘기지 않음
+- IBus 주소 파일 이름이 `WAYLAND_DISPLAY`·`DISPLAY` 를 통해 `~/.config/ibus/bus/` 밖으로 나갈 수 없음. UNIM 표시가 없는 주소 파일은 지우지 않음
+- Windows 도움말은 설치 폴더나 UNIM 실행 파일 폴더에서만 열고 호스트 앱 폴더에서는 열지 않음. `taskkill.exe`·`explorer.exe` 는 절대 경로로 실행
+- Windows 팝업 렌더러: 날 포인터를 실어 나르던 창 메시지(마이크 목록)를 바꾸고, 행이나 열이 256개를 넘는 그리기 메시지는 무시
+- Windows: UWP(AppContainer) 앱은 `%APPDATA%\unim` 의 설정·자판은 계속 읽지만 한자·자동 오타 교정 사용자 사전, 한자 즐겨찾기, 억제 단어, 최근 이모지, 충돌 표시는 읽지 못함. UWP 앱 안에서는 이 기록 없이 동작
+- 위 수정의 후속 검토:
+  - IBus 포털(Flatpak) 입력 컨텍스트도 자기를 만든 연결에만 응답. IBus 객체 등록에 실패하면 엔진 컨텍스트를 되돌림
+  - 팝업 서비스는 UNIM 설치본에서 돌 때만, 팝업 메서드(한자·특수문자 후보, 선택, 취소, 쪽 넘김, 즐겨찾기)로만 다른 앱의 입력 컨텍스트를 부를 수 있음. 자기 `org.atit.unim.Popup` 인터페이스는 자기 팝업 창과 GNOME Shell 에만 응답하고, 팝업이 숨으면 그 컨텍스트로 중계하지 않음
+  - Wayland 프론트엔드: 비밀번호·PIN 칸의 주변 글을 D-Bus 로 보내지 않음
+  - 디버그 로그에 유니코드 keysym·키패드 글자·Qt 스캔 코드를 남기지 않음. Qt 입력 모듈은 로그 폴더와 파일을 사용자만 읽게 만들고, GNOME 확장의 개발용 탐침은 비밀번호 칸 글 길이를 남기지 않음
+  - Windows: 비공개 파일은 내용을 쓰기 전에 UWP 읽기 제한을 걸고, 충돌 기록 폴더는 시작할 때 만들어 보호
+  - 데몬 `--replace` 는 다른 사용자 프로세스를 가리키는 PID 파일을 무시하고, 다른 세션 버스의 데몬을 멈추지 않음
+- C API: `unim_popup_new_hanja`·`unim_popup_new_special` 이 NULL 포인터, 잘못된 UTF-8, 65536개 넘는 항목에 정의되지 않은 동작 대신 NULL 을 돌려줌
 
-### Known issues
+### 알려진 문제
 
-- On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
-- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
-- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
-- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
+- GNOME 48 이상에서 조합 중 키보드로 창을 바꾸면(Alt+Tab 등) 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). 마우스 클릭 전환은 정상
+- sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+- X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
+- Windows: 카카오톡·한글(한컴)·텔레그램처럼 옛 입력 방식(IMM32)으로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합 — 그 경로는 조합 중 글자를 한 자만 다룸
 
 ## [0.5.0] 2026-12-14
 
-### Added
+### 추가됨
 
-- Voice input (Linux and Windows) — speech is recognized on this computer only and typed into the focused field; audio is never sent to the internet. Optional package `unim-voice` (uses the GPU through Vulkan)
-  - Toggle with a hotkey (default `Ctrl+Shift+Insert` on both Linux and Windows; changeable in Settings), stop with `Esc` while listening (Linux: `unim-cli voice toggle|start|stop`; `unim-cli` is not shipped on Windows)
-  - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME, by the popup service on other X11/Wayland desktops, and by the popup renderer (`unim-popup-win`) on Windows with the same layout
-  - The gear window switches the microphone, microphone volume, start/stop beep and compute device right away
-  - Recognition models — Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB, for a graphics card) and Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB, for the CPU), both Apache-2.0. Download from Settings › Voice input (or `unim-cli voice model download` on Linux), after you review the source, license and size and agree. The model that fits this computer is recommended. Numbers are written as digits
-  - Recognition model choice (Linux: `unim-cli config set voice-model`; on Windows use the settings app. Values: auto, `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`; an unknown or old value is read as auto) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
-  - Typing or moving to another field while listening stops voice input and drops the segment still being processed (the "When you type during voice input" setting, or `voice-key-interrupt continue` on Linux, keeps listening). If you stop with Esc or the hotkey and then move to another field while the last segment is still being recognized, that segment is dropped instead of landing in the new field
-  - Looks at the character before the cursor so dictated text is not glued to the previous word
-  - Does not work in password and PIN fields (including Chromium password fields on Windows)
-  - On Windows it ships as a separate optional installer, `unim-voice-<ver>-x64.msi` (Vulkan build); the main UNIM MSI must be installed first, and the checksum is `SHA256SUMS-voice-msi`. `install.ps1` installs both with `$env:UNIM_VOICE='1'`
-  - The one-line install scripts ask whether to also install voice input before installing (default No; `--with-voice` / `--no-voice` on Linux and `UNIM_VOICE=1|0` on Windows skip the question)
-  - On Windows, when the microphone is blocked by Windows privacy settings, the voice bar shows a notice, and clicking it opens the Windows microphone privacy settings
-- Voice input runs on transcribe.cpp 0.6.0; building `unim-voice` needs Rust 1.82 or newer (the rest of the workspace still builds with 1.78)
-- D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)
+- 음성 입력 (리눅스·Windows) — 말한 내용을 이 컴퓨터 안에서만 인식해 입력 중인 칸에 넣는다. 소리를 인터넷으로 보내지 않는다. 선택 설치 패키지 `unim-voice` (GPU 는 Vulkan 으로 쓴다)
+  - 단축키로 켜고 끄기 (기본값은 리눅스·Windows 모두 `Ctrl+Shift+Insert` — 설정에서 바꿀 수 있다), 듣는 중 `Esc` 로 멈춤 (리눅스: `unim-cli voice toggle|start|stop`, Windows 에는 `unim-cli` 가 없다)
+  - 늘 떠 있는 작은 음성 막대(마이크·톱니 버튼) — 듣는 동안 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. GNOME 은 확장, 그 밖의 X11·Wayland 는 팝업 서비스가 그리고, Windows 는 팝업 렌더러(`unim-popup-win`)가 같은 구성으로 그린다
+  - 톱니 창에서 마이크·마이크 음량·켜고 끌 때 신호음·연산 장치를 바로 바꾼다
+  - 인식 모델 — Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB, 그래픽카드용)과 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB, CPU용), 둘 다 Apache-2.0. 설정 앱 「음성 입력」(리눅스는 `unim-cli voice model download` 도)에서 출처·라이선스·크기를 확인하고 동의한 뒤 받는다. 이 컴퓨터에 맞는 모델을 권장한다. 숫자는 아라비아 숫자로 적는다
+  - 인식 모델 선택 (리눅스 `unim-cli config set voice-model`, Windows 는 설정 앱: auto·`cohere-transcribe-2.0`·`cohere-transcribe-2.0-nano`, 알 수 없는 옛 값은 auto 로 읽는다)과 연산 장치 선택 (자동·GPU·CPU, `voice-backend`) — 자동은 내장 그래픽만 있으면 CPU 로 돌린다
+  - 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈추고 처리 중인 마지막 구간은 버린다 (설정 「음성 중 키를 치면」 또는 리눅스 `voice-key-interrupt continue` 로 계속 듣기). Esc·단축키로 끈 뒤 마지막 구간을 인식하는 동안 다른 칸으로 옮겨도 그 구간은 새 칸에 들어가지 않고 버려진다
+  - 받아쓴 글이 앞 글에 붙지 않게 커서 앞 글자를 보고 띄어 쓴다
+  - 비밀번호·PIN 칸에서는 동작하지 않는다 (Windows 의 크로미엄 계열 비밀번호 칸 포함)
+  - Windows 는 본 UNIM 과 별도의 선택 설치 파일 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)로 제공한다. 본 UNIM MSI 를 먼저 설치해야 하며 체크섬은 `SHA256SUMS-voice-msi`. `install.ps1` 은 `$env:UNIM_VOICE='1'` 로 함께 설치한다
+  - 한 줄 설치 스크립트가 설치 직전에 음성 입력도 함께 설치할지 묻는다 (기본 아니오. 리눅스 `--with-voice`/`--no-voice`, Windows `UNIM_VOICE=1|0` 은 묻지 않고 따른다)
+  - Windows 에서 마이크가 Windows 개인 정보 설정으로 막혀 있으면 음성 막대가 안내를 띄우고, 누르면 Windows 마이크 개인 정보 설정이 열린다
+- 음성 입력이 transcribe.cpp 0.6.0 을 쓴다. `unim-voice` 를 빌드하려면 Rust 1.82 이상이 필요하다(나머지 워크스페이스는 1.78 로 빌드된다)
+- 외부 입력원이 글자를 확정하는 D-Bus 메서드 `CommitExternalText` (조합 중인 글자를 먼저 확정한 뒤 넣는다)
 
-### Removed
+### 제거됨
 
-- The legacy GTK settings app `unim-settings-gtk` is removed. `unim-settings` (Slint) is now the only settings app on Linux and Windows.
+- 구 GTK 설정앱 `unim-settings-gtk` 를 제거했다. 이제 Linux·Windows 모두 `unim-settings`(Slint)가 유일한 설정앱이다.
 
-### Fixed
+### 수정됨
 
-- Windows: In Notepad and other standard apps, the syllable being composed showed no underline (a selection-like highlight in WPF)
-- Windows: In WPF apps, the composition underline stayed under a syllable after it was committed by switching windows
-- XIM: composing text was invisible in apps with transparent windows
-- XIM: pressing Shift on its own mid-composition broke the syllable (e.g. "갔" came out as "가ㅆ")
-- Shortcuts such as Ctrl+C, Ctrl+V and Ctrl+A pressed mid-composition committed the syllable but never reached the app; they now commit and then run (Linux)
-- Wayland (input-method protocol): the syllable being composed vanished when Enter or a shortcut was pressed
-- GNOME: composing text was invisible in Chromium-based apps when the same jamo was repeated (ㅋㅋ, ㅠㅠ)
-- GNOME 50: the panel icon logged an error on every event, and a left click to switch Korean/English also opened the menu
-- Running `unim-daemon --replace` on a different session bus stopped the real session's daemon
-- Custom layouts (`~/.config/unim/layouts/`) typed with 2-beolsik keys instead of their own key map; the key map, per-key rules and 3-beolsik flag now come from the layout file (including `inherits`)
-- Space, Enter, language switch and focus changes dropped part of an uncombinable run of standalone jamo being composed (e.g. "ㅋㅋ", or "ㅏㄱ" on 3-beolsik); the whole run is now committed as shown. Applies to every layout, in both syllable and word modes
-- 2-beolsik: standalone consonants typed after a final consonant were shown and committed in reverse order and the next vowel attached to the wrong one (`gksfx␣` gave "한ㅌㄹ", and `gksfxk` gave "한탈" instead of "한ㄹ타"); they now appear in typed order
-- 3-beolsik: an uncombinable vowel+final run (e.g. "ㅏㅅ") was silently dropped when the next key started a new syllable; it is now kept
-- Auto-correct switched English words to Korean while they were still being typed (e.g. "auth" of "author"); it now waits for the next key when the input looks like the start of an English word, and corrects it when you press Space if it still reads as Korean (e.g. `thro␣` → `소개 `). Complete English words are left alone, and Enter/Tab do not trigger a correction
-- Turning off a layout rule set (such as vowel_strict) in the settings did not affect per-key rules; the engine now also follows a layout's `/` key replacement (`context_alt.to`)
-- GTK3/GTK4: apps logged a Pango warning every time a composing syllable was committed
-- Windows: settings changed while in English mode did not apply until a later key
-- Windows: changing the settings or a layout file switched the current Korean mode back to English
-- Windows: with "all windows share Korean/English state" (the default `mode_sharing: Global`), newly opened and other apps did not follow the last Korean/English switch; each app kept its own
-- Auto-correct failed with 3-beolsik extended combinations (layout rule sets such as two-key final consonants); auto-correct now uses the same composition rules as typing
-- Keymap Studio: saved layouts apply immediately without restarting the daemon; it no longer overwrites other or built-in layout names, and asks before closing or switching with unsaved edits
-- Typing practice: correct keystroke counts for 3-beolsik Shift finals, Anmatae, 390 compound vowels (과 = `k/f`) and Latin letters; it no longer quits silently when the daemon is off, the clock stops when a session ends, and Tab no longer drops the syllable being composed
+- Windows: 메모장 등 표준 앱에서 조합 중인 음절에 밑줄이 보이지 않던(WPF에서는 선택한 것처럼 보이던) 문제 수정
+- Windows: WPF 등 앱에서 창 전환으로 조합이 끝난 뒤에도 확정된 음절 밑에 조합 밑줄이 남던 문제 수정
+- XIM: 투명한 창을 쓰는 앱에서 조합 중인 글자가 보이지 않던 문제 수정
+- XIM: 조합 중에 Shift 를 따로 누르면 글자가 끊겨 확정되던 문제 수정 (예: 「갔」이 「가ㅆ」으로)
+- 조합 중에 누른 Ctrl+C·Ctrl+V·Ctrl+A 같은 단축키가 글자만 확정하고 앱에는 전달되지 않던 문제 수정 — 이제 확정한 뒤 단축키도 실행됨 (Linux)
+- Wayland(입력기 프로토콜): 조합 중에 Enter 나 단축키를 누르면 조합 중이던 글자가 사라지던 문제 수정
+- GNOME: 크롬 계열 앱에서 같은 자모를 반복(ㅋㅋ·ㅠㅠ)할 때 조합 중인 글자가 보이지 않던 문제 수정
+- GNOME 50: 패널 아이콘이 이벤트마다 오류를 내고, 왼쪽 클릭으로 한/영을 바꿀 때 메뉴도 함께 열리던 문제 수정
+- 다른 세션 버스에서 `unim-daemon --replace` 를 실행하면 실제 세션의 데몬이 꺼지던 문제 수정
+- 직접 만든 자판(`~/.config/unim/layouts/`)이 내장 자판 키 배치 대신 두벌식 키로 입력되던 문제 수정 — 키 배치·키별 규칙·세벌식 여부를 자판 파일에서 읽음(`inherits` 포함)
+- 합쳐지지 않는 낱자 자모열(예: 「ㅋㅋ」, 세벌식의 「ㅏㄱ」)을 조합 중일 때 스페이스·Enter·한영 전환·포커스 이동을 하면 일부만 남거나 사라지던 문제 수정 — 보이던 그대로 전부 확정. 모든 자판, 음절·단어 단위 확정 모두 해당
+- 두벌식에서 받침 뒤에 안 붙는 자음을 이어 치면 거꾸로 보이고 확정되며 뒤따르는 모음이 엉뚱한 자음에 붙던 문제 수정(`gksfx␣` 가 「한ㅌㄹ」, `gksfxk` 가 「한ㄹ타」 아닌 「한탈」) — 친 순서대로 표시
+- 세벌식에서 합쳐지지 않는 모음+받침 낱자열(예: 「ㅏㅅ」)이 다음 키로 새 음절이 시작될 때 말없이 사라지던 문제 수정
+- 자동 교정이 영어 단어를 치는 도중(예: author 의 「auth」)에 한글로 바꾸던 문제 수정 — 영어 단어의 앞부분처럼 보이면 다음 키까지 기다리고, 스페이스를 누르면 그때 한글로 읽히는 경우 교정(예: `thro␣` → `소개 `). 완전한 영어 단어는 그대로 두며 Enter·Tab 은 교정을 일으키지 않음
+- 설정에서 자판 규칙(vowel_strict 등)을 꺼도 키별 규칙에는 반영되지 않던 문제 수정. 자판 파일의 `/` 키 대체 자모(`context_alt.to`)를 엔진이 따름
+- GTK3·GTK4: 조합 중 글자를 확정할 때마다 앱 로그에 Pango 경고가 찍히던 문제 수정
+- Windows: 영문 모드에서 바꾼 설정이 첫 단어부터 반영되지 않던 문제 수정
+- Windows: 설정이나 자판 파일을 바꾸면 쓰던 한글 모드가 영문으로 떨어지던 문제 수정
+- Windows: 「모든 창이 한/영 상태 공유」(기본값 `mode_sharing: Global`)인데도 새로 연 앱이나 다른 앱이 마지막 한/영 전환을 따르지 않고 앱마다 제각각이던 문제 수정
+- 세벌식 확장 조합(순아래 받침 등 자판 규칙)을 켜면 자동 교정이 실패하던 문제 수정 — 자동 교정이 실제 입력과 같은 조합 규칙을 씀
+- 자판 편집기: 저장한 자판이 데몬 재시작 없이 바로 반영됨. 다른 자판·내장 자판 이름을 덮어쓰지 않고, 저장하지 않은 편집이 있으면 닫기·전환 전에 물음
+- 타자 연습: 세벌식 Shift 받침·안마태·390 겹모음(과=`k/f`) 타수와 영문 타수 계산 수정. 데몬이 꺼져 있을 때 설명 없이 꺼지던 문제, 끝난 뒤에도 시계가 가던 문제, 조합 중 Tab 으로 글자가 사라지던 문제 수정
 
-### Known issues
+### 알려진 문제
 
-- Windows: "all windows share Korean/English state" (the default) does not apply to sandboxed Microsoft Store (UWP) apps; they keep their own Korean/English state
-- Windows: apps that were already running when you first installed the voice MSI do not receive dictated text (they remember "voice not installed" until restarted), and after updating the main UNIM MSI, running apps keep the old TSF DLL. Restart those apps, or sign out and back in, or reboot
-- The recognition model can only be changed in Settings and the CLI (not in the tray menu, the GNOME extension's gear window, or the Windows voice bar's gear panel; on Windows use the settings app's Voice Input card)
+- Windows: 「모든 창이 한/영 상태 공유」(기본값)가 Microsoft Store(UWP) 같은 샌드박스 앱에는 적용되지 않는다. 그런 앱은 자기 한/영 상태를 따로 유지한다
+- Windows: 음성 MSI 를 처음 설치할 때 이미 실행 중이던 앱에는 음성 글자가 들어가지 않는다 (앱을 다시 켜기 전까지 "음성 입력 미설치" 로 기억한다). 본 UNIM MSI 를 업데이트한 뒤에도 실행 중이던 앱은 옛 TSF DLL 을 계속 쓴다. 그 앱을 다시 켜거나 로그아웃 후 다시 로그인하거나 재부팅하면 해결된다
+- 인식 모델은 설정 앱과 CLI 에서만 바꿀 수 있다 (트레이 메뉴·GNOME 확장의 톱니 창·Windows 음성 막대의 톱니 패널에는 없다. Windows 는 설정 앱 「음성 입력」 카드에서 바꾼다)
 
 
 ## [0.4.5] 2026-11-20
 
-### Added
+### 추가됨
 
-- Hanja conversion of the word just typed (e.g. 대한민국) and of a Hangul word selected in the app, in one step (selection conversion on GTK4, Qt, GNOME, Wayland and Windows)
-- Hanja output format setting — choose 漢字, 한자(漢字) or 漢字(한자) ([Settings] › [Hanja Output Format], `unim-cli config set hanja-output-format`)
-- Per-character meanings shown for multi-syllable hanja candidates
-- Hanja conversion of the word under the cursor — put the cursor anywhere in an already typed Hangul word (start, middle or end) and press the hanja key, no selection needed (GTK and Qt apps connected through the UNIM input method modules; GTK, Qt, Chromium-based apps and LibreOffice through the GNOME (Wayland) extension; Windows TSF apps. Firefox on GNOME falls back to the emoji popup)
-- Windows: hanja conversion in legacy (IMM32) apps — the word just typed converts as a whole word, and in Qt apps such as Telegram the word under the cursor or a selection converts too (whole space-separated chunks found in the dictionary)
-- Hanja user dictionary — register names, organisations and technical terms missing from the built-in dictionary as "Hangul → Hanja (+ meaning)"; they come first among the hanja candidates (after favourites) and work for the word just typed, selections and the word under the cursor. Edits apply from the next hanja key ([Settings] › [Hanja User Dictionary], `unim-cli dict hanja add 서기현 徐基鉉`)
-- Status notifications (toasts) for easy-to-miss input method events such as an automatic correction, entering a password field or a blocked Korean/English toggle (Linux and Windows, [Settings] › [Notifications], `unim-cli config set notify-enabled` and friends)
+- 한자 변환에서 방금 입력한 단어(예: 대한민국)와 앱에서 선택한 한글 단어를 한 번에 한자 단어로 바꾸는 기능 지원 (단어 선택 변환은 GTK4·Qt·GNOME·Wayland·Windows)
+- 한자 확정 문자열 형식 설정 추가 — 漢字, 한자(漢字), 漢字(한자) 중 선택 ([설정] › [한자 출력 형식], `unim-cli config set hanja-output-format`)
+- 한자 팝업의 두 글자 이상 후보에 글자별 뜻 표시
+- 커서가 걸친 단어 한자 변환 — 이미 쓴 한글 단어의 처음·가운데·끝 어디에든 커서를 두고 한자 키를 누르면, 선택하지 않아도 그 단어를 한자로 바꾼다 (UNIM 입력기 모듈로 연결된 GTK·Qt 앱, GNOME(Wayland) 확장을 거치는 GTK·Qt·크롬 계열·LibreOffice, Windows TSF 앱. GNOME 의 Firefox 는 이모지로 막아 둠)
+- Windows: 옛 입력 방식(IMM32) 앱의 한자 변환 — 방금 입력한 단어를 단어째 바꾸고, 텔레그램 같은 Qt 앱에서는 커서가 걸친 단어와 선택도 바꾼다 (띄어쓰기로 나뉜 덩어리 전체가 사전 단어일 때)
+- 한자 사용자 사전 — 내장 사전에 없는 이름·기관명·전문 용어를 「한글 → 한자(+뜻)」로 등록하면 한자 후보 맨 앞(즐겨찾기 다음)에 뜨고, 입력 중인 단어·선택·커서가 걸친 단어 변환에도 쓰인다. 고친 내용은 다음 한자 키부터 바로 반영 ([설정] › [한자 사용자 사전], `unim-cli dict hanja add 서기현 徐基鉉`)
+- 상황 알림(토스트) — 자동 교정됨, 비밀번호 칸 진입, 한/영 전환 막힘처럼 지나치기 쉬운 입력기 상황을 짧은 알림으로 알려 준다 (리눅스·Windows, [설정] › [알림], `unim-cli config set notify-enabled` 등)
 
-### Changed
+### 달라진 점
 
-- The Korean/English and auto-correction toggle beeps now differ in pitch and count — Korean/on plays two high beeps, English/off one low beep
-- Logs no longer record the text you type (lengths only)
-- The auto-correction "User Dictionary" is now called "Auto-correction Dictionary" to tell it apart from the Hanja User Dictionary (file and `unim-cli dict user-dict` unchanged)
-- Hanja conversion of the word under the cursor is now on by default on GNOME
-- Windows: legacy (IMM32) apps always commit per syllable, even with word-unit commit turned on — word-unit commit broke the app's first composition there
+- 한/영 전환·자동 교정 토글 소리 알림을 높낮이와 횟수로 구분 — 한글·켜짐은 높은 음 2번, 영문·꺼짐은 낮은 음 1번
+- 로그에 입력한 글자를 남기지 않도록 정리 (길이만 기록)
+- 자동 교정의 「사용자 사전」을 「자동 교정 사전」으로 이름만 바꿈 (한자 사용자 사전과 구별 — 파일·`unim-cli dict user-dict` 명령은 그대로)
+- GNOME 에서 커서가 걸친 단어 한자 변환을 기본으로 켬
+- Windows: 옛 입력 방식(IMM32) 앱에서는 단어 단위 입력을 켜 두어도 늘 글자(음절) 단위로 확정 — 단어 단위 확정이 그 앱들의 첫 조합을 끊었다
 
-### Fixed
+### 수정됨
 
-- Fixed syllables composed before the target being lost when cancelling the hanja popup or converting only the last syllable in word commit mode
-- Fixed the selection being erased when pressing the hanja key or the Korean/English toggle with text selected on GTK4 and Qt apps
-- Windows: fixed the next keystroke being handled as popup navigation after focus briefly moved away while the hanja popup was open
-- Fixed password fields losing their password status after an input method reset (e.g. clicking in the field), which re-enabled automatic correction and dropped the forced English mode
-- GNOME: fixed selected text being erased in GTK4 apps (Text Editor and others) when the hanja key opened the emoji popup over a selection
-- Fixed Korean/English toggling stalling and keys leaking to the app after long sessions with the global mode share (input contexts of closed apps are now reclaimed too)
-- Fixed the daemon loading a fresh copy of the hanja dictionary for every input field, which made its memory use grow sharply
-- Fixed the auto-correction dictionary and suppression-word files being wiped when a hand edit broke their format: they were read as empty lists and the next save (settings, CLI or the automatic suppression learning) overwrote them. A broken file is now left untouched and reported with its path, and can be archived to start fresh
-- Fixed deleting an auto-correction dictionary or suppression word in the settings window removing a different word when the CLI had changed the list in the meantime
-- Windows: fixed the last composed Hangul syllable being committed again when moving the cursor with the mouse in Chrome
-- Fixed letter keys on the home row being swallowed while the hanja or symbol popup was open — like other keys the popup does not use, they now close it and are typed
-- Windows: fixed text being duplicated when clicking inside the same field during composition in word commit mode (Chrome, Notepad, Word)
-- Windows: fixed the first characters typed being garbled or lost in Telegram and similar legacy apps and in the UNIM settings window
-- Windows Word: fixed the space typed right after an English word being lost, and English auto-correction missing words typed with layout keys such as the 3-beolsik number row
-- Windows: fixed a hanja key changed in the settings (e.g. to `F3`) not working in apps that check keys in advance, such as the UNIM settings window
+- 단어 확정 모드에서 한자 팝업을 취소하거나 마지막 음절만 변환하면 앞에 조합해 둔 글자가 사라지던 문제 수정
+- GTK4·Qt 앱에서 텍스트를 선택한 채 한자 키나 한/영 전환키를 누르면 선택한 텍스트가 지워지던 문제 수정
+- Windows: 한자 팝업이 열린 채 포커스가 잠깐 바뀐 뒤 다음 키 입력이 팝업 조작으로 처리되던 문제 수정
+- 비밀번호 칸을 클릭하는 등 입력기가 초기화되면 비밀번호 칸 판정이 풀려, 자동 교정·영문 강제가 다시 동작하던 문제 수정
+- GNOME: 글자를 선택한 채 한자 키를 눌러 이모지 팝업이 뜨면 GTK4 앱(Text Editor 등)에서 선택한 글자가 지워지던 문제 수정
+- 한/영 공유가 「전역」일 때 앱을 오래 쓰면 한/영 전환이 멈칫하고 키가 앱으로 새던 문제 수정 (닫힌 앱의 입력 컨텍스트도 회수)
+- 데몬이 입력 칸마다 한자 사전을 새로 읽어 메모리가 크게 늘던 문제 수정
+- 자동 교정 사전·교정 억제 단어 파일을 손으로 고치다 형식이 깨지면 빈 목록으로 읽혀, 다음 저장(설정 창·CLI·억제 단어 자동 학습) 때 등록한 단어가 모두 지워질 수 있던 문제 수정 — 이제 깨진 파일은 건드리지 않고 경로와 함께 알리며, 원할 때 보관하고 새로 시작한다
+- 설정 창에서 자동 교정 사전·억제 단어를 지울 때, 그 사이 CLI 로 목록이 바뀌었으면 다른 단어가 지워질 수 있던 문제 수정
+- Windows: 크롬에서 한글을 입력한 뒤 마우스로 커서를 옮기면 마지막 조합 글자가 한 번 더 입력되던 문제 수정
+- 한자·특수문자 팝업이 열린 채 홈 행 글자 키를 누르면 키가 사라지던 문제 수정 — 팝업이 쓰지 않는 다른 키처럼 팝업을 닫고 그 글자를 입력한다
+- Windows: 단어 확정 모드에서 조합 중 같은 입력란을 클릭하면 글자가 겹쳐 들어가던 문제 수정 (크롬·메모장·Word)
+- Windows: 텔레그램 등 옛 입력 방식 앱과 UNIM 설정 창에서 처음 친 글자가 깨지거나 사라지던 문제 수정
+- Windows Word: 영어 단어 바로 뒤에 친 공백이 사라지던 문제와, 세벌식 숫자 줄처럼 자판 낱자 키로 친 영어 단어가 자동 교정되지 않던 문제 수정
+- Windows: 설정에서 한자 키를 바꾸면(예: `F3`) UNIM 설정 창처럼 키를 미리 확인하는 앱에서 한자 변환이 안 되던 문제 수정
 
-### Known limitations
+### 알려진 한계
 
-- Converting a word you already wrote (word under the cursor, selection) needs the app to report the surrounding text. Legacy input method protocols do not, so there only the word just typed converts and the hanja key otherwise opens the emoji popup (no text changes): Windows legacy (IMM32) apps other than Qt apps, Linux XIM apps, terminals and Chromium/Electron apps on X11. Pure Wayland compositors (KDE, Sway, …) do not support the word under the cursor yet. Help is wanted — see "Known limitations and help wanted" in the README
-- Windows Qt apps (Telegram, etc.): only a whole space-separated chunk converts (not `학교에서`), the cursor ends up at the end of the word, the word is retyped once to clear the selection (it appears in the app's undo history), the retyped word takes the formatting the app gives new input, nothing converts with the cursor after a space, and closing the popup by clicking elsewhere can leave the word selected. Only Telegram has been measured
-- Windows: 32-bit apps (Hancom Office, KakaoTalk), Electron apps and consoles have not been checked yet
+- 이미 쓴 단어의 한자 변환(커서가 걸친 단어·선택)은 앱이 주변 글자를 입력기에 알려 줘야 된다. 옛 입력 방식은 알려 주지 않아, 그런 곳에서는 방금 입력한 단어만 바뀌고 그 밖에는 한자 키를 누르면 이모지가 뜬다(글자는 바뀌지 않는다): Windows 의 Qt 가 아닌 옛 입력 방식(IMM32) 앱, 리눅스 XIM 앱, 터미널, X11 의 크롬·Electron 앱. 순수 Wayland(KDE·Sway 등)는 커서가 걸친 단어를 아직 지원하지 않는다. 도움을 바란다 — README 「알려진 한계와 도움 요청」 참고
+- Windows Qt 앱(텔레그램 등): 띄어쓰기로 나뉜 덩어리 전체만 바꾸고(`학교에서` 는 안 됨), 바꾼 뒤 커서는 단어 끝에 있으며, 선택을 풀려고 단어를 한 번 다시 쳐 넣어 앱의 실행 취소 기록에 남고, 다시 쳐 넣은 단어는 앱이 새 입력에 주는 서식을 따르고, 커서가 공백 뒤에 있으면 바뀌지 않으며, 팝업을 다른 곳 클릭으로 닫으면 단어가 선택된 채 남을 수 있다. 실측한 Qt 앱은 텔레그램뿐이다
+- Windows: 32비트 앱(한컴오피스·카카오톡), Electron 앱, 콘솔은 아직 확인하지 못했다
 
 ## [0.4.4] 2026-09-21
 
-### Fixed
+### 수정됨
 
-- GNOME: fixed Hangul input stopping after the daemon restarts (package update, `unim-daemon --replace`), which previously required toggling the extension off and on
+- GNOME: 데몬이 다시 시작되면(패키지 업데이트, `unim-daemon --replace`) 한글 입력이 멈춰 확장을 껐다 켜야 하던 문제 수정
 
 ## [0.4.3] 2026-09-10
 
-### Fixed
+### 수정됨
 
-- Windows: the installer no longer launches the popup renderer during silent installs (`/qn`, winget), as required by winget automated validation; the install script still starts it itself
+- Windows: 무인 설치(`/qn`, winget)에서 설치기가 팝업 렌더러를 띄우지 않도록 변경 (winget 자동 검증 통과 요건, 설치 스크립트는 종전대로 직접 실행)
 
 ## [0.4.2] 2026-09-09
 
-### Added
+### 추가됨
 
-- Per-distribution release builds for six distributions (Ubuntu 24.04/26.04, Debian 13, Fedora 43/44, RHEL 10 family) with automatic detection and install in the install script (RHEL 10 family newly supported, requires the EPEL repository)
-- Static and dynamic build-time checks that the GNOME extension still works on a new Shell version (`make check-compat`)
-- Post-install verification that IM modules actually load and accept keystrokes on every per-distribution build (GTK3/4, Qt5/6, XIM, Windows MSI)
-- Removed the causes of antivirus false positives on the Windows build — embedded file version info, a CI pre-scan with Defender, and a code-signing pipeline
-- CI pre-builds and tests on the next Ubuntu LTS container ahead of its release
+- 여섯 배포판(우분투 24.04·26.04, Debian 13, 페도라 43·44, RHEL 10 계열)별 릴리스 빌드 제공, 설치 스크립트 자동 감지·설치 지원 (RHEL 10 계열 신규 지원, EPEL 저장소 필요)
+- 빌드 시 GNOME 확장이 새 셸 버전에서도 정상 동작하는지 정적·동적 검증 추가 (`make check-compat`)
+- 배포판별 빌드에 설치 후 IM 모듈 실제 로드·키 입력 동작 검증 추가 (GTK3/4·Qt5/6·XIM·Windows MSI)
+- Windows 배포 산출물의 백신 오탐(트로이목마 오인) 방지 — 파일 버전 정보 삽입, CI Defender 사전 검사, 코드 서명 파이프라인 도입
+- 다음 우분투 LTS 컨테이너에서 CI 사전 빌드·테스트 지원
 
-### Changed
+### 달라진 점
 
-- Moved `unim-cli config user-dict` and `config blacklist` to the top-level `unim-cli dict user-dict` and `dict blacklist` (old paths still work for now, with a notice)
-- `unim-cli dict` add/remove now accept several words at once, with a confirmation prompt when removing more than one (`-y` to skip)
+- `unim-cli config user-dict`·`config blacklist` 를 최상위 `unim-cli dict user-dict`·`dict blacklist` 로 이동 (옛 경로는 안내 메시지와 함께 당분간 동작)
+- `unim-cli dict` 의 단어 추가·제거에 여러 단어를 한 번에 지정 가능, 여러 개 제거 시 확인 질문 (`-y` 로 생략)
 
-### Fixed
+### 수정됨
 
-- Fixed Hangul input not working on GNOME Shell 50 (Ubuntu 26.04)
-- Fixed in-progress Hangul being invisible in sandboxed apps (Flatpak, Snap)
-- Fixed composition stalling in environments that fall back to GTK's `im-xim`, in-progress text now shown in a small window next to the caret instead
-- Fixed the composed syllable being lost or the composition breaking the instant settings are saved
-- Fixed the XIM server dying when an app closes, which used to block XIM input in every app afterward
-- Windows: fixed composite keys such as `Ctrl`+`B` not working while auto-English switching is active
-- Windows: added a one-click Explorer-restart fix for a missing tray menu after an update
-- Windows: fixed character keys not reaching browser shortcuts in Chrome and others when no editable field has focus
+- GNOME Shell 50(우분투 26.04)에서 한글 입력이 안 되던 문제 수정
+- 샌드박스 앱(Flatpak·Snap)에서 조합 중인 한글이 보이지 않던 문제 수정
+- GTK `im-xim` 폴백 환경에서 조합이 멈추던 문제 수정, 조합 중 글자를 커서 옆 별도 창에 표시
+- 설정 저장 순간 조합 중이던 글자가 사라지거나 조합이 끊기던 문제 수정
+- XIM 서버가 앱 종료 시 함께 죽어 이후 앱의 XIM 입력이 막히던 문제 수정
+- Windows: 자동 영문 전환 중 `Ctrl`+`B` 같은 합성키가 동작하지 않던 문제 수정
+- Windows: 갱신 후 트레이 메뉴가 안 보일 때 탐색기 재시작으로 즉시 복구하는 버튼 추가
+- Windows: 크롬 등에서 편집 칸에 포커스가 없을 때 문자키가 브라우저 단축키로 전달되지 않던 문제 수정
 
-### Known issues
+### 알려진 문제
 
-- The modifier combination that would not hold its latch mid-composition — resolved from GNOME 50 (Ubuntu 26.04) on, still present on earlier versions
-- Windows: the tray menu may not appear until you log in again right after a fresh install
+- 조합 도중 누른 수정자 조합이 래치를 유지하지 못하는 현상 — GNOME 50(우분투 26.04)부터 해소, 이전 버전은 잔존
+- Windows: 설치 직후 재로그인 전까지 트레이 메뉴 미표시 가능
 
 ## [0.4.1] 2026-08-16
 
-### Fixed
+### 수정됨
 
-- Republished the rpm packages — fixed a `MAKEFLAGS` handling bug in the jemalloc build script and a missing explicit `GuiPrivate` request on Qt 6.8+, verified with a build on Fedora 43
-- Fixed Sticky Keys combinations (`Ctrl`→`A`, etc.) failing intermittently on GNOME Wayland, along with selection commands like `Shift`+`Home` (fix lives in the GNOME extension, log out and back in to apply)
+- rpm 패키지 재게시 — jemalloc 빌드 스크립트의 `MAKEFLAGS` 처리 오류, Qt 6.8 이상 `GuiPrivate` 미명시 문제 수정, 페도라 43 빌드 확인
+- GNOME Wayland 고정키(Sticky Keys) 조합(`Ctrl`→`A` 등)이 간헐적으로 풀리던 문제 수정, `Shift`+`Home` 등 선택 조작도 함께 수정 (GNOME 확장 코드라 적용하려면 로그아웃 후 재로그인 필요)
 
-### Known issues
+### 알려진 문제
 
-- A modifier combination pressed mid-composition does not hold its latch, the composed text is committed first
-- In-progress Hangul is invisible in sandboxed apps (Flatpak, Snap)
-- Composition stalls in environments that go through GTK's `im-xim`
-- Windows: composite keys such as `Ctrl`+`B` do not fire while auto-English switching is active
-- Windows: the tray right-click menu does not appear after a fresh install or an update
+- 조합 도중 누른 수정자 조합이 래치를 유지하지 못함, 조합 중이던 글자가 먼저 커밋됨
+- 샌드박스 앱(Flatpak·Snap)에서 조합 중인 한글 미표시
+- GTK `im-xim` 환경에서 조합 멈춤
+- Windows: 자동 영문 전환 중 `Ctrl`+`B` 같은 합성키 미동작
+- Windows: 새로 설치·갱신 후 트레이 우클릭 메뉴 미표시
 
 ## [0.4.0] 2026-08-10
 
-Windows support on the same core as Linux, one-line install, and a shared settings window on both platforms
+Windows 지원(리눅스와 같은 코어)·한 줄 설치·두 플랫폼 공통 설정 창 도입 릴리스
 
-v0.4.0 tag published on 2026-07-19 withdrawn over an MSI release-gate failure (`guids.wxi` version mismatch, fixed in `65c66f8`); this entry is the valid v0.4.0
+2026-07-19 게시분 v0.4.0 태그는 MSI 릴리스 게이트 오류(`guids.wxi` 버전 불일치, `65c66f8`에서 수정)로 회수, 이 항목이 유효한 v0.4.0
 
-### Added
+### 추가됨
 
-- One-line install (`curl … | bash` on Linux, `irm … | iex` on Windows) with automatic distribution detection, SHA256 verification, and version pinning via `UNIM_VERSION`
-- First-run wizard that walks through setting the default input method on first login after install
-- Settings app rewritten from GTK4 to Slint, giving Linux and Windows the same window
-- Word-unit composition commit, selectable instead of syllable-unit (terminals, XIM, and chord layouts fall back to syllable units automatically)
-- Independent toggle shortcuts for AutoTypeFix all/forward/reverse (all-toggle defaults to `Shift+F8`)
-- Automatic password-field protection that switches to English mode and keeps keystrokes out of buffers, undo, and the learning dictionary
-- Modifier-combination triggers such as `Ctrl+B` for auto-English switching, with the trigger key still passed through to the app
-- Mode-switch beep on Korean/English toggle, can be turned off in settings
-- Auto-repeat suppression for the Korean/English toggle key and Korean-mode character keys, off by default
-- Keymap Studio and Typing Practice tools added (Linux)
-- Distinct icons and cleaned-up app IDs for the indicator, settings, Keymap Studio, and Typing Practice, plus an icon embedded in the Windows executable
+- 한 줄 설치 지원 (리눅스 `curl … | bash`, Windows `irm … | iex`) — 배포판 자동 감지·SHA256 검증, `UNIM_VERSION`으로 버전 고정 가능
+- 설치 후 첫 로그인 시 기본 입력기 지정 마법사 자동 실행 (최초 1회)
+- 설정 앱을 GTK4에서 Slint로 재작성, 리눅스·Windows 동일 화면 제공
+- 한글 조합 확정 단위를 음절 대신 단어로 선택 가능 (터미널·XIM·모아치기 자판은 자동으로 음절 단위 유지)
+- AutoTypeFix 전체/순방향/역방향 개별 토글 단축키 추가 (전체 토글 기본값 `Shift+F8`)
+- 비밀번호 입력란에서 자동 영문 전환 및 키 입력 기록(버퍼·실행취소·학습 사전) 차단 지원
+- 자동 영문 전환 트리거로 `Ctrl+B` 같은 수정자 조합 지원 (트리거 키는 그대로 앱에 전달)
+- 한/영 모드 전환 시 알림음 재생 기능 추가 (설정에서 끄기 가능)
+- 한/영 토글 키·한글 문자 키의 자동 반복(길게 누름) 무시 옵션 추가 (기본값 꺼짐)
+- 자판 편집 도구 자판 스튜디오와 타자 연습 도구 추가 (리눅스)
+- 인디케이터·설정·자판 스튜디오·타자 연습 전용 아이콘 및 앱 ID 정리, Windows 실행 파일 아이콘 적용
 
-### Changed
+### 달라진 점
 
-- Settings app split in two — the new Slint app takes over the `unim-settings` name, the previous GTK4 app is renamed `unim-settings-gtk` and ships alongside it
-- Reorganized into 11 deb packages — `unim-settings`, Keymap Studio, and Typing Practice split into new packages, the indicator, popup service, and legacy GTK dialog bundled into `unim-desktop`
-- Keymap Studio UI redesigned — the sidebar + two-tab layout became a header dropdown (Language › Source › Layout) plus four tabs
-- Layout list now enumerates registered profiles, so Ahnmatae and user layouts appear by name and the chord UI activates with them
-- GNOME extension tray and panel icons replaced with a monochrome SVG set, with a dedicated disabled-state icon
-- Invalid-shortcut save warnings extended from the AutoTypeFix toggle to the Korean/English toggle, hanja, and auto-English trigger keys, with save rejected when every entry is invalid
+- 설정 앱 이원화 — Slint 신규 앱이 `unim-settings` 이름을 승계, 기존 GTK4 앱은 `unim-settings-gtk`로 개명해 병행 배포
+- deb 패키지 11종으로 개편 — `unim-settings`·자판 스튜디오·타자 연습을 신규 패키지로 분리, 인디케이터·팝업·레거시 GTK 다이얼로그는 `unim-desktop`으로 통합
+- 자판 스튜디오 UI 재설계 — 좌측 사이드바 2탭 구성을 헤더 드롭다운(언어 › 출처 › 자판) + 4탭 구성으로 변경
+- 자판 목록을 등록된 프로필 기준으로 표시, 안마태·사용자 자판 이름 노출 및 모아치기 UI 자동 활성화
+- GNOME 확장 트레이·패널 아이콘을 단색 SVG 세트로 교체, 비활성 상태 전용 아이콘 추가
+- 잘못된 단축키 표기 저장 시 경고를 AutoTypeFix 토글 항목에서 한/영 전환·한자·자동 영문 트리거 키까지 확대, 전체 무효 시 저장 거부
 
-### Fixed
+### 수정됨
 
-- Fixed Help opening in an IDE instead of the default browser (bypassing the text/html default handler)
-- Fixed Right Alt Korean/English toggle not working, decision now made solely by the daemon
-- Fixed `Super` combinations (e.g. `Super+X`) not being recognized in the GTK/Qt input modules
-- Fixed every key being misread on pure Wayland (Sway, standalone Hyprland, etc.)
-- Fixed password-field auto-protection not working on GNOME Wayland
-- Fixed the next character showing up one keystroke late after a commit in XIM apps
-- Fixed clicking elsewhere in the field mid-composition committing the text at the click position (GNOME Wayland, XIM, Qt)
-- Fixed Enter mid-composition breaking the line before the character in XIM apps
-- Fixed shortcut fields suggesting keys that do not exist (`ScrollLock`, `Hangul`), replaced with working specs (`F10`, `Korean`, `Hanja`)
-- Logged and documented the reason word-mode falls back to syllable units in terminals
+- 도움말이 기본 브라우저 대신 IDE로 열리던 문제 수정 (text/html 기본 핸들러 우회)
+- 오른쪽 Alt 한/영 전환이 동작하지 않던 문제 수정, 판정을 데몬으로 일원화
+- GTK/Qt 입력 모듈에서 `Super` 조합(예: `Super+X`)이 인식되지 않던 문제 수정
+- 순수 Wayland 환경(Sway·단독 Hyprland 등)에서 모든 키가 잘못 인식되던 문제 수정
+- GNOME Wayland에서 비밀번호 필드 자동 보호가 동작하지 않던 문제 수정
+- XIM 앱에서 음절 확정 직후 다음 글자가 한 박자 늦게 보이던 문제 수정
+- 조합 중 입력란의 다른 위치를 클릭하면 글자가 클릭 지점에 확정되던 문제 수정 (GNOME Wayland·XIM·Qt)
+- XIM 앱에서 조합 중 Enter 입력 시 줄바꿈이 글자보다 먼저 반영되던 문제 수정
+- 단축키 입력란의 잘못된 예시(`ScrollLock`·`Hangul`) 안내를 유효한 표기(`F10`·`Korean`·`Hanja`)로 수정
+- 단어 단위 입력이 터미널 등에서 음절 단위로 자동 전환될 때의 원인을 로그와 설정 설명에 명시
 
 ### Windows
 
-- Consolidated the language bar, composition/candidate popups, and AutoTypeFix UI into a single `unim_tsf.dll`, removing the separate helper executable
-- Restored Hangul composition in inline-composition apps such as WezTerm and Telegram (CUAS-compliant)
-- Registered a 32-bit TSF (`unim_tsf32.dll`) for 32-bit apps such as KakaoTalk and Hancom, dropped the unnecessary IMM32 `.ime` registration
-- Exposed composition and candidate windows via TSF UIA/UILess, added auto-repeat suppression and screen-reader mode-switch notification
-- Tidied up the WiX 3.x MSI build chain (may reach the release a few minutes after the deb and rpm packages)
+- 언어바·조합/후보 팝업·AutoTypeFix UI를 `unim_tsf.dll` 하나로 통합, 별도 도우미 실행 파일 제거
+- WezTerm·텔레그램 등 인라인 조합 앱에서 한글 조합 복구 (CUAS 계약 준수)
+- 32비트 TSF(`unim_tsf32.dll`) 등록으로 카카오톡·한컴 등 32비트 앱 지원, 불필요한 IMM32 `.ime` 등록 폐기
+- 조합·후보 창 TSF UIA/UILess 노출, 자동 반복 억제 옵션·한/영 전환 화면 낭독기 통지 추가
+- WiX 3.x 기반 MSI 빌드 체인 정비 (deb·rpm보다 몇 분 늦게 첨부될 수 있음)
 
 ---
 
-### Known issues
+### 알려진 문제
 
-- This release carries no rpm packages, one-line install unavailable on Fedora and RHEL-family systems (fixed in [0.4.1](https://github.com/from104/unim/releases/tag/v0.4.1))
+- 이 릴리스에는 rpm 패키지 미포함, 페도라·RHEL 계열 한 줄 설치 불가 ([0.4.1](https://github.com/from104/unim/releases/tag/v0.4.1)에서 해결)
 
 ## [0.3.0] 2026-05-19
 
-Chord (simultaneous keystroke) input, a mouse-driven popup overhaul with bookmarks, a unified settings dialog, and Ahnmatae as the first built-in chord layout
+모아치기(동시 자모 입력)·팝업 마우스 조작 전면 개편·즐겨찾기(★)·단일 통합 설정 창·첫 빌트인 모아치기 자판 안마태 도입 릴리스
 
-### Added
+### 추가됨
 
-- Built-in one-hand chord three-beol keyboard Ahnmatae (Ahnmatae 2003)
-- Chord (simultaneous keystroke) input engine v4, chord window (ms) adjustable via slider in Settings → Keyboard (default 60 ms, 0 disables it)
-- Bidirectional jamo combine option added (off by default) — combines regardless of key-press order
-- Click-outside-to-close for hanja/special-character/emoji popups on GNOME
-- Mouse page navigation (◀/▶) buttons added to hanja/special-character/emoji popups
-- Hanja candidate bookmarks (★/☆), starred candidates surface at the top of the list on conversion
-- 9×9 expanded grid mode added to the hanja popup (toggled via ⊞/⊟ icon)
-- Vertical category tabs and shortcuts (A/S/D/F, etc.) added to the emoji popup
-- AutoTypeFix mis-correction learning blacklist added, register via right-click and manage in Settings → Suppression Words
-- rpm package build support added for Fedora, openSUSE, and RHEL-based distributions
+- 빌트인 한손 모아치기 세벌식 자판 안마태(Ahnmatae 2003) 추가
+- 모아치기(동시 자모 입력) 엔진 v4 추가, 설정 → 자판에서 동시 입력 시간(ms) 슬라이더 조정 가능 (기본 60ms, 0이면 비활성)
+- 자모 역순 결합 옵션 추가 (기본 꺼짐) — 초·중·종성 입력 순서에 관계없이 결합
+- GNOME 환경에서 한자·특수문자·이모지 팝업 바깥 클릭으로 닫기 지원
+- 한자·특수문자·이모지 팝업에 마우스 페이지 이동(◀/▶) 버튼 추가
+- 한자 후보 즐겨찾기(★/☆) 기능 추가, 변환 시 즐겨찾기 후보를 목록 상단에 노출
+- 한자 팝업에 9×9 확장 격자 모드 추가 (⊞/⊟ 아이콘으로 전환)
+- 이모지 팝업에 세로 카테고리 탭과 단축키(A/S/D/F 등) 추가
+- AutoTypeFix 오교정 학습 블랙리스트 추가, 우클릭으로 등록하고 설정 → 억제 단어에서 관리
+- Fedora·openSUSE·RHEL 계열용 rpm 패키지 빌드 지원 추가
 
-### Changed
+### 달라진 점
 
-- Merged the separate GTK and Qt settings windows into a single GTK4 + libadwaita settings window (`unim-settings`)
-- Split the tray icon into its own process (`unim-indicator`), independent from the settings window
-- Split hanja/special-character/emoji popup rendering into a separate background service (`unim-popup-service`), auto-starts on first use
-- Changed numeric settings inputs to sliders with tick marks
-- Added clearer descriptions and recommended values to every settings item
-- Removed the emoji-popup enable/disable setting, now always available via the hanja key while not composing Hangul
-- Changed the chord window's upper bound to 200 ms and its default to 60 ms
+- GTK·Qt로 나뉘어 있던 설정 창을 GTK4 + libadwaita 기반 단일 설정 창(`unim-settings`)으로 통합
+- 트레이 아이콘을 별도 프로세스(`unim-indicator`)로 분리, 설정 창과 독립적으로 종료·실행 가능
+- 한자·특수문자·이모지 팝업 렌더링을 별도 백그라운드 서비스(`unim-popup-service`)로 분리, 첫 사용 시 자동 시작
+- 설정 화면의 숫자 입력을 슬라이더 + 눈금 방식으로 변경
+- 설정 화면 전 항목에 구체적인 설명·권장값 안내 추가
+- 이모지 팝업 사용 여부 설정 항목 제거, 한글 비조합 중 한자 키로 항상 사용 가능
+- 모아치기 동시 입력 시간 상한을 200ms로, 기본값을 60ms로 변경
 
-### Fixed
+### 수정됨
 
-- Fixed the next jamo's preedit showing up one frame late right after committing a syllable in XIM environments (XTerm, WezTerm, and other OVER-THE-SPOT apps)
+- XIM 환경(XTerm·WezTerm 등 OVER-THE-SPOT)에서 음절 확정 직후 다음 자모가 한 프레임 늦게 보이던 문제 수정
 
-### Removed
+### 제거됨
 
-- Removed the Qwerty Sebeolsik (`ko_3bul_qwerty`) built-in layout, a reference JSON can still be registered as a user layout if needed
-- Removed the Qt settings window (`unim-gui-qt`), GTK4 `unim-settings` is now the single settings window
+- 빌트인 자판에서 쿼티형 세벌식(`ko_3bul_qwerty`) 제거, 필요 시 참고용 JSON을 사용자 자판으로 등록 가능
+- Qt 설정 창(`unim-gui-qt`) 제거, GTK4 `unim-settings`로 단일화
 
-### Upgrade notes
+### 업그레이드 안내
 
-- Upgrading from 0.2.0 keeps your settings file and user layouts as-is, no manual migration needed
-- `unim-gui-qt` users need to switch to `unim-settings` and `unim-popup-service`
-- `ko_3bul_qwerty` users need to reselect a layout in Settings → Keyboard (no automatic migration)
-- User layout JSON created in 0.1.x (v0 format) needs converting to the v1 format
+- 0.2.0에서 업그레이드 시 설정 파일·사용자 자판 그대로 유지, 별도 마이그레이션 불필요
+- `unim-gui-qt` 사용자는 `unim-settings`·`unim-popup-service`로 전환 필요
+- `ko_3bul_qwerty` 사용자는 설정 → 자판에서 자판 재선택 필요 (자동 이전 안 됨)
+- 0.1.x에서 만든 v0 형식 사용자 자판 JSON은 v1 형식으로 변환 필요
 
-### Known issues
+### 알려진 문제
 
-- Hanja/special-character/emoji popups do not appear on KDE Plasma 5.x Wayland (missing `gtk4-layer-shell` library, use an X11 session or GNOME instead)
-- Insufficient verification on KDE Plasma 6 Wayland, Sway, Hyprland, river, and other standalone Wayland compositors, popup placement and focus handover may regress
-- Some rare ON-THE-SPOT XIM apps may miss one frame of the next jamo's preedit right after committing a syllable
+- KDE Plasma 5.x Wayland에서 한자·특수문자·이모지 팝업 미표시 (`gtk4-layer-shell` 라이브러리 부재, X11 세션 또는 GNOME 사용 권장)
+- KDE Plasma 6 Wayland·Sway·Hyprland·river 등 단독 Wayland 컴포지터 검증 미비, 팝업 위치·포커스 전환 회귀 가능
+- 일부 드문 XIM ON-THE-SPOT 앱에서 음절 확정 직후 다음 자모 preedit 한 프레임 누락 가능
 
 ## [0.2.0] 2026-04-26
 
-### Added
+### 추가됨
 
-- Custom keyboard layout profiles (JSON) added, with live hot-reload
-- Layout profile inheritance (`inherits`) and rule-set options added, rule sets individually toggleable in the settings screen
-- `unim-cli config layout` subcommand added (`list`/`describe`/`validate`)
-- Added the Qwerty Sebeolsik (`ko_3bul_qwerty`) built-in layout
-- Automatic detection and learning suppression (blacklist) for AutoTypeFix mis-corrections, confirm/deactivate/manage in Settings → Suppression Words
-- 9×9 expanded grid mode added to the hanja popup (toggled with the Period key, ⊞/⊟ icon)
-- Hanja candidate bookmarks (☆/★) added, synced live across open popups
-- Reverse AutoTypeFix user dictionary registration added (register selected text via shortcut, manage in the GUI)
-- Auto Korean → English switching on configurable trigger characters (e.g. `:`, `/`) added
-- Emoji popup (`Super`+`.`) added — category tabs, search, and recent-use favorites
+- 사용자 정의 자판 프로필(JSON) 추가, 실시간 핫리로드 지원
+- 자판 프로필 상속(inherits)·룰셋 옵션 지원, 설정 화면에서 룰셋 개별 토글 가능
+- `unim-cli config layout` 서브커맨드 추가 (`list`/`describe`/`validate`)
+- 빌트인 자판에 쿼티형 세벌식(`ko_3bul_qwerty`) 추가
+- AutoTypeFix 오교정 자동 감지 및 학습 억제(블랙리스트) 기능 추가, 설정 → 억제 단어에서 확정·비활성화·관리 가능
+- 한자 팝업에 9×9 확장 격자 모드 추가 (Period 키로 전환, ⊞/⊟ 아이콘 표시)
+- 한자 후보 즐겨찾기(☆/★) 기능 추가, 여러 팝업 간 실시간 동기화
+- 역방향 AutoTypeFix 학습용 사용자 사전 등록 기능 추가 (선택 영역을 단축키로 등록, GUI에서 관리)
+- 지정한 트리거 문자(`:`, `/` 등)에서 한글 → 영어 자동 전환 지원 추가
+- 이모지 팝업(`Super`+`.`) 추가 — 카테고리 탭·검색·최근 사용 즐겨찾기 지원
 
-### Changed
+### 변경됨
 
-- Korean layout setting changed from a fixed enum to a free-form string, existing `config.yaml` values auto-normalized
-- English layout setting changed the same way, existing values auto-normalized
-- Relaxed the reverse-AutoTypeFix mis-correction suppression detection condition for more accurate results
-- Fixed how the reverse-AutoTypeFix suppression list stores its key, so intended words are suppressed correctly
-- Moved AutoTypeFix blacklist registration from rollback-detection time to retrigger time, reducing false positives
-- Unified the config CLI under `unim-cli config`
+- 한글 자판 설정값이 고정 목록 대신 자유 문자열로 변경, 기존 `config.yaml` 값 자동 변환
+- 영문 자판 설정값도 동일하게 자유 문자열로 변경, 기존 값 자동 변환
+- 역방향 AutoTypeFix 오교정 억제 감지 조건 완화로 더 정확하게 동작
+- 역방향 AutoTypeFix 억제 목록 저장 방식 수정으로 의도한 단어가 정상적으로 억제되도록 개선
+- AutoTypeFix 블랙리스트 등록 시점을 롤백 감지 시점에서 재시도 시점으로 변경, 오탐 감소
+- 설정 CLI를 `unim-cli config`로 일원화
 
-### Fixed
+### 고쳐짐
 
-- Fixed Space being dropped in English mode (e.g. in gedit)
-- Fixed characters being committed twice on input-field focus-out (e.g. "늘" typed twice)
-- Changed the AutoTypeFix suppression expiry unit from days to hours (1–12 hours)
-- Added reverse-AutoTypeFix support for gedit and gnome-text-editor
-- Fixed keystrokes locking up in GTK3/4 apps (including terminals) when composition ended
-- Reimplemented XIM AutoTypeFix so multi-character corrections work correctly (a Chrome mid-composition edge case remains)
+- 영어 모드에서 Space가 누락되던 문제 수정 (gedit 등)
+- 입력란 포커스 아웃 시 글자가 중복 커밋되던 문제 수정 (예: "늘"이 두 번 입력)
+- AutoTypeFix 억제 유효기간 단위를 일에서 시간으로 변경 (1~12시간)
+- gedit·gnome-text-editor에서도 역방향 AutoTypeFix 동작하도록 지원 추가
+- GTK3/4 앱(터미널 포함)에서 조합 종료 시 키 입력이 잠기던 문제 수정
+- XIM 앱에서 여러 글자 AutoTypeFix 교정이 정상 동작하도록 재구현 (Chrome 조합 중 예외 케이스 잔존)
 
-## [0.1.0] 2026-04-21 — Initial Release
+## [0.1.0] 2026-04-21 — 첫 정식 릴리스
 
-First official release of UNIM (Universal Next-generation Input Method) — a Korean IME engine redesigned from scratch in Rust; components listed below
+UNIM(Universal Next-generation Input Method) 첫 정식 릴리스 — 한국어 입력기 엔진을 처음부터 Rust로 재설계, 컴포넌트 구성은 아래 참조
 
-### Added — Engine Core
+### 추가됨 — 엔진 코어
 
-- Pure Rust Hangul engine added (2-bul / 3-bul 390 / 3-bul 391 composition and decomposition, zero UI/platform dependencies)
-- DBus daemon architecture added (`unim-daemon` + `unim-dbus`, service name `org.atit.unim.InputMethod`)
-- C API wrapper (`unim-capi` / `libunim_capi`) added for C/C++ frontends
-- Unified CLI (`unim-cli`) added (Korean↔English converter plus a `config` subcommand)
+- 순수 Rust 한글 엔진 추가 (2벌식·3벌식 390/391 조합·분해, UI·플랫폼 의존성 없음)
+- DBus 데몬 아키텍처 추가 (`unim-daemon`+`unim-dbus`, 서비스명 `org.atit.unim.InputMethod`)
+- C API 래퍼(`unim-capi`/`libunim_capi`) 추가로 C/C++ 프런트엔드 지원
+- 통합 CLI(`unim-cli`) 추가 (한↔영 변환 및 `config` 서브커맨드)
 
-### Added — Frontends
+### 추가됨 — 프런트엔드
 
-- GTK3/GTK4 input method modules added
-- Qt5/Qt6 platform input context plugins added
-- XIM frontend added (Over-The-Spot Preedit support, verified against the X11R7.6 XIM specification)
-- Wayland frontend added (`input-method-v2` + `virtual-keyboard-v1`, foundational KDE Plasma support, hanja/special-character popup integration)
-- GNOME Shell extension added (layout conversion shortcuts, terminal-aware paste mode, etc.)
+- GTK3/GTK4 입력기 모듈 추가
+- Qt5/Qt6 플랫폼 입력 컨텍스트 플러그인 추가
+- XIM 프런트엔드 추가 (Over-The-Spot Preedit 지원, X11R7.6 XIM 명세 적합성 검증)
+- Wayland 프런트엔드 추가 (`input-method-v2`+`virtual-keyboard-v1`, KDE Plasma 기초 지원, 한자/특수문자 팝업 통합)
+- GNOME Shell 확장 추가 (자판 전환 단축키, 터미널 인식 붙여넣기 모드 등)
 
-### Added — GUI
+### 추가됨 — GUI
 
-- GTK4/libadwaita settings dialog (`unim-gui-gtk`) added (tray icon, hanja/special-character popups included)
-- Qt6 alternative settings GUI (`unim-gui-qt`) added
-- System im-config tool integration added
+- GTK4/libadwaita 설정 다이얼로그(`unim-gui-gtk`) 추가 (트레이 아이콘, 한자/특수문자 팝업 포함)
+- Qt6 대체 설정 GUI(`unim-gui-qt`) 추가
+- 시스템 im-config 도구 연동 지원 추가
 
-### Added — Features
+### 추가됨 — 기능
 
-- Korean layouts: 2-bul and 3-bul (390/391/no-shift) built-ins
-- AutoTypeFix (automatic Korean↔English typo correction), forward and reverse, supported on XIM/GTK/Qt/GNOME
-- Hanja conversion popup added (search, pagination, index-key navigation)
-- Special-character/emoji search popup added
-- Per-application input-mode auto-switching rules added
+- 한글 자판 2벌식·3벌식(390/391/노시프트) 빌트인 지원
+- AutoTypeFix(자동 한↔영 오타 교정) 순방향·역방향 지원 (XIM/GTK/Qt/GNOME)
+- 한자 변환 팝업 추가 (검색·페이지 이동·색인 키 이동)
+- 특수문자·이모지 검색 팝업 추가
+- 앱별 입력 모드 자동 전환 규칙 추가
 
-### Added — Packaging & Documentation
+### 추가됨 — 패키징 및 문서
 
-- Debian packaging split into 9 binary packages (`unim-common`, `unim-im-gtk`, `unim-im-qt`, `unim-xim`, `unim-wayland`, `unim-gui-gtk`, `unim-gui-qt`, `unim-gnome`, and the full-stack meta-package `unim`)
-- Comprehensive documentation provided: 12 component `SPEC.md` files plus `IME_BEHAVIOR.md` and `POPUP_SPEC.md`
+- Debian 패키지 9종으로 분리 배포 (`unim-common`·`unim-im-gtk`·`unim-im-qt`·`unim-xim`·`unim-wayland`·`unim-gui-gtk`·`unim-gui-qt`·`unim-gnome`·전체 스택 메타패키지 `unim`)
+- 컴포넌트별 `SPEC.md` 12종과 `IME_BEHAVIOR.md`·`POPUP_SPEC.md` 등 종합 문서 제공
 
-[Keep a Changelog]: https://keepachangelog.com/en/1.0.0/
-[Semantic Versioning]: https://semver.org/spec/v2.0.0.html
+[Keep a Changelog (korean)]: https://keepachangelog.com/ko/1.0.0/
+[Semantic Versioning (korean)]: https://semver.org/lang/ko/

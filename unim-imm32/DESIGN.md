@@ -11,7 +11,7 @@
 >
 > **The packaging half of this contract no longer describes what ships.** The `.ime`
 > keyboard-layout registration was deliberately dropped on Windows 11 (see
-> `CHANGELOG.md`, "The pointless IMM32 `.ime` registration on Win11 was dropped"),
+> `CHANGELOG-en.md`, "The pointless IMM32 `.ime` registration on Win11 was dropped"),
 > and `installer/wix/unim.wxs` contains **zero** IMM32 rows — no `.ime` File
 > component, no `E0200412` KLID registry rows. 32-bit apps are served by the 32-bit
 > TSF TIP (`unim_tsf32.dll`) instead, via CUAS.

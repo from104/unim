@@ -49,12 +49,12 @@ EOF
 2. `unim-gnome-extension/metadata.json` version
 3. `debian/changelog` 새 항목
 4. `PKGBUILD` pkgver
-5. `CHANGELOG.md` + `CHANGELOG-ko.md` 새 섹션
+5. `CHANGELOG-en.md` + `CHANGELOG.md` 새 섹션
 
 ```bash
 # 검증
 grep -rEh '^version' Cargo.toml unim-gnome-extension/metadata.json PKGBUILD
-head -3 debian/changelog CHANGELOG.md CHANGELOG-ko.md
+head -3 debian/changelog CHANGELOG-en.md CHANGELOG.md
 ```
 
 ## .claude/worktrees 관리

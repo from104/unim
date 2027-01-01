@@ -440,7 +440,7 @@ export XMODIFIERS="@im=unim"
 <blockquote>
 <p>If a real <code>ibus-daemon</code> is running, it owns the IBus portal and this path bypasses UNIM. The setting above applies only when UNIM is the only input method.</p>
 </blockquote>
-<p>Snap has no global override mechanism. Add a conditional snippet to <code>~/.profile</code> that empties the IM vars on GNOME+Wayland — see <a href="https://github.com/from104/unim/blob/main/README.md">README §1.7</a>.</p>
+<p>Snap has no global override mechanism. Add a conditional snippet to <code>~/.profile</code> that empties the IM vars on GNOME+Wayland — see <a href="#troubleshooting--13-korean-broken-in-snap-apps">Troubleshooting §13</a>.</p>
 <hr />
 <h3 id="user-guide--4-daily-use">4. Daily use</h3>
 <h4 id="user-guide--41-koreanenglish-mode-toggle">4.1 Korean/English mode toggle</h4>
@@ -1289,7 +1289,7 @@ systemctl --user restart unim-daemon
 <ul>
 <li>Something off → <a href="#troubleshooting">troubleshooting</a></li>
 <li>Compare with other IMEs / migration → <a href="#faq">FAQ</a></li>
-<li>Per-release changes → <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">changelog</a></li>
+<li>Per-release changes → <a href="https://github.com/from104/unim/blob/main/CHANGELOG-en.md">changelog</a></li>
 <li>Want to contribute → <a href="https://github.com/from104/unim/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a></li>
 <li>Behavior spec → <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a>, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>POPUP_SPEC.md</code></a></li>
 </ul>
@@ -1303,7 +1303,7 @@ systemctl --user restart unim-daemon
 <p><strong>🐧 Linux</strong></p>
 <p>UNIM shortcuts are captured by different actors depending on your desktop / compositor environment. This document explains how to enable them on each environment.</p>
 <blockquote>
-<p>Korean original: <a href="unim-help-ko.html#keyboard-shortcuts"><code>README-ko.md</code></a></p>
+<p>Korean original: <a href="unim-help-ko.html#keyboard-shortcuts"><code>README.md</code></a></p>
 </blockquote>
 <hr />
 <h3 id="keyboard-shortcuts--screen-keyboard-and-numeric-keypad-shortcuts">Screen keyboard and numeric keypad shortcuts</h3>
@@ -1678,7 +1678,7 @@ unim-cli config set korean-layout my
 <li><code>typefix-blacklist.json</code>'s old keys go through a serde compat layer.</li>
 </ul>
 <p>C API: <code>UnimEnglishLayout</code> / <code>UnimKoreanLayout</code> enums removed → setters/getters now take/return C strings. Affects only C/C++ clients.</p>
-<p>Full migration: <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md#020-2026-04-26">changelog 0.2.0</a>.</p>
+<p>Full migration: <a href="https://github.com/from104/unim/blob/main/CHANGELOG-en.md#020-2026-04-26">changelog 0.2.0</a>.</p>
 <hr />
 <h3 id="faq--q11-does-unim-run-on-macos--windows">Q11. Does UNIM run on macOS / Windows?</h3>
 <p><strong>Windows: yes. macOS: not yet.</strong></p>
@@ -1962,13 +1962,13 @@ sudo apt remove 'unim*'
 <li><strong>Log out and back in once.</strong> On GNOME this is the last time: updates after 0.5.2 switch by themselves without a re-login (see <a href="#user-guide--updating-on-gnome">Updating on GNOME</a>).</li>
 <li><strong>On GNOME Wayland, the UNIM extension handles Korean input by default (<code>enable-ime</code>).</strong> If you turned it off yourself, it stays off.</li>
 </ul>
-<p>The full list is in the <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">changelog</a>.</p>
+<p>The full list is in the <a href="https://github.com/from104/unim/blob/main/CHANGELOG-en.md">changelog</a>.</p>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>
 <li><a href="#user-guide">User manual</a></li>
 <li><a href="#troubleshooting">Troubleshooting</a></li>
-<li><a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">Changelog</a> — every release in detail</li>
+<li><a href="https://github.com/from104/unim/blob/main/CHANGELOG-en.md">Changelog</a> — every release in detail</li>
 <li><a href="https://github.com/from104/unim/releases">Releases</a></li>
 <li><a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a></li>
 <li><a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>POPUP_SPEC.md</code></a></li>
@@ -2338,7 +2338,7 @@ xev -event keyboard
 </code></pre>
 <p>On Wayland, use <code>wev</code> instead of <code>xev</code> (<code>apt install wev</code> or equivalent).</p>
 <p>Focus the window that appears, then press all keys in your chord at once. The terminal must print one <code>KeyPress event</code> per key. You can also use an online key tester such as <a href="https://keyboardchecker.com">keyboardchecker.com</a>.</p>
-<p>Fix: use a gaming keyboard or a mechanical keyboard in NKRO mode. See <a href="https://github.com/from104/unim/blob/main/docs/user/keymaps/anmatae.en.md#keyboard-compatibility-nkro-recommended">Ahnmatae keyboard guide — Keyboard Compatibility</a> for details.</p>
+<p>Fix: use a gaming keyboard or a mechanical keyboard in NKRO mode. See <a href="https://github.com/from104/unim/blob/main/docs/user/keymaps/anmatae-en.md#keyboard-compatibility-nkro-recommended">Ahnmatae keyboard guide — Keyboard Compatibility</a> for details.</p>
 <h4 id="troubleshooting--15-5-low-usb-polling-rate-125-hz--8-ms-resolution">15-5. Low USB polling rate (125 Hz = 8 ms resolution)</h4>
 <p>The default USB polling rate is 125 Hz (one report every 8 ms). If <code>chord_window_ms</code> is set to 10–30 ms, the polling interval itself occupies most of the window, causing some chord keys to be missed.</p>
 <p>Fix:</p>

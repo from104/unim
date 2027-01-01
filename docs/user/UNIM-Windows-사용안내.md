@@ -1,6 +1,6 @@
 # UNIM (Windows) 사용 안내 — v0.5.3
 
-> Windows 지원은 0.4.0에서 TSF 기반으로 크게 확장됐고 0.5.0에서 음성 입력이 더해졌으며, 개발 환경에서 상시 사용하며 다듬어 왔습니다. 다만 리눅스만큼 다양한 머신·앱 조합을 거치지는 못했습니다. 문제를 겪으면 [트러블슈팅](troubleshooting/README-ko.md)이나 [GitHub Issues](https://github.com/from104/unim/issues)에 제보해 주세요.
+> Windows 지원은 0.4.0에서 TSF 기반으로 크게 확장됐고 0.5.0에서 음성 입력이 더해졌으며, 개발 환경에서 상시 사용하며 다듬어 왔습니다. 다만 리눅스만큼 다양한 머신·앱 조합을 거치지는 못했습니다. 문제를 겪으면 [트러블슈팅](troubleshooting/README.md)이나 [GitHub Issues](https://github.com/from104/unim/issues)에 제보해 주세요.
 
 ## 1. UNIM이란?
 

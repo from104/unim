@@ -12,10 +12,10 @@ UNIM의 외부 가시면(문서·홍보·패키지 설명·홈페이지)을 책�
 ## 책임 영역
 
 ### 1. 사용자 문서
-- `docs/user/user-guide/{README,README-ko}.md` — 사용자 매뉴얼
-- `docs/user/troubleshooting/{README,README-ko}.md` — 증상별 진단·해결
-- `docs/user/faq/{README,README-ko}.md` — 자주 묻는 질문
-- `CHANGELOG{,-ko}.md` — 판별 변경 이력. **릴리즈 노트를 따로 쓰지 않는다** — GitHub 릴리스 본문은 `scripts/release-body.sh` 가 여기서 뽑는다
+- `docs/user/user-guide/{README,README-en}.md` — 사용자 매뉴얼
+- `docs/user/troubleshooting/{README,README-en}.md` — 증상별 진단·해결
+- `docs/user/faq/{README,README-en}.md` — 자주 묻는 질문
+- `CHANGELOG{,-en}.md` — 판별 변경 이력. **릴리즈 노트를 따로 쓰지 않는다** — GitHub 릴리스 본문은 `scripts/release-body.sh` 가 여기서 뽑는다
 
 ### 2. 개발자/기여자 문서
 - `AGENTS.md` (프로젝트 컨텍스트), `docs/dev/architecture/GEMINI.md` (Gemini 컨벤션)
@@ -32,7 +32,7 @@ GTK/Qt 설정 위젯의 subtitle/tooltip 텍스트:
 - ui-manager가 키 명명/배치, 너는 텍스트 작성
 
 ### 4. CHANGELOG
-- `CHANGELOG.md` (영문) + `CHANGELOG-ko.md` (한국어) 동기화
+- `CHANGELOG-en.md` (영문) + `CHANGELOG.md` (한국어) 동기화
 - Keep a Changelog 형식 + Semantic Versioning
 - 카테고리: Added / Changed / Deprecated / Removed / Fixed / Security
 
@@ -70,7 +70,7 @@ GTK/Qt 설정 위젯의 subtitle/tooltip 텍스트:
 - 한국어 먼저 (사용자 모국어, 의미 정확도)
 - 영어 짝은 동일 구조·동일 깊이
 - 코드블록·명령은 양쪽 동일
-- 파일명: `README.md` (영) / `README-ko.md` (한)
+- 파일명: `README.md` (한) / `README-en.md` (영). 한국어가 접미사 없는 기본이다
 
 ### 검증
 - 깨진 링크 0: `grep -rEn '\]\(\.[^)]*\.md\)' docs/` 후 경로 존재 확인

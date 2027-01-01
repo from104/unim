@@ -36,9 +36,10 @@ UNIM이 다른 입력기와 다른 점을 먼저 말씀드리겠습니다.
 `dkssud`라고 쳤으면 `안녕`으로, `ㅗ디ㅣㅐ`라고 쳤으면 `hello`로 바꿔 드립니다.
 지우고 다시 칠 필요가 없습니다. 양방향 모두 지원하며, 각각 따로 켜고 끌 수 있습니다.
 
-**2. 리눅스와 Windows를 같은 엔진으로 지원합니다.**
-조합 규칙도, 자판도, 오타 교정 동작도 두 운영체제에서 동일합니다.
-설정 항목의 이름과 의미까지 같으므로, 한쪽에서 익힌 사용법이 다른 쪽에서 그대로 통합니다.
+**2. 말하면 받아 적습니다.**
+`Ctrl+Shift+Insert`를 누르고 말하면, 쓰고 있던 칸에 글로 들어갑니다.
+인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다.
+인식 모델은 설정 앱에서 한 번만 받으면 됩니다. 리눅스에서는 설치할 때 음성 입력을 함께 고릅니다.
 
 **3. 한자·특수문자·이모지를 최소한의 타수로 넣습니다.**
 **키 하나(한자키 또는 `F9`)가 상황을 보고 세 가지로 자동 전환**됩니다.
@@ -70,9 +71,9 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
 | **자동 반복 무시** | 키를 오래 눌러 한글이나 한/영 전환이 거듭 들어가는 것을 막습니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
-| **음성 입력 (리눅스는 선택 설치, Windows는 기본 포함)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 40MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
-| **화면 키보드** | 마우스·터치로 글쇠를 눌러 쓰던 앱에 입력합니다. 머물러서 누르기, 스위치 1개·2개 스캔, 게임패드를 지원합니다. `Ctrl+Shift+F12` 로 켜고 끕니다. [사용자 매뉴얼 §5.13](docs/user/user-guide/README-ko.md#513-화면-키보드-screen-keyboard) |
-| **숫자패드로 글자 입력** | 숫자패드로 천지인·나랏글·스카이 한글과 휴대폰식 영문을 칩니다. 기본은 꺼져 있고 설정 앱 「자판」에서 켭니다. [사용자 매뉴얼 §4.8](docs/user/user-guide/README-ko.md#48-숫자패드로-한글-입력-천지인나랏글스카이) |
+| **음성 입력 (리눅스는 선택 설치, Windows는 기본 포함)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 40MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README.md#음성-입력-windows)을 참고해 주세요 |
+| **화면 키보드** | 마우스·터치로 글쇠를 눌러 쓰던 앱에 입력합니다. 머물러서 누르기, 스위치 1개·2개 스캔, 게임패드를 지원합니다. `Ctrl+Shift+F12` 로 켜고 끕니다. [사용자 매뉴얼 §5.13](docs/user/user-guide/README.md#513-화면-키보드-screen-keyboard) |
+| **숫자패드로 글자 입력** | 숫자패드로 천지인·나랏글·스카이 한글과 휴대폰식 영문을 칩니다. 기본은 꺼져 있고 설정 앱 「자판」에서 켭니다. [사용자 매뉴얼 §4.8](docs/user/user-guide/README.md#48-숫자패드로-한글-입력-천지인나랏글스카이) |
 | **상용구** | 자주 쓰는 글을 약어로 등록해 두고 `약어..` 를 치면 그 글로 바꿉니다. 바로 `Shift+Backspace` 를 누르면 되돌아갑니다 |
 | **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래/3-P3/3-P2/신세벌식 P2 등 한글 자판 25종과 QWERTY/Dvorak/Colemak/Colemak-DH/Workman을 지원합니다. 직접 만든 한글·영문 자판도 쓰실 수 있습니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
 
@@ -127,7 +128,7 @@ less install.sh && bash install.sh
 
 Debian 12(bookworm)와 RHEL 9 이하는 시스템 라이브러리가 오래되어 패키지를 쓰실 수 없습니다.
 그 밖의 배포판(openSUSE·Arch 등)에서는 소스 빌드를 이용해 주세요 —
-[사용자 매뉴얼](docs/user/user-guide/README-ko.md)의 소스 빌드 절에 안내가 있습니다.
+[사용자 매뉴얼](docs/user/user-guide/README.md)의 소스 빌드 절에 안내가 있습니다.
 
 ### Windows
 
@@ -159,7 +160,7 @@ $env:UNIM_VERSION='v0.5.3'; irm .../install.ps1 | iex
 음성 막대도 단축키도 나타나지 않습니다. 0.5.1까지 따로 설치하던 "UNIM Voice Input"은 UNIM을 올릴 때 자동으로
 지워지고, 받아 둔 모델(`%LOCALAPPDATA%\unim\models\`)과 설정은 그대로 남습니다. 옛 `unim-voice-<버전>-x64.msi`는
 다시 설치하지 말아 주세요. 자세한 내용은
-[사용자 매뉴얼(Windows 음성 입력)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요.
+[사용자 매뉴얼(Windows 음성 입력)](docs/user/user-guide/README.md#음성-입력-windows)을 참고해 주세요.
 
 받아서 읽어 보신 뒤 실행하시려면 이렇게 하시면 됩니다.
 
@@ -201,8 +202,8 @@ GNOME에서는 0.5.2 이후의 업데이트부터 다시 로그인하지 않아�
 
 GNOME에서 UNIM 확장을 쓰실 예정이라면 IBus를 먼저 비활성화하거나 지워 주셔야 합니다.
 둘이 같이 있으면 키 이벤트가 유실됩니다. 그 밖의 환경변수 설정(`im-config -n unim`,
-`GTK_IM_MODULE` 등)과 Flatpak/Snap 앱 대응은 [사용자 매뉴얼](docs/user/user-guide/README-ko.md)과
-[트러블슈팅 §12–13](docs/user/troubleshooting/README-ko.md)에 정리해 두었습니다.
+`GTK_IM_MODULE` 등)과 Flatpak/Snap 앱 대응은 [사용자 매뉴얼](docs/user/user-guide/README.md)과
+[트러블슈팅 §12–13](docs/user/troubleshooting/README.md)에 정리해 두었습니다.
 
 ## 한자·특수문자·이모지 입력
 
@@ -227,7 +228,7 @@ UNIM이 특히 공을 들인 부분이라 따로 설명드리겠습니다. 목�
 단어의 처음이든 가운데든 끝이든 상관없습니다(입력란·문단의 맨 앞만 예외). 가장 긴 단어부터 뜨고, 한자키를 다시
 누르시면 더 짧은 단어가 차례로 뜹니다. 선택 방식은 단어마다 `Shift`+`←` 를 여러 번
 눌러야 하지만, 이 방식은 **한자키 한 번 + 숫자 한 번**입니다. 단계별 설명은
-[사용자 매뉴얼 §4.2](docs/user/user-guide/README-ko.md#42-한자-변환-hanja)에 있습니다.
+[사용자 매뉴얼 §4.2](docs/user/user-guide/README.md#42-한자-변환-hanja)에 있습니다.
 다만 **이미 쓴 단어를 바꾸는 것은 앱이 커서 주변 글자를 입력기에 알려 줄 때만 됩니다.**
 터미널, 리눅스 XIM 앱, X11에서 도는 크롬·Electron 앱, Windows의 옛 입력 방식(IMM32) 앱처럼
 알려 주지 않는 곳에서는 방금 친 단어만 바꿀 수 있습니다. 단어를 치고 조사나 공백을 붙이기 전에
@@ -257,7 +258,7 @@ UNIM이 특히 공을 들인 부분이라 따로 설명드리겠습니다. 목�
 이모지는 별도 스위치가 없습니다 — 조합 중이 아닐 때 한자키를 누르시면 바로 뜹니다.
 이모지 하나 넣자고 브라우저나 문자표를 여실 필요가 없습니다.
 
-자세한 조작표는 [단축키 정리](docs/user/keyboard-shortcuts/README-ko.md)에 있습니다.
+자세한 조작표는 [단축키 정리](docs/user/keyboard-shortcuts/README.md)에 있습니다.
 
 ## 자동 오타 교정
 
@@ -348,7 +349,7 @@ unim-cli config set auto-typefix-skip-english-word true
 한 방향만 문제라면 그 방향 전용 토글을 지정해 두시면 됩니다.
 
 전체 목록과 설정 창 화면 설명은
-[사용자 매뉴얼 §4.4·§5.6·§5.7](docs/user/user-guide/README-ko.md)에 있습니다.
+[사용자 매뉴얼 §4.4·§5.6·§5.7](docs/user/user-guide/README.md)에 있습니다.
 
 ## 코드 서명 정책
 
@@ -426,8 +427,8 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 | 리눅스 XIM, 터미널, X11의 크롬·Electron | 됨 | **안 됨** |
 | 리눅스 순수 Wayland (KDE·Sway 등) | **아직 안 됨** (배포 꾸러미에서 팝업을 쓸 수 없음) | **아직 안 됨** |
 
-앱별 세부는 [사용자 매뉴얼 §4.2 "앱별 차이"](docs/user/user-guide/README-ko.md#앱별-차이),
-이유는 [FAQ Q37](docs/user/faq/README-ko.md#q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다),
+앱별 세부는 [사용자 매뉴얼 §4.2 "앱별 차이"](docs/user/user-guide/README.md#앱별-차이),
+이유는 [FAQ Q37](docs/user/faq/README.md#q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다),
 정확한 규칙과 근거는 [`HANJA_WORD_SPEC.md` §2.11](docs/dev/specs/HANJA_WORD_SPEC.md#211-옛-입력-api-의-한계--경로별-정리)에 있습니다.
 
 **이 한계는 설정이 아니라 입력 방식(프로토콜) 쪽에서 오는 것이라, 혼자서는 넘기 어렵습니다.
@@ -466,11 +467,11 @@ macOS와 모바일, 단어·문장 예측.
 
 ## 문서
 
-- [사용자 매뉴얼](docs/user/user-guide/README-ko.md)
-- [트러블슈팅](docs/user/troubleshooting/README-ko.md)
-- [자주 묻는 질문](docs/user/faq/README-ko.md)
-- [단축키 정리](docs/user/keyboard-shortcuts/README-ko.md)
-- [변경 이력](CHANGELOG-ko.md) — 판별 상세 내역은 여기 한 곳에 모읍니다
+- [사용자 매뉴얼](docs/user/user-guide/README.md)
+- [트러블슈팅](docs/user/troubleshooting/README.md)
+- [자주 묻는 질문](docs/user/faq/README.md)
+- [단축키 정리](docs/user/keyboard-shortcuts/README.md)
+- [변경 이력](CHANGELOG.md) — 판별 상세 내역은 여기 한 곳에 모읍니다
 - [릴리스 페이지](https://github.com/from104/unim/releases) — 내려받기와 판별 요약
 
 같은 내용을 오프라인 도움말로도 설치해 드립니다. 리눅스·Windows 판이 각각 따로 생성되므로,

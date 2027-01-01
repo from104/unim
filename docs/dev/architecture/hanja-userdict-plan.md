@@ -201,12 +201,12 @@ echo 'entries: [' > $D/unim/hanja-userdict.json; cargo run -q -p unim-cli -- dic
 
 | 파일 | 변경 |
 |---|---|
-| `docs/user/user-guide/README-ko.md`·`README.md` | §4.2 "단어 즐겨찾기"(ko :655) 뒤에 `#### 한자 사용자 사전`(등록·CLI 예·후보 순서·적용 시점·파일 위치). §5 설정 페이지 목록에 "한자 사전" 페이지(en :933 "5.4 User Dictionary" 다음). 파일 표(Linux·Windows, en :1206 근처)에 `hanja-userdict.json` — 백업 YES |
+| `docs/user/user-guide/README.md`·`README-en.md` | §4.2 "단어 즐겨찾기"(ko :655) 뒤에 `#### 한자 사용자 사전`(등록·CLI 예·후보 순서·적용 시점·파일 위치). §5 설정 페이지 목록에 "한자 사전" 페이지(en :933 "5.4 User Dictionary" 다음). 파일 표(Linux·Windows, en :1206 근처)에 `hanja-userdict.json` — 백업 YES |
 | `docs/man/unim.1` | FEATURES 한 줄, FILES(:89-) `~/.config/unim/hanja-userdict.json` |
 | `docs/man/unim-cli.1` | DICT SUBCOMMANDS 절 신설(`dict user-dict`·`dict blacklist`·`dict hanja`) + EXAMPLES 1줄 |
 | `docs/man/unim-settings.1`·`unim-settings-gtk.1` | FILES 에 한 줄 |
 | `help/` | `make help-html` 재생성 → `make check-help-html` |
-| `CHANGELOG.md` `[0.4.5] ### Added` | "Hanja user dictionary — register names and terms missing from the built-in dictionary (Settings › Hanja Dictionary, `unim-cli dict hanja`)" — **SPEC §10-3 승인 후** |
+| `CHANGELOG-en.md` `[0.4.5] ### Added` | "Hanja user dictionary — register names and terms missing from the built-in dictionary (Settings › Hanja Dictionary, `unim-cli dict hanja`)" — **SPEC §10-3 승인 후** |
 | `docs/dev/specs/HANJA_WORD_SPEC.md` | v1.11 상태 줄 + §2.5.1 에 "후보 = 사용자 사전 → 내장(HANJA_USERDICT_SPEC §3)" 한 줄 — **기현님 승인(2026-11-16)** |
 | ATF 표시 문구 개명(SPEC §10-2) | 사용자 문서·도움말·man 의 ATF「사용자 사전」→「자동 교정 사전」(en "User Dictionary" → "Auto-correction Dictionary"). GTK·Slint 문자열은 WP3·WP4 가 맡는다 |
 | `docs/dev/specs/POPUP_SPEC.md` §3.7 규칙 3 | "사용자 한자 사전 항목이 내장 사전보다 앞(HANJA_USERDICT_SPEC §3)" 한 문장 — **기현님 승인(2026-11-16)** |

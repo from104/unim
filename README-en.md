@@ -74,7 +74,7 @@ irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 Packages and checksums are also on the [releases page](https://github.com/from104/unim/releases).
 On Linux, log out and back in afterwards; a setup wizard then helps you make UNIM the default
 input method. On GNOME, disable or remove IBus first. See the
-[user manual](docs/user/user-guide/README.md) for other setups and building from source.
+[user manual](docs/user/user-guide/README-en.md) for other setups and building from source.
 
 ## Known limitations and help wanted
 
@@ -152,11 +152,11 @@ transcribe.cpp/ggml) are not.
 
 ## Documentation
 
-- [User manual](docs/user/user-guide/README.md)
-- [Troubleshooting](docs/user/troubleshooting/README.md)
-- [FAQ](docs/user/faq/README.md)
-- [Keyboard shortcuts](docs/user/keyboard-shortcuts/README.md)
-- [Changelog](CHANGELOG.md)
+- [User manual](docs/user/user-guide/README-en.md)
+- [Troubleshooting](docs/user/troubleshooting/README-en.md)
+- [FAQ](docs/user/faq/README-en.md)
+- [Keyboard shortcuts](docs/user/keyboard-shortcuts/README-en.md)
+- [Changelog](CHANGELOG-en.md)
 - Offline help in one file: [`help/unim-help-en.html`](help/unim-help-en.html)
 
 ## License

@@ -11,7 +11,7 @@ description: UNIM의 사용자 가시 문자열을 ko/en 양언어로 i18n. CLI(
 | Rust(CLI/GUI-GTK/GUI-QT bridge) | `t!("key")`, `t!("key", arg=val)` | `<crate>/locales/{ko,en}.yml` |
 | QML | `qsTr("English original")` | Qt translation files (.ts/.qm) 또는 yaml |
 | GNOME ext (JS) | `_("text")` (gettext) | `po/{ko,en}.po` → `.mo` |
-| 문서 (md) | 한/영 짝 (`README.md` ↔ `README-ko.md`) | 별도 파일 |
+| 문서 (md) | 한/영 짝 (`README.md` ↔ `README-en.md`) | 별도 파일 |
 
 ## 키 명명 규칙
 - 형식: `<영역>_<섹션>_<역할>` snake_case

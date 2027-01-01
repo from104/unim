@@ -7,7 +7,7 @@
 > `TSF_INPUT_FIX_PLAN.md` 등)를 본다.
 >
 > 사용자 대상 트러블슈팅 전체 흐름(증상별 1차 진단)은
-> [`docs/user/troubleshooting/README-ko.md`](../../user/troubleshooting/README-ko.md#windows) 가
+> [`docs/user/troubleshooting/README.md`](../../user/troubleshooting/README.md) 가
 > SoT 다 — 이 문서는 그 "진단 로그 켜기" 절차만 발췌 + D-3(배너·회전)로 갱신된 세부를
 > 덧붙인 버전. 사용자 문서가 갱신되면 이 문서도 함께 갱신할 것(내용 포크 금지 —
 > 절차 자체를 고치려면 사용자 문서를 먼저 고치고 여기 반영한다).

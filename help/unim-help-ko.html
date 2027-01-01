@@ -361,7 +361,7 @@ sudo make install-systemd PREFIX=/usr
 systemctl --user daemon-reload
 systemctl --user enable --now unim-daemon.service
 </code></pre>
-<p>소스 빌드는 <code>cargo</code> 1.95 이상, GTK4/libadwaita 헤더, Qt5/Qt6 개발 패키지가 필요하다. 패키지명은 배포판마다 다르니 빌드 실패 시 <a href="#troubleshooting--빌드-실패"><code>docs/user/troubleshooting/README-ko.md</code></a> 참고.</p>
+<p>소스 빌드는 <code>cargo</code> 1.95 이상, GTK4/libadwaita 헤더, Qt5/Qt6 개발 패키지가 필요하다. 패키지명은 배포판마다 다르니 빌드 실패 시 <a href="#troubleshooting--빌드-실패"><code>docs/user/troubleshooting/README.md</code></a> 참고.</p>
 <h4 id="user-guide--22-환경-변수-gnome-확장을-안-쓰는-모든-데스크톱">2.2 환경 변수 (GNOME 확장을 안 쓰는 모든 데스크톱)</h4>
 <p>KDE Plasma·XFCE·Sway·Hyprland 등에서는 <code>~/.xprofile</code> 혹은 <code>/etc/environment</code>에 다음 세 줄을 직접 추가한다.</p>
 <pre><code class="language-bash">export GTK_IM_MODULE=unim
@@ -440,7 +440,7 @@ export XMODIFIERS="@im=unim"
 <blockquote>
 <p>시스템에서 진짜 <code>ibus-daemon</code> 이 돌고 있으면 IBus 포털을 그쪽이 차지해 이 경로가 UNIM 을 거치지 않는다. 입력기를 UNIM 하나로 쓸 때만 위 설정이 맞다.</p>
 </blockquote>
-<p>Snap 앱에는 전역 override 메커니즘이 없으니 <code>~/.profile</code>에 조건부로 환경변수를 비우는 스크립트를 추가한다 — <a href="https://github.com/from104/unim/blob/main/README.md">README §1.7</a> 참고.</p>
+<p>Snap 앱에는 전역 override 메커니즘이 없으니 <code>~/.profile</code>에 조건부로 환경변수를 비우는 스크립트를 추가한다 — <a href="#troubleshooting--13-snap-앱에서-한글-안-됨">트러블슈팅 §13</a> 참고.</p>
 <hr />
 <h3 id="user-guide--4-일상-사용">4. 일상 사용</h3>
 <h4 id="user-guide--41-한영-모드-전환">4.1 한/영 모드 전환</h4>
@@ -1297,7 +1297,7 @@ systemctl --user restart unim-daemon
 <ul>
 <li>동작이 이상하다 → <a href="#troubleshooting">트러블슈팅</a></li>
 <li>다른 IME와 비교 / 안정성 / 마이그레이션 → <a href="#faq">FAQ</a></li>
-<li>판별 변경 내역 → <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a></li>
+<li>판별 변경 내역 → <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">변경 이력</a></li>
 <li>기여하고 싶다 → <a href="https://github.com/from104/unim/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a></li>
 <li>핵심 동작 명세 → <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a>, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>docs/dev/specs/POPUP_SPEC.md</code></a></li>
 </ul>
@@ -1311,7 +1311,7 @@ systemctl --user restart unim-daemon
 <p><strong>🐧 리눅스</strong></p>
 <p>UNIM의 단축키는 환경(데스크톱/컴포지터)에 따라 캡처 주체가 달라집니다. 이 문서는 사용자가 환경별로 어떻게 단축키를 활성화해야 하는지 설명합니다.</p>
 <blockquote>
-<p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README.md</code></a></p>
+<p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README-en.md</code></a></p>
 </blockquote>
 <hr />
 <h3 id="keyboard-shortcuts--화면-키보드와-숫자패드-단축키">화면 키보드와 숫자패드 단축키</h3>
@@ -1687,7 +1687,7 @@ unim-cli config set korean-layout my
 <li><code>typefix-blacklist.json</code>의 옛 키도 serde compat 레이어로 자동 정규화.</li>
 </ul>
 <p>C-API: <code>UnimEnglishLayout</code>/<code>UnimKoreanLayout</code> enum 제거 → C 문자열 setter/getter로 변경. C/C++ 클라이언트 사용자만 영향.</p>
-<p>자세한 마이그레이션은 <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md#020-2026-04-26">변경 이력 0.2.0</a>.</p>
+<p>자세한 마이그레이션은 <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md#020-2026-04-26">변경 이력 0.2.0</a>.</p>
 <hr />
 <h3 id="faq--q11-unim은-macoswindows에서도-되나">Q11. UNIM은 macOS/Windows에서도 되나?</h3>
 <p><strong>Windows는 된다. macOS는 아직 안 된다.</strong></p>
@@ -1967,13 +1967,13 @@ sudo apt remove 'unim*'
 <li><strong>한 번 다시 로그인한다.</strong> GNOME 은 이번이 마지막이고, 0.5.2 이후의 업데이트는 다시 로그인하지 않아도 저절로 바뀐다(<a href="#user-guide--gnome-에서-업데이트">사용자 매뉴얼 「GNOME 에서 업데이트」</a>).</li>
 <li><strong>GNOME Wayland 에서는 UNIM 확장이 한글 입력을 맡는 설정(<code>enable-ime</code>)이 기본으로 켜진다.</strong> 직접 끈 적이 있으면 꺼진 채로 남는다.</li>
 </ul>
-<p>새 기능 전체는 <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a>에 있다.</p>
+<p>새 기능 전체는 <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">변경 이력</a>에 있다.</p>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>
 <li><a href="#user-guide">사용자 매뉴얼</a></li>
 <li><a href="#troubleshooting">트러블슈팅</a></li>
-<li><a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a> — 모든 판의 상세 내역</li>
+<li><a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">변경 이력</a> — 모든 판의 상세 내역</li>
 <li><a href="https://github.com/from104/unim/releases">릴리스 페이지</a></li>
 <li><a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a></li>
 <li><a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>docs/dev/specs/POPUP_SPEC.md</code></a></li>

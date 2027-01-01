@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File scripts\ci\verify-msi.ps1 `
 > 2026-09-03 회사컴에서 Defender 가 `unim_tsf.dll`(0.4.1) 을
 > `Trojan:Win32/Bearfoos.B!ml` 로 오판해 하루 4회 격리한 사고가 있었다(무서명 +
 > VERSIONINFO 공란 + low prevalence 조합). 사용자 대응은
-> [troubleshooting §4-W](../../user/troubleshooting/README-ko.md#4-w-windows-defender가-unim_tsfdll을-트로이목마로-격리한다)
+> [troubleshooting §4-W](../../user/troubleshooting/README.md#4-w-windows-defender가-unim_tsfdll을-트로이목마로-격리한다)
 > 참조.
 
 ## 0. 사전 준비

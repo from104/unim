@@ -425,9 +425,9 @@ if let Some(text) = self.select_hanja(abs_index) {
 - 검증: `make test-dbus`(타깃명 Makefile 확인) 그린; L3 러너로 3케이스.
 
 **U14 문서** — 쉬움
-- 파일: `CHANGELOG-ko.md`, `CHANGELOG.md`, `docs/user/user-guide/README-ko.md`(§4.2 :375-383, §5.1 :664 GUI 투어, :690 이모지 문장, **조합 확정 단위 절 :590-593 CLI 블록 + :605-609 YAML 샘플**, §7.2 :916-920 CLI 예시), `docs/user/user-guide/README.md`(§4.2 :375, **같은 절 :588-591 CLI 블록 + :603-606 YAML 샘플** + 대응 절 — ko/en **1:1**, help HTML 4종이 여기서 생성되므로 한쪽만 고치면 `unim-help-ko.html`/`-en.html` 이 갈린다), `docs/user/UNIM-Windows-사용안내.md`(:44 idle 표), `docs/user/faq/README-ko.md`·`README.md`(Q28 :651 확인), `ROADMAP.md`(:118-127 ①), **루트 `README.md`**(:207-213 한자키 3분기 표 — "한글 단어를 선택한 채(GTK4·Qt·GNOME·Wayland·Windows) → 그 단어 한자 팝업" 행 추가·조합 중 행 예를 `대한민국 → 大韓民國` 로·idle 행에 "(선택 없음)" 단서; :217-219 "글자를 친 뒤로는 한자키 한 번 + 숫자 한 번" 은 단어에도 성립함을 한 구; :33 영문 bullet 에 word 한 구. `make help-html` 입력이 아니라 자동 반영 안 됨, tools/gen-help/src/main.rs:4-8. 선택 행은 Q1 게이트), `help/unim-help-{ko,en}.html`·`help/windows/unim-help-{ko,en}.html`(**`make help-html` 재생성 산출물, 저장소 추적**). `docs/dev/specs/HANJA_WORD_SPEC.md` 는 **U14b 단독 소유**(같은 Stage 안 소유권 불겹침 — 공용 트리에서 동시 편집 시 상태 줄·§8 이력 행이 서로 덮인다).
+- 파일: `CHANGELOG.md`, `CHANGELOG-en.md`, `docs/user/user-guide/README.md`(§4.2 :375-383, §5.1 :664 GUI 투어, :690 이모지 문장, **조합 확정 단위 절 :590-593 CLI 블록 + :605-609 YAML 샘플**, §7.2 :916-920 CLI 예시), `docs/user/user-guide/README-en.md`(§4.2 :375, **같은 절 :588-591 CLI 블록 + :603-606 YAML 샘플** + 대응 절 — ko/en **1:1**, help HTML 4종이 여기서 생성되므로 한쪽만 고치면 `unim-help-ko.html`/`-en.html` 이 갈린다), `docs/user/UNIM-Windows-사용안내.md`(:44 idle 표), `docs/user/faq/README.md`·`README.md`(Q28 :651 확인), `ROADMAP.md`(:118-127 ①), **루트 `README.md`**(:207-213 한자키 3분기 표 — "한글 단어를 선택한 채(GTK4·Qt·GNOME·Wayland·Windows) → 그 단어 한자 팝업" 행 추가·조합 중 행 예를 `대한민국 → 大韓民國` 로·idle 행에 "(선택 없음)" 단서; :217-219 "글자를 친 뒤로는 한자키 한 번 + 숫자 한 번" 은 단어에도 성립함을 한 구; :33 영문 bullet 에 word 한 구. `make help-html` 입력이 아니라 자동 반영 안 됨, tools/gen-help/src/main.rs:4-8. 선택 행은 Q1 게이트), `help/unim-help-{ko,en}.html`·`help/windows/unim-help-{ko,en}.html`(**`make help-html` 재생성 산출물, 저장소 추적**). `docs/dev/specs/HANJA_WORD_SPEC.md` 는 **U14b 단독 소유**(같은 Stage 안 소유권 불겹침 — 공용 트리에서 동시 편집 시 상태 줄·§8 이력 행이 서로 덮인다).
 - 선행: 내용 확정(초안은 Stage 0 부터 가능). POPUP_SPEC.md 는 **승인 전 무수정**(U14b). 조합 확정 단위 절의 YAML 샘플에 `hanja_output_format: Hanja` 1줄 + CLI 블록에 `unim-cli config set hanja-output-format …` 1줄(ko/en 동일).
-- 지침: §7 문구. 매뉴얼 §4.2 에 소절 5개: 단어 변환 절차와 예 / "조사를 붙이기 전에 한자키" / 선택 변환 절차 + 지원 환경 표(GTK4·Qt·GNOME·Wayland·Windows, GTK3·XIM 제외 — Linux 프런트 표는 `<!-- @platform:linux -->` 마커로 감싸 Windows 판 HTML 에 새지 않게, README-ko.md:11-28 관례) + "선택이 사전에 없으면 팝업이 뜨지 않음" / 출력 형식 설정 / 단어 즐겨찾기·마우스 클릭 후 이어 치면 엉뚱한 단어가 뜰 수 있음 → Esc. §5.1 GUI 투어에 「한자 출력 형식」 row 1문단; :690 이모지 문장에 "한글 단어를 선택한 상태에서는 선택 단어 한자 변환" 예외 1구; §7.2 블록에 `# 한자 출력 형식 — 4.2 참고` + `unim-cli config set hanja-output-format hangul-hanja` 1줄(en 대응); Windows 사용안내 :44 행을 "(idle, 선택 없음)" 으로 정정 + 선택 변환 행 추가. ROADMAP ①: "v1 완료(최장 접미·선택 변환·서식) / 남은 것: 조사 분리, 축소·확장 키, 후보 랭킹". 마지막에 `make help-html` 실행(생성기 `tools/gen-help` 는 빌드 의존성이 **아니다** — Makefile:227; `make help` 는 사용법 출력 타깃).
+- 지침: §7 문구. 매뉴얼 §4.2 에 소절 5개: 단어 변환 절차와 예 / "조사를 붙이기 전에 한자키" / 선택 변환 절차 + 지원 환경 표(GTK4·Qt·GNOME·Wayland·Windows, GTK3·XIM 제외 — Linux 프런트 표는 `<!-- @platform:linux -->` 마커로 감싸 Windows 판 HTML 에 새지 않게, README.md:11-28 관례) + "선택이 사전에 없으면 팝업이 뜨지 않음" / 출력 형식 설정 / 단어 즐겨찾기·마우스 클릭 후 이어 치면 엉뚱한 단어가 뜰 수 있음 → Esc. §5.1 GUI 투어에 「한자 출력 형식」 row 1문단; :690 이모지 문장에 "한글 단어를 선택한 상태에서는 선택 단어 한자 변환" 예외 1구; §7.2 블록에 `# 한자 출력 형식 — 4.2 참고` + `unim-cli config set hanja-output-format hangul-hanja` 1줄(en 대응); Windows 사용안내 :44 행을 "(idle, 선택 없음)" 으로 정정 + 선택 변환 행 추가. ROADMAP ①: "v1 완료(최장 접미·선택 변환·서식) / 남은 것: 조사 분리, 축소·확장 키, 후보 랭킹". 마지막에 `make help-html` 실행(생성기 `tools/gen-help` 는 빌드 의존성이 **아니다** — Makefile:227; `make help` 는 사용법 출력 타깃).
 - 검증: CHANGELOG 규칙(`docs/dev/architecture/AGENTS.md:170-197` 한 줄·명사형·사용자 관점·굵게 금지·ko/en 항목 수 동일) 리뷰, `make check-help-html` 그린(CI `linux-ci.yml:74` 와 동일 게이트).
 
 **U14b POPUP_SPEC v3.4 반영** — 쉬움
@@ -467,7 +467,7 @@ if let Some(text) = self.select_hanja(abs_index) {
 
 두 파일 모두 첫 버전 절이 `## [0.4.3] 2026-09-10`(ko :9, en :7)이고 `[Unreleased]` 절이 없다 → 최상단에 `## [Unreleased]`(날짜 없음) 절을 신설한다. UI 이름은 대괄호 + 그 언어의 실제 UI 문자열(AGENTS.md:170-197): ko `[설정] › [한자 출력 형식]`, en `[Settings] › [Hanja Output Format]`(GTK en 로케일 `row_hanja_output_format`). U2b·Windows 항목은 게재 전 PM 결정으로 확정 문구로 치환 — 플레이스홀더 채로 게재 금지.
 
-**CHANGELOG-ko.md**
+**CHANGELOG.md**
 ```
 ### 추가됨
 - 한자 변환에서 방금 입력한 어절(예: 대한민국)과 앱에서 선택한 한글 단어를 한 번에 한자 단어로 바꾸는 기능 지원 (단어 선택 변환은 GTK4·Qt·GNOME·Wayland·Windows)
@@ -479,7 +479,7 @@ if let Some(text) = self.select_hanja(abs_index) {
 - GTK4·Qt 앱에서 텍스트를 선택한 채 한자 키나 한/영 전환키를 누르면 선택한 텍스트가 지워지던 문제 수정
 - Windows: 한자 팝업이 열린 채 다른 창으로 갔다 돌아오면 다음 키 입력이 팝업 조작으로 처리되던 문제 수정
 ```
-**CHANGELOG.md**
+**CHANGELOG-en.md**
 ```
 ### Added
 - Hanja conversion of the word just typed (e.g. 대한민국) and of a Hangul word selected in the app, in one step (selection conversion on GTK4, Qt, GNOME, Wayland and Windows)

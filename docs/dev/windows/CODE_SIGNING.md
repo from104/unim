@@ -17,7 +17,7 @@
 
 상세 경위: `~/obsidian/2ndBrain/2 Projects/ATIT/unim/일지/2026-09-03 Defender
 오탐 격리 — TSF DLL 복구와 소스 대응.md` (회사 볼트). 사용자 가시 안내는
-`docs/user/troubleshooting/README.md` §4-W.
+`docs/user/troubleshooting/README-en.md` §4-W.
 
 ## 1. 왜 SignPath Foundation 인가
 
