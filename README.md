@@ -5,102 +5,30 @@
 <h1 align="center">UNIM</h1>
 
 <p align="center">
-  <strong>한국어 입력기</strong> — 자동 한/영 오타 교정 · 한자 · 특수문자 · 이모지<br>
-  Rust로 만들었고, <strong>리눅스와 Windows에서 완전히 같은 엔진</strong>이 돕니다.
+  <strong>한/영을 잘못 쳐도 알아서 고쳐 주는 한국어 입력기</strong><br>
+  리눅스와 Windows에서 같은 엔진으로 똑같이 동작합니다.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="version 0.5.3" src="https://img.shields.io/badge/version-0.5.3-informational">
-  <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
-  <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
-  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/from104/UNIM"><img alt="WinGet: from104.UNIM" src="https://img.shields.io/winget/v/from104.UNIM"></a>
-  <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
+  <a href="LICENSE"><img alt="라이선스: MIT" src="https://img.shields.io/badge/라이선스-MIT-blue.svg"></a>
+  <img alt="버전 0.5.3" src="https://img.shields.io/badge/버전-0.5.3-informational">
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/from104/UNIM/0.5.3"><img alt="윈겟(winget) 0.5.3" src="https://img.shields.io/badge/윈겟-0.5.3-0078D4"></a>
+  <img alt="리눅스 · Windows" src="https://img.shields.io/badge/지원-리눅스%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
+  <img alt="Rust 1.95 이상" src="https://img.shields.io/badge/Rust-1.95%20이상-orange">
+  <a href="CONTRIBUTING.md"><img alt="기여 환영" src="https://img.shields.io/badge/기여-환영-brightgreen"></a>
 </p>
 
-<p align="center"><a href="#unim-in-english">English</a></p>
+<p align="center"><a href="README-en.md">English</a></p>
+
+- **자동 오타 교정**: `dkssud`는 `안녕`으로, `ㅗ디ㅣㅐ`는 `hello`로 바꿉니다.
+- **키 하나로 한자·특수문자·이모지**: 한자키나 `F9`만 누르면 상황에 맞는 창이 뜹니다.
+- **자판 25종**: 두벌식, 세벌식, Shift 없는 순아래 자판이 들어 있고 직접 만든 자판도 씁니다.
+- **손이 덜 가는 입력**: 음성 입력, 화면 키보드, 숫자패드 입력, 상용구를 지원합니다.
+- **내 컴퓨터 안에서만 처리**: 친 글도 목소리도 밖으로 보내지 않습니다.
 
 ---
 
-## UNIM in English
-
-A Korean input method (IME) written in Rust, with one identical engine on
-Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
-
-- **Automatic Hangul↔English typo correction** — a mistyped `dkssud` becomes `안녕`,
-  a mistyped `ㅗ디ㅣㅐ` becomes `hello`. Both directions are corrected, no retyping needed.
-- **One engine, one set of settings, two platforms** — composition rules, keyboard
-  layouts, and typo-correction behavior are identical on Linux and Windows.
-- **Hanja, symbols, and emoji from a single key** — one key (the Hanja key or `F9`)
-  switches mode automatically and picks a candidate in as few as two extra keystrokes,
-  with no separate character-map app or search box. Hanja conversion works on a whole
-  word too, not just a single syllable, and on a word you already wrote: just put the
-  cursor on it — no selection needed (in apps that report the surrounding text to the
-  input method — see the limits below).
-- **Voice input (new in 0.5.0, optional on Linux, included on Windows)** — press
-  `Ctrl+Shift+Insert` and speak; the text is typed into the focused field. Recognition runs
-  **entirely on your computer**: nothing is sent anywhere. The speech model (about 40 MB to 1.4 GB)
-  is not bundled; you download it once from the settings app (or with
-  `unim-cli voice model download`), after a consent dialog that shows the source, license
-  and size. On Windows (x64 only) it is part of the UNIM installer and stays out of sight until you
-  download a model. On Linux it is a separate package; the one-line install script asks whether to
-  install it too, and `--with-voice` / `--no-voice` skip the question.
-- **Screen keyboard (new in 0.5.3)** — types into the app you are using by mouse, touch, dwell,
-  one or two switches, or a gamepad; Korean composition and typo correction work as on a real keyboard.
-- **Typing on the numeric keypad (new in 0.5.3)** — phone layouts for Korean (Cheonjiin, Naratgul,
-  Sky) and English (abc, def, …). Off by default.
-- **25 built-in Korean layouts (19 new in 0.5.3)**, including galmadeuli layouts such as 3-P3 and
-  Shin Sebeolsik, and your own Korean or English layouts made in Keymap Studio.
-- **Text snippets** — register an abbreviation and type it followed by `..`
-  to replace it with your text; `Shift+Backspace` right after undoes it.
-- **Dubeolsik without Shift** — a 2-set Korean layout that never needs the
-  Shift key, alongside Sebeolsik 390/391/no-shift and Ahnmatae.
-- Designed around minimizing keystrokes and letting the software fix mistakes
-  instead of the user.
-
-### Known limitations and help wanted
-
-Converting a word **you already wrote** (cursor on it, or selected) needs the app to tell
-the input method the text around the cursor. Legacy input method protocols do not, so
-there only **the word just typed** can be converted — press the hanja key before adding a
-particle or a space. Elsewhere the key opens the emoji popup; no text is changed.
-
-| Where | Word just typed | Word at the cursor / selection |
-|---|---|---|
-| Windows TSF apps (Notepad, Word, Chrome, …) | yes | yes |
-| Windows IMM32 (legacy) apps — Qt apps (measured with Telegram) | yes | only whole space-separated chunks found in the dictionary |
-| Windows IMM32 (legacy) apps — other | yes | **no** |
-| Linux GTK/Qt input-method modules, GNOME extension | yes | yes (some per-app exceptions) |
-| Linux XIM, terminals, Chromium/Electron on X11 | yes | **no** |
-| Linux pure Wayland (KDE, Sway, …) | yes | selection depends on the app; word at the cursor **not yet** |
-
-These limits come from the protocols, not from a setting, so we need help to move past them.
-Contributions — measurements, design notes or patches — are very welcome:
-
-1. **Windows IMM32 apps other than Qt**: which apps or toolkits answer the
-   `IMR_RECONVERTSTRING` / `IMR_DOCUMENTFEED` requests, and whether answering changes
-   the app's selection. With those measurements the reconversion path can be extended
-   beyond Qt.
-2. **Windows apps not yet measured**: 32-bit apps (Hancom Office, KakaoTalk), Electron
-   apps, consoles (conhost, Windows Terminal).
-3. **XIM**: a client that implements the XIM string-conversion callback, or a way to
-   move such apps onto the GTK/Qt modules.
-4. **Chromium/Electron on X11**: Chromium's GTK input-method bridge leaves
-   `SetSurroundingText` empty — an upstream patch would unlock it.
-5. **Pure Wayland**: a way for the input method to learn about pointer or primary-selection
-   changes (e.g. data-control) so that "word at the cursor" can be enabled safely.
-6. **Firefox on GNOME**: it reports the surrounding text one step late, so the word at the
-   cursor falls back to emoji.
-
-The exact rules and evidence are in [`HANJA_WORD_SPEC.md` §2.11](docs/dev/specs/HANJA_WORD_SPEC.md#211-옛-입력-api-의-한계--경로별-정리).
-Start with [`CONTRIBUTING.md`](CONTRIBUTING.md); issues go to [GitHub Issues](https://github.com/from104/unim/issues).
-
-Full English documentation: [`help/unim-help-en.html`](help/unim-help-en.html).
-Korean documentation follows below.
-
----
-
-## 세 줄 요약
+## 무엇이 다른가
 
 UNIM이 다른 입력기와 다른 점을 먼저 말씀드리겠습니다.
 
@@ -133,14 +61,14 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 
 | 기능 | 내용 |
 |------|------|
-| **자동 오타 교정 (AutoTypeFix)** | 모드를 잘못 두고 친 글자를 되돌려 드립니다. `dkssud` → `안녕`, `ㅗ디ㅣㅐ` → `hello`. 양방향을 각각 켜고 끌 수 있습니다. [아래 절을 참고해 주세요](#자동-오타-교정) |
+| **자동 오타 교정** | 모드를 잘못 두고 친 글자를 되돌려 드립니다. `dkssud` → `안녕`, `ㅗ디ㅣㅐ` → `hello`. 양방향을 각각 켜고 끌 수 있습니다. [아래 절을 참고해 주세요](#자동-오타-교정) |
 | **자동 영문 전환** | 지정하신 키나 문자를 만나면 영문 모드로 넘어갑니다. `Ctrl+B` 같은 수정자 조합도 지정할 수 있고, 그 키는 앱에 그대로 전달됩니다 |
 | **한/영 전환** | 한/영 키와 오른쪽 Alt 를 씁니다. 다른 키는 설정에서 더할 수 있습니다. 프론트엔드가 달라도 같은 키가 같게 동작합니다 |
 | **한자·특수문자·이모지** | 키 하나로 세 가지가 자동 전환됩니다. 9칸/81칸 격자 팝업, 즐겨찾기, 마우스 페이지 이동을 지원합니다. [아래 절을 참고해 주세요](#한자특수문자이모지-입력) |
 | **비밀번호 필드 보호** | 비밀번호 칸에서는 영문 모드로 강제 전환하고, 그동안의 키는 어떤 기록에도 남기지 않습니다 |
 | **모아치기** | 여러 자모를 동시에 눌러 한 음절을 만드는 자판(안마태 등)을 지원합니다. 동시 입력 판정 시간도 조절하실 수 있습니다 |
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
-| **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
+| **자동 반복 무시** | 키를 오래 눌러 같은 글자가 거듭 들어오는 것을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
 | **음성 입력 (리눅스는 선택 설치, Windows는 기본 포함)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 40MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
 | **화면 키보드** | 마우스·터치로 글쇠를 눌러 쓰던 앱에 입력합니다. 머물러서 누르기, 스위치 1개·2개 스캔, 게임패드를 지원합니다. `Ctrl+Shift+F12` 로 켜고 끕니다. [사용자 매뉴얼 §5.13](docs/user/user-guide/README-ko.md#513-화면-키보드-screen-keyboard) |
@@ -209,7 +137,7 @@ Windows 10/11 64비트(x64/AMD64)만 지원합니다(ARM용 Windows와 32비트 
 irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 ```
 
-Releases에서 최신 MSI를 받아 `msiexec`으로 설치합니다. 기본 경로는 버전 비교 없이 항상
+릴리스에서 최신 MSI를 받아 `msiexec`으로 설치합니다. 기본 경로는 버전 비교 없이 항상
 최신을 내려받아 재설치합니다. 설치된 버전과 비교해 필요할 때만 갱신하시려면 `-Update`를 붙여 주세요.
 
 MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프로세스가 설치 직전에
@@ -246,7 +174,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ### 수동 설치
 
-[Releases](https://github.com/from104/unim/releases)에서 패키지와 체크섬을 받아 검증하신 뒤 설치해 주세요.
+[릴리스 페이지](https://github.com/from104/unim/releases)에서 패키지와 체크섬을 받아 검증하신 뒤 설치해 주세요.
 
 ```bash
 # Ubuntu / Debian
@@ -378,14 +306,14 @@ Windows에서는 설정 창 → 「오타 교정」 → 「토글 단축키」 �
 
 교정 결과가 마음에 안 드시면 `BackSpace`로 지우고 모드를 전환하십시오. 평소 하시던 그대로입니다.
 UNIM은 이 패턴을 롤백으로 관측해 그 단어를 「의심 단어」로 표시해 둡니다.
-같은 단어가 다시 교정 대상이 되면 **그 시도를 억제하면서** 승인 대기(Tentative)로 등록합니다.
+같은 단어가 다시 교정 대상이 되면 **그 시도를 억제하면서** 「승인 대기」로 등록합니다.
 즉, 두 번째부터는 건드리지 않습니다.
 
-Tentative는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만료되면 기록은 남고 억제만 풀립니다.
+승인 대기는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만료되면 기록은 남고 억제만 풀립니다.
 
 **2. 영구 억제로 확정하실 수 있습니다**
 
-설정 창의 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성]을 누르시면 Confirmed가 되어
+설정 창의 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성]을 누르시면
 계속 억제됩니다. 목록은 `~/.config/unim/typefix-blacklist.json`(Windows는 `%APPDATA%\unim\`)에
 있으며, 파일을 직접 고치시면 데몬이 알아서 다시 읽습니다.
 
@@ -422,44 +350,35 @@ unim-cli config set auto-typefix-skip-english-word true
 전체 목록과 설정 창 화면 설명은
 [사용자 매뉴얼 §4.4·§5.6·§5.7](docs/user/user-guide/README-ko.md)에 있습니다.
 
-## 코드 서명 정책 (Code signing policy)
+## 코드 서명 정책
 
 현재 배포되는 Windows 설치 파일(MSI)과 그 안의 실행 파일은 **코드 서명이 되어 있지 않습니다.**
 그래서 설치 시 SmartScreen 경고가 뜨거나 일부 백신이 오탐할 수 있습니다 — 알려진 현상이니
 "추가 정보 → 실행"으로 넘어가 주시면 됩니다.
-
-Windows binaries in this release are **not code-signed.** You may see a SmartScreen
-warning or an antivirus false positive on install — this is expected; choose
-"More info → Run anyway".
 
 서명 대신 다음으로 신뢰를 보증합니다.
 
 - **빌드 출처 공개** — 모든 릴리스는 GitHub Actions 의 공개 워크플로
   ([`windows-msi.yml`](.github/workflows/windows-msi.yml), [`windows-voice.yml`](.github/workflows/windows-voice.yml), [`linux-deb.yml`](.github/workflows/linux-deb.yml))에서
   빌드되며, 빌드 로그를 누구나 열람할 수 있습니다.
-- **체크섬 검증** — 각 릴리스에는 `SHA256SUMS-msi`(Windows) · `SHA256SUMS`(Linux) 가 함께
+- **체크섬 검증** — 각 릴리스에는 `SHA256SUMS-msi`(Windows) · `SHA256SUMS`(리눅스) 가 함께
   첨부되며, 설치 스크립트(`install.ps1`/`install.sh`)가 설치 전 해시를 자동으로 대조합니다.
 - **소스 전체 공개** — MIT 라이선스로 소스 전부를 공개합니다. [LICENSE](LICENSE).
 
-**서명은 계획 중입니다.** [SignPath Foundation](https://signpath.org) 의 무료 OSS 코드 서명을
-목표로 CI 파이프라인은 이미 배선해 두었습니다. 자세한 절차는
+**서명은 계획 중입니다.** [SignPath Foundation](https://signpath.org) 의 무료 오픈소스 코드 서명을
+목표로 자동 빌드에는 이미 연결해 두었습니다. 자세한 절차는
 [`docs/dev/windows/CODE_SIGNING.md`](docs/dev/windows/CODE_SIGNING.md). 서명이 활성화되면 이 절을
 갱신합니다.
 
-Code signing is planned via [SignPath Foundation](https://signpath.org)'s free OSS
-signing program; the CI pipeline is already wired for it. This section will be
-updated once signing goes live.
+승인되면 서명한 릴리스에 "무료 코드 서명은 [SignPath.io](https://about.signpath.io)가,
+인증서는 [SignPath Foundation](https://signpath.org)이 제공합니다"라고 밝힙니다. 서명 대상은 MSI와
+이 저장소에서 빌드한 프로그램뿐입니다(`unim-voice.exe`에는 오픈소스 sherpa-onnx 라이브러리가 정적으로
+들어 있습니다). 따로 들어 있는 다른 곳의 DLL(Microsoft Visual C++ 런타임, transcribe.cpp/ggml)은
+서명하지 않습니다.
 
-Once approved, signed releases will state: *Free code signing provided by
-[SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).* Only the MSI and the
-programs built by this repository are signed (`unim-voice.exe` statically links the
-open-source sherpa-onnx library); separate third-party DLLs (Microsoft Visual C++ runtime,
-transcribe.cpp/ggml) are not.
-
-- **개인정보 처리 (Privacy policy)** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face 나 GitHub(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다. Installed UNIM never connects to the network on its own; it contacts Hugging Face or GitHub (and their download servers) only when the user asks, in the settings app or on the command line, to download a speech model. Speech recognition runs locally.
-- **팀 역할 (Team roles, 서명 도입 시 적용)** — 1인 프로젝트로, 커밋 권한(Committers/Authors)·리뷰(Reviewers)·서명 승인(Approvers) 을 모두 저장소 소유자 [@from104](https://github.com/from104) 가 맡습니다. GitHub 와 SignPath 계정 모두 2단계 인증을 씁니다.
-- **제거 (Uninstall)** — Windows 는 설정 → 앱 → 설치된 앱에서 UNIM 을 제거합니다. On Windows, remove UNIM from Settings → Apps → Installed apps.
+- **개인정보 처리** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face 나 GitHub(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다.
+- **팀 역할(서명 도입 시 적용)** — 1인 프로젝트로, 커밋 권한·리뷰·서명 승인을 모두 저장소 소유자 [@from104](https://github.com/from104) 가 맡습니다. GitHub 와 SignPath 계정 모두 2단계 인증을 씁니다.
+- **제거** — Windows 는 설정 → 앱 → 설치된 앱에서 UNIM 을 제거합니다.
 
 ## 지원 환경
 
@@ -484,13 +403,13 @@ X11 세션을 쓰시거나 GNOME으로 우회해 주십시오.
 KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션에서 GTK3·GTK4·Qt6·Flatpak 앱의
 조합과 확정을 실제 키 주입으로 확인했습니다. 다만 **Hyprland 와 실기기 KDE 세션의 팝업 위치·좌표 변환**은
 아직 확인하지 못했습니다. 이 프로젝트에서 "된다고 말씀드리기 어려운" 구간은 바로 여기입니다.
-써 보시고 결과를 [Issues](https://github.com/from104/unim/issues)로 알려 주시면 큰 도움이 됩니다.
+써 보시고 결과를 [이슈](https://github.com/from104/unim/issues)로 알려 주시면 큰 도움이 됩니다.
 
 **비밀번호 필드 감지도 제보를 기다리고 있습니다.** 비밀번호 칸에서 자동 오타 교정을 끄는 동작은
 앱이 "이 칸은 비밀번호"라고 알려 줄 때만 작동합니다. 어떤 앱이 제대로 알려 주고 어떤 앱이
 알려 주지 않는지는 실사용 사례가 쌓여야 알 수 있는데, 리눅스·Windows 양쪽 다 사례가 충분치 않아
 앱별 대응이 아직 다 들어가 있지 못합니다. 비밀번호 칸에서 교정이 발동하는 앱을 만나시면
-앱 이름과 버전을 [Issues](https://github.com/from104/unim/issues)로 알려 주시기 바랍니다.
+앱 이름과 버전을 [이슈](https://github.com/from104/unim/issues)로 알려 주시기 바랍니다.
 
 ## 알려진 한계와 도움 요청
 
@@ -528,7 +447,7 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 6. **GNOME의 Firefox** — 확정 직후 주변 글자를 한 박자 늦게 알려 주어, 커서가 걸친 단어가
    이모지로 넘어갑니다.
 
-시작은 [`CONTRIBUTING.md`](CONTRIBUTING.md), 제보는 [Issues](https://github.com/from104/unim/issues)로
+시작은 [`CONTRIBUTING.md`](CONTRIBUTING.md), 제보는 [이슈](https://github.com/from104/unim/issues)로
 부탁드립니다. 제보하실 때 앱 이름·버전과, 방금 친 단어·커서 방식·선택 방식 각각이 되었는지를 적어
 주시면 표에 바로 반영하겠습니다.
 
@@ -536,27 +455,27 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 
 전체는 [ROADMAP.md](ROADMAP.md)에 있습니다. 요약하면 다음과 같습니다.
 
-**완료** — Rust 코어(2벌식·3벌식 계열), 3계층 아키텍처(Core → D-Bus → Frontend),
+**완료** — Rust 코어(2벌식·3벌식 계열), 3계층 구조(코어 → D-Bus → 프론트엔드),
 전 프론트엔드(GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell), 배포 채널(deb·rpm·MSI·설치 스크립트),
 자판 프로필 v1~v6, 화면 키보드, 숫자패드 자판(천지인·나랏글·스카이), 자동 오타 교정 + 억제 사전, 한자 단어 변환 v1.
 
 **진행 중** — Windows 쪽 완성도 다듬기, 단독 Wayland 컴포지터 실측,
-Wayland surrounding-text / content-type 활용, 문서 정비.
+Wayland에서 커서 주변 글자와 입력 칸 종류 활용, 문서 정비.
 
 **다음** — 문맥을 보고 한/영을 알아서 전환하는 것입니다. 이것이 프로젝트의 원래 목표입니다.
-그리고 엔진 재설계 — 낱자 provenance 태깅, 문맥 의존 키 해석, 모아치기 stroke replay,
+그리고 엔진 재설계 — 낱자마다 어느 글쇠에서 왔는지 기록, 문맥에 따른 키 해석, 모아치기 글쇠 다시 재생,
 복벌식, 옛한글.
 
 **구상 단계** — macOS(InputMethodKit), 모바일,
-경량 LLM 기반 단어·문장 예측.
+작은 언어 모델을 쓰는 단어·문장 예측.
 
 ## 문서
 
-- [사용자 매뉴얼](docs/user/user-guide/README-ko.md) · [User Manual](docs/user/user-guide/README.md)
-- [트러블슈팅](docs/user/troubleshooting/README-ko.md) · [Troubleshooting](docs/user/troubleshooting/README.md)
-- [FAQ](docs/user/faq/README-ko.md) · [FAQ (EN)](docs/user/faq/README.md)
-- [단축키 정리](docs/user/keyboard-shortcuts/README-ko.md) · [Shortcuts](docs/user/keyboard-shortcuts/README.md)
-- [변경 이력](CHANGELOG-ko.md) · [Changelog](CHANGELOG.md) — 판별 상세 내역은 여기 한 곳에 모읍니다
+- [사용자 매뉴얼](docs/user/user-guide/README-ko.md)
+- [트러블슈팅](docs/user/troubleshooting/README-ko.md)
+- [자주 묻는 질문](docs/user/faq/README-ko.md)
+- [단축키 정리](docs/user/keyboard-shortcuts/README-ko.md)
+- [변경 이력](CHANGELOG-ko.md) — 판별 상세 내역은 여기 한 곳에 모읍니다
 - [릴리스 페이지](https://github.com/from104/unim/releases) — 내려받기와 판별 요약
 
 같은 내용을 오프라인 도움말로도 설치해 드립니다. 리눅스·Windows 판이 각각 따로 생성되므로,
@@ -567,15 +486,15 @@ Wayland surrounding-text / content-type 활용, 문서 정비.
 구조는 3계층입니다. 코어(`src/`)는 순수 Rust 라이브러리이고, `unim-daemon`이 D-Bus 세션 버스에
 `org.atit.unim.InputMethod`를 등록해 상태를 관리하며, 각 프론트엔드가 클라이언트로 붙습니다.
 창마다 독립된 입력 컨텍스트를 받아 서로 간섭하지 않습니다. Windows는 데몬 없이 TSF DLL이
-코어를 in-process로 링크합니다.
+코어를 앱 안에서 직접 불러 씁니다.
 
 컴포넌트별 명세는 코드 옆 `SPEC.md`에 두었습니다.
 
 | 계층 | 명세 |
 |------|------|
-| Core | [`src/`](src/SPEC.md) · [`unim-capi/`](unim-capi/SPEC.md) · [`unim-cli/`](unim-cli/SPEC.md) |
+| 코어 | [`src/`](src/SPEC.md) · [`unim-capi/`](unim-capi/SPEC.md) · [`unim-cli/`](unim-cli/SPEC.md) |
 | D-Bus | [`unim-daemon/`](unim-daemon/SPEC.md) · [`unim-dbus/`](unim-dbus/SPEC.md) |
-| Frontend | [gtk3](unim-frontends/gtk3/SPEC.md) · [gtk4](unim-frontends/gtk4/SPEC.md) · [qt5](unim-frontends/qt5/SPEC.md) · [qt6](unim-frontends/qt6/SPEC.md) · [xim](unim-frontends/xim/SPEC.md) · [wayland](unim-frontends/wayland/SPEC.md) · [gnome](unim-gnome-extension/SPEC.md) |
+| 프론트엔드 | [gtk3](unim-frontends/gtk3/SPEC.md) · [gtk4](unim-frontends/gtk4/SPEC.md) · [qt5](unim-frontends/qt5/SPEC.md) · [qt6](unim-frontends/qt6/SPEC.md) · [xim](unim-frontends/xim/SPEC.md) · [wayland](unim-frontends/wayland/SPEC.md) · [gnome](unim-gnome-extension/SPEC.md) |
 | 공용 | [팝업](docs/dev/specs/POPUP_SPEC.md) · [IME 동작](docs/dev/architecture/IME_BEHAVIOR.md) |
 
 - 문서 색인: [`docs/README.md`](docs/README.md)
