@@ -323,6 +323,19 @@ else
     record e4 "unim-voice 엔진" FAIL "unim-voice 를 PATH 에서 찾지 못함"
 fi
 
+# CPU 계산 부분은 명령어 집합마다 따로 있어야 한다 — 빠지면 GPU 없는 PC 에서 받아쓰기가 15배 넘게 느려진다(0.5.3).
+if [ "$(uname -m)" = x86_64 ]; then
+    missing=""
+    for v in x64 haswell; do
+        [ -f "/usr/lib/unim-voice/libggml-cpu-$v.so" ] || missing="$missing $v"
+    done
+    if [ -z "$missing" ]; then
+        record e5 "unim-voice CPU 가속" PASS "x64·haswell 있음"
+    else
+        record e5 "unim-voice CPU 가속" FAIL "없음:$missing"
+    fi
+fi
+
 # ── 요약 ─────────────────────────────────────────────────────────────────
 echo
 echo "═══ 요약 (tag=${TAG}) ═══"

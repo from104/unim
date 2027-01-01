@@ -193,11 +193,22 @@ build-rust:
 # 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
 # sherpa-onnx 엔진도 켠다(Rust 1.88+). 정적 라이브러리는 scripts/fetch-sherpa-onnx.sh 가
 # 받아 sha256 을 대조한다. SHERPA_ONNX_LIB_DIR 를 직접 주면 그 폴더를 쓴다.
+# dynamic-backends: CPU 계산 부분을 명령어 집합(AVX2 등)마다 따로 만들어 두고 실행할 때 이 PC 에 맞는 것을 고른다
+# (Windows 판과 같다). 하나로 링크하면 꾸러미 빌드(SOURCE_DATE_EPOCH)에서 ggml 이 AVX 를 모두 꺼 15배 넘게 느려진다.
+# 라이브러리는 -sys 크레이트의 OUT_DIR 에 생긴다 — cargo 가 알려 준 자리로 target/lib/unim-voice 링크를 건다(Fedora 는 lib 대신 lib64)
+# (복사하지 않아 옛 판 라이브러리가 섞이지 않는다). target/release 에서 본 RUNPATH($ORIGIN/../lib/unim-voice)와
+# 맞아 빌드 폴더에서도 바로 뜬다.
 # TinyASR 엔진은 GPL 이라 본체와 링크하지 않는 별도 프로그램으로 따로 빌드한다(voice-engine-process.md).
 build-voice:
 	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
+	@install -d target/lib
 	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash scripts/fetch-sherpa-onnx.sh)}" && \
-	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa
+	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa,dynamic-backends \
+	   --message-format=json-render-diagnostics > target/voice-build.json
+	@out=$$(sed -n '/"reason":"build-script-executed"/{/transcribe-cpp-sys/s/.*"out_dir":"\([^"]*\)".*/\1/p;}' target/voice-build.json | tail -n 1); \
+	 dir="$$out/lib"; [ -e "$$dir/libtranscribe.so" ] || dir="$$out/lib64"; \
+	 if [ -z "$$out" ] || [ ! -e "$$dir/libtranscribe.so" ]; then echo "❌ transcribe.cpp 라이브러리를 찾지 못했습니다: $$out"; exit 1; fi; \
+	 ln -sfnT "$$dir" target/lib/unim-voice
 	@echo "🔨 Building unim-voice-engine-tinyasr..."
 	@cd unim-voice-engines/tinyasr && MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../target/tinyasr
 
@@ -298,8 +309,14 @@ install-popup-service:
 # 음성 입력(unim-voice) — 별도 선택 설치 패키지(`unim-voice`). `install` 에는 묶지 않는다.
 # 먼저 `make build-voice`(Vulkan). 모델(~886MB)은 포함하지 않는다 — 따로 받아
 # ~/.local/share/unim/models/ 등에 둔다. Toggle 첫 호출 때 D-Bus 가 띄운다.
+# 라이브러리 자리는 실행 파일의 RUNPATH($ORIGIN/../lib/unim-voice, unim-voice/build.rs)와 맞아야 한다 —
+# 배포판마다 다른 REAL_LIBDIR(lib64·멀티아키)를 쓰지 않는다.
+VOICE_LIB_DIR = $(dir $(patsubst %/,%,$(BINDIR)))lib/unim-voice
+
 install-voice:
-	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR) $(DESTDIR)$(VOICE_LIB_DIR)
+	cd target/lib/unim-voice && install -m 644 libtranscribe.so.?.? libggml.so.? libggml-base.so.? \
+	   libggml-cpu*.so libggml-vulkan.so $(abspath $(DESTDIR)$(VOICE_LIB_DIR))/
 	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
 	install -m 755 target/tinyasr/release/unim-voice-engine-tinyasr $(DESTDIR)$(BINDIR)/
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
@@ -307,6 +324,8 @@ install-voice:
 
 uninstall-voice:
 	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(BINDIR)/unim-voice-engine-tinyasr $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+	rm -f $(DESTDIR)$(VOICE_LIB_DIR)/libtranscribe.so* $(DESTDIR)$(VOICE_LIB_DIR)/libggml*.so*
+	@[ ! -d $(DESTDIR)$(VOICE_LIB_DIR) ] || rmdir --ignore-fail-on-non-empty $(DESTDIR)$(VOICE_LIB_DIR)
 
 install-keymap-studio:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1

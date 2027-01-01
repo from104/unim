@@ -106,7 +106,7 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
 ────────────────────────────────────────────────────────────────────────────
 
 4. transcribe.cpp speech-recognition runtime (unim-voice package only)
-   Used by:     unim-voice (statically linked on Linux; transcribe.dll and
+   Used by:     unim-voice (shared libraries in lib/unim-voice on Linux; transcribe.dll and
                 ggml-*.dll next to unim-voice.exe on Windows)
    Source:      https://github.com/handy-computer/transcribe.cpp
                 (crates transcribe-cpp / transcribe-cpp-sys 0.6.0)

@@ -76,8 +76,16 @@ override_dh_auto_install:
 	# already handle this; chrpath -d acts as a defence in depth so the package
 	# stays lintian-clean even if upstream CMake macros re-introduce build-tree
 	# RPATH entries).
-	find $(DESTDIR) -type f -name '*.so' -exec chrpath -d {} + 2>/dev/null || true
-	find $(DESTDIR) -type f -name '*.so.*' -exec chrpath -d {} + 2>/dev/null || true
+	# usr/lib/unim-voice 의 음성 엔진 라이브러리는 서로를 RUNPATH(ORIGIN)로 찾으므로 남긴다.
+	find $(DESTDIR) -type f -name '*.so' -not -path '*/lib/unim-voice/*' -exec chrpath -d {} + 2>/dev/null || true
+	find $(DESTDIR) -type f -name '*.so.*' -not -path '*/lib/unim-voice/*' -exec chrpath -d {} + 2>/dev/null || true
+
+# unim-voice 안에서만 쓰는 라이브러리라 다른 꾸러미에 알리지 않는다(shlibs·ldconfig 대상 아님).
+override_dh_makeshlibs:
+	dh_makeshlibs -Xusr/lib/unim-voice
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(CURDIR)/debian/unim-voice/usr/lib/unim-voice
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Strip — 자동 dbgsym 패키지를 만들지 않는다

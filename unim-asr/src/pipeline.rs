@@ -3,7 +3,7 @@
 //! 결과가 이상해 보이면(`postprocess::suspicion`) 입력하지 않는다(`unclear`) — 막대가
 //! "못 알아들었어요"를 보인다.
 
-use crate::engine::{RecognizeOptions, Recognized, SpeechEngine};
+use crate::engine::{CancelToken, RecognizeOptions, Recognized, SpeechEngine};
 use crate::audio::{GateVerdict, SpeechGate, SAMPLE_RATE};
 use crate::postprocess;
 
@@ -50,10 +50,15 @@ pub fn transcribe_with(
 /// 키워드를 알려 준 채로 풀고, 목록 때문에 틀어진 것으로 보이면 그 구간만 키워드 없이 한 번 더 푼다.
 /// 목록이 말과 맞지 않으면 모델이 목록을 읊거나 빈 글·엉뚱한 글을 내거나 되풀이로 멈춘다.
 /// 짧거나 긴 구간·답하지 않는 엔진처럼 다시 풀어도 같은 실패는 그대로 돌려준다.
-fn recognize_keywords(engine: &mut dyn SpeechEngine, pcm: &[f32], keywords: &[String]) -> Result<Recognized, String> {
+fn recognize_keywords(
+    engine: &mut dyn SpeechEngine,
+    pcm: &[f32],
+    keywords: &[String],
+    cancel: Option<&CancelToken>,
+) -> Result<Recognized, String> {
     use crate::engine::{AsrError, SegmentError};
     let odd = |t: &str| postprocess::is_hallucination(t) || postprocess::suspicion(t).is_some();
-    let first = match engine.recognize_with(pcm, &RecognizeOptions::default()) {
+    let first = match engine.recognize_with(pcm, &RecognizeOptions { cancel, ..Default::default() }) {
         Ok(r) => Some(r),
         Err(AsrError::Segment(SegmentError::NoOutput | SegmentError::Other(_))) => None,
         Err(e) => return Err(e.to_string()),
@@ -68,7 +73,7 @@ fn recognize_keywords(engine: &mut dyn SpeechEngine, pcm: &[f32], keywords: &[St
     };
     let ms = first.as_ref().map_or(0.0, |r| r.compute_ms);
     let again = engine
-        .recognize_with(pcm, &RecognizeOptions { no_keywords: true, ..Default::default() })
+        .recognize_with(pcm, &RecognizeOptions { no_keywords: true, cancel, ..Default::default() })
         .and_then(|r| if r.partial { Err(AsrError::Segment(SegmentError::NoOutput)) } else { Ok(r) });
     let again = match (again, first.as_ref()) {
         (Ok(r), _) => r,
@@ -97,6 +102,23 @@ pub fn transcribe_keywords(
     punct: crate::Punctuation,
     keywords: &[String],
 ) -> Result<Transcript, String> {
+    transcribe_cancellable(engine, gate, pcm, punct, keywords, None)
+}
+
+/// [`transcribe_keywords`] 를 도중에 멈출 수 있게 한다. 멈췄으면 결과를 쓰지 말아야 한다 — 부르는 쪽이
+/// 끝난 뒤 `cancel` 을 본다(멈춤을 모르는 엔진은 끝까지 풀고 글을 돌려준다).
+///
+/// # Errors
+///
+/// 실패하거나 멈추면 까닭을 적은 문자열을 돌려준다.
+pub fn transcribe_cancellable(
+    engine: &mut dyn SpeechEngine,
+    gate: &SpeechGate,
+    pcm: &[f32],
+    punct: crate::Punctuation,
+    keywords: &[String],
+    cancel: Option<&CancelToken>,
+) -> Result<Transcript, String> {
     let secs = unim_num::usize_to_f32(pcm.len()) / unim_num::u32_to_f32(SAMPLE_RATE);
     let v = gate.check(pcm);
     if v != GateVerdict::Pass {
@@ -104,7 +126,15 @@ pub fn transcribe_keywords(
     }
     let rtf_of = |ms: f32| ms / 1000.0 / secs.max(f32::EPSILON);
 
-    let r = if keywords.is_empty() { engine.recognize(pcm)? } else { recognize_keywords(engine, pcm, keywords)? };
+    let r = match cancel {
+        _ if !keywords.is_empty() => recognize_keywords(engine, pcm, keywords, cancel)?,
+        None => engine.recognize(pcm)?,
+        // `recognize` 처럼 상한·되풀이로 멈춘 글(partial)은 실패로 다룬다.
+        Some(_) => match engine.recognize_with(pcm, &RecognizeOptions { cancel, ..Default::default() }) {
+            Ok(r) if r.partial => return Err("인식 실패: 출력이 도중에 멈췄다".to_string()),
+            r => r.map_err(|e| e.to_string())?,
+        },
+    };
     let text = postprocess::clean(&r.text);
     let n = text.chars().count();
     if postprocess::is_hallucination(&text) {
