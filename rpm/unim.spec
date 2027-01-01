@@ -11,6 +11,9 @@ Source0:        https://github.com/from104/unim/archive/v%{version}.tar.gz#/%{na
 # deb 릴리스가 ddeb(디버그 심볼)를 게시하지 않는 정책을 미러 — debuginfo/
 # debugsource 서브패키지를 생성하지 않는다 (rpm 11개 카운트 게이트 유지).
 %global debug_package %{nil}
+# /usr/lib/unim-voice 는 unim-voice 안에서만 쓰는 음성 엔진 라이브러리다 — 다른 꾸러미가 기대지 않게 알리지 않는다.
+%global __provides_exclude_from ^%{_prefix}/lib/unim-voice/.*$
+%global __requires_exclude ^lib(transcribe|ggml|ggml-base)\\.so.*$
 
 # ─── BuildRequires ────────────────────────────────────────────────────────────
 # debian/control:5-23 Build-Depends 의 Fedora 미러.
@@ -329,7 +332,7 @@ make install-voice DESTDIR=%{buildroot} MULTIARCH= PREFIX=%{_prefix} \
      BINDIR=%{_bindir} DATADIR=%{_datadir}
 # debian/rules:71-76 미러 — 잔존 RUNPATH 제거 (check-rpaths 방어).
 find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
-     -exec chrpath -d {} + 2>/dev/null || :
+     -not -path '*/lib/unim-voice/*' -exec chrpath -d {} + 2>/dev/null || :
 
 # ─── Scriptlets ──────────────────────────────────────────────────────────────
 # GTK3 immodule 캐시: Fedora gtk3 는 %%{_libdir}/gtk-3.0/3.0.0/immodules 파일
@@ -493,6 +496,7 @@ fi
 %license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md LICENSES/tinyasr.LICENSE
 %{_bindir}/unim-voice
 %{_bindir}/unim-voice-engine-tinyasr
+%{_prefix}/lib/unim-voice/
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
 %files gnome

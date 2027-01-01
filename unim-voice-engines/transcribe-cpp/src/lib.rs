@@ -10,7 +10,7 @@ pub mod langid;
 use std::path::Path;
 use std::time::Instant;
 
-use transcribe_cpp::{Backend, Feature, Itn, Model, ModelOptions, RunOptions, Session, TimestampKind, Transcript};
+use transcribe_cpp::{Backend, Feature, Itn, Model, ModelOptions, RunOptions, Session, SessionOptions, TimestampKind, Transcript};
 use unim_voice_api::{
     AsrError, DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, RecognizeOptions, Recognized, RunPrefs,
     SegmentError, SpeechEngine, Timestamps, Word, SAMPLE_RATE,
@@ -49,6 +49,19 @@ fn backend_of(d: DevicePref) -> Backend {
         DevicePref::Gpu => Backend::Vulkan,
         DevicePref::Cpu => Backend::Cpu,
     }
+}
+
+/// CPU 계산에 쓸 스레드 수 — 물리 코어 수(최대 8).
+///
+/// 라이브러리 기본값은 논리 코어 수(최대 8)라 4코어 8스레드 PC 에서 8개가 돈다. 그러면 한 코어를 나눠 쓰는
+/// 스레드끼리 서로 기다려 더 느리다(4코어로 제한한 Ryzen 5600T, Cohere 2.0 Q4: RTF 8개 0.37, 4개 0.23).
+fn cpu_threads() -> i32 {
+    threads_for(num_cpus::get_physical(), num_cpus::get())
+}
+
+/// `usable` 은 이 프로세스가 쓸 수 있는 논리 코어 수(컨테이너·선호도 제한 포함).
+fn threads_for(physical: usize, usable: usize) -> i32 {
+    i32::try_from(physical.min(usable).clamp(1, 8)).unwrap_or(1)
 }
 
 /// 백엔드를 초기화하고 GPU(`Gpu`·`Igpu`)만 돌려준다. 소프트웨어 Vulkan(lavapipe 등)은
@@ -99,7 +112,9 @@ impl Asr {
         let model = Model::load_with(model_path, &mopts)
             .map_err(|e| format!("모델 로드 실패({}): {e}", model_path.display()))?;
         let backend_name = model.backend().clone();
-        let session = model.session().map_err(|e| format!("세션 생성 실패: {e}"))?;
+        let session = model
+            .session_with(&SessionOptions { n_threads: cpu_threads(), ..Default::default() })
+            .map_err(|e| format!("세션 생성 실패: {e}"))?;
 
         eprintln!("unim-voice: 모델 구조 {}", model.arch());
         let options = RunOptions { language: Some(language.to_string()), ..Default::default() };
@@ -309,4 +324,12 @@ impl SpeechEngine for Asr {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn threads_follow_physical_cores() {
+        // (물리, 쓸 수 있는 논리) — i3-10100, 6코어, 24코어, 2개로 묶인 컨테이너, 알 수 없음
+        let got = [(4, 8), (6, 12), (24, 32), (8, 2), (0, 0)].map(|(p, u)| threads_for(p, u));
+        assert_eq!(got, [4, 6, 8, 2, 1]);
+    }
 }

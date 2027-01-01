@@ -30,6 +30,8 @@ sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo
 | `sherpa` | sherpa-onnx 엔진 |
 | `tinyasr` (기본) | TinyASR 을 별도 프로그램으로 띄운다. 엔진은 링크하지 않는다 |
 
+`make build-voice`(deb·rpm)와 Windows 배포 빌드는 `dynamic-backends` 를 켠다. CPU 계산 부분이 명령어 집합마다 따로(`libggml-cpu-haswell.so` 등) 나오고 실행할 때 맞는 것을 고른다. 끄고 하나로 링크하면 꾸러미 빌드에서 `SOURCE_DATE_EPOCH` 때문에 ggml 이 SSE4.2·AVX·AVX2·FMA 를 모두 꺼서 CPU 인식이 15배 넘게 느려진다(0.5.3 까지의 deb·rpm). Linux 에서 라이브러리는 `<PREFIX>/lib/unim-voice` 에 모두 함께 있어야 한다 — 실행 파일의 RUNPATH(`unim-voice/build.rs`)가 그 자리를 가리키고, ggml 은 `libtranscribe` 가 있는 폴더에서 나머지를 찾는다.
+
 엔진 하나만 넣은 빌드: `cargo build -p unim-voice --no-default-features --features sherpa`. 엔진이 없는 빌드도 컴파일된다. 그때는 모델을 올리지 못한다는 오류가 난다.
 
 ## 엔진 더하기
@@ -89,6 +91,7 @@ Glasslet Scribe(녹취·회의록) 설계가 요청한 것이다. UNIM 동작은
 | Dolphin small | sherpa-onnx | 18.6% (띄어쓰기 거의 없음) | | |
 | Zipformer Korean | sherpa-onnx | 44.9% | | |
 
+- CPU 속도 칸은 AVX2 가 꺼진 리눅스 빌드로 잰 것으로 보인다(위 「unim-voice 기능」). AVX2 를 켠 빌드의 Cohere 2.0 은 4코어로 제한한 Ryzen 5600T 에서 0.23배다(2026-12-30). 다른 모델은 다시 재지 않았고, 아래 자동 순서도 옛 값으로 정한 것이다.
 - 자동 순서: GPU 는 Cohere 2.0 → Qwen3 0.6B → Whisper 구음장애판 → Nano → TinyASR, CPU 는 Qwen3 0.6B → Nano → TinyASR → Cohere 2.0. Cohere 2.0 은 CPU 에서 다른 모델이 없을 때만 고른다.
 - Zipformer·Dolphin 은 카탈로그에서 뺐다. sherpa-onnx 엔진은 남겨 두었고 카탈로그 모델이 없는 동안 설정 앱·CLI 의 엔진 목록에서 숨긴다(`catalog::selectable_engines`). 여러 파일 모델 경로는 시험 전용 항목(`catalog::TEST_ENTRIES`)으로 계속 시험한다.
 - Nano 는 이 화자에게서 ㅈ 을 ㄷ·ㅅ 으로 자주 듣는다(잠깐→장관). Qwen3 두 모델은 숫자를 한글로 적을 때가 있고 ITN 스위치가 없다. Qwen3 구음장애판은 PL-HFT 와의 약속에 따라 선택 항목으로 남긴다.

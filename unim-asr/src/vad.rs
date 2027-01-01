@@ -222,6 +222,26 @@ impl Segmenter {
         self.in_speech
     }
 
+    /// 말하다 `quiet_secs` 이상 쉬는 중이면, 여기서 그대로 끊길 때 나올 구간의 위치와 표본. 상태는 바꾸지 않는다.
+    ///
+    /// 말이 다시 이어지지 않으면 뒤에 `Cut::Pause` 로 나오는 구간과 위치·표본이 똑같다 — 쉼이 다 차기 전에
+    /// 미리 인식해 두는 데 쓴다.
+    #[must_use]
+    pub fn pausing(&self, quiet_secs: f32) -> Option<(Span, &[f32])> {
+        let quiet = unim_num::f32_to_usize((quiet_secs * 50.0).round()).max(TAIL_FRAMES);
+        if !self.in_speech || self.speech_frames == 0 || self.silence_run < quiet {
+            return None;
+        }
+        let pcm = &self.segment[..self.pause_keep()];
+        Some((Span { start: self.segment_start, end: self.segment_start + pcm.len() as u64 }, pcm))
+    }
+
+    /// 쉼으로 끊을 때 `segment` 에서 남길 표본 수 — 뒤 여유만 남기고 쉼 부분은 잘라 낸다.
+    fn pause_keep(&self) -> usize {
+        let cut = (self.silence_run - TAIL_FRAMES.min(self.silence_run)) * FRAME;
+        self.segment.len().saturating_sub(cut)
+    }
+
     /// 지금까지 받은 표본 다음의 원본 표본 번호(`origin` + 받은 표본 수).
     #[must_use]
     pub fn position(&self) -> u64 {
@@ -285,10 +305,7 @@ impl Segmenter {
                 self.idle_run += 1;
             }
             if self.silence_run >= self.pause_frames {
-                // 뒤 여유만 남기고 쉼 부분은 잘라 낸다.
-                let cut = (self.silence_run - TAIL_FRAMES.min(self.silence_run)) * FRAME;
-                let keep = self.segment.len().saturating_sub(cut);
-                let seg = self.take_segment(keep, Cut::Pause);
+                let seg = self.take_segment(self.pause_keep(), Cut::Pause);
                 // 말 틀이 하나도 없던 구간(이어서 하기 직후 조용함)은 무음이라 내지 않는다.
                 if std::mem::take(&mut self.speech_frames) > 0 {
                     out.push(VadEvent::Segment(seg));
@@ -397,6 +414,27 @@ mod tests {
         assert!(secs(&s.pcm) >= 0.7);
         assert_eq!(s.cut, Cut::End);
         assert_eq!(s.span.len(), s.pcm.len() as u64);
+    }
+
+    /// 쉬는 중에 미리 본 구간은 쉼이 다 찬 뒤 나오는 구간과 같다. 말이 이어지면 사라진다.
+    #[test]
+    fn pausing_matches_the_final_cut() {
+        let mut seg = Segmenter::new(VadConfig { pause_secs: 2.0, ..Default::default() }, 100);
+        assert_eq!(seg.pausing(0.5), None);
+        seg.push(&[quiet(0.5), tone(1.0, 0.2), quiet(0.3)].concat());
+        assert_eq!(seg.pausing(0.5), None, "아직 짧은 쉼");
+        seg.push(&quiet(0.4));
+        let first = seg.pausing(0.5).map(|(s, p)| (s, p.to_vec())).expect("쉬는 중");
+        seg.push(&quiet(0.5));
+        assert_eq!(seg.pausing(0.5).map(|(s, p)| (s, p.to_vec())), Some(first.clone()), "쉼이 길어져도 같다");
+        seg.push(&tone(0.5, 0.2));
+        assert_eq!(seg.pausing(0.5), None, "말이 이어졌다");
+        seg.push(&quiet(0.7));
+        let (span, pcm) = seg.pausing(0.5).map(|(s, p)| (s, p.to_vec())).expect("다시 쉬는 중");
+        assert_ne!(span, first.0);
+        let out = seg.push(&quiet(2.0));
+        assert_eq!(out, [VadEvent::Segment(Segment { span, cut: Cut::Pause, pcm })]);
+        assert_eq!(seg.pausing(0.5), None);
     }
 
     #[test]

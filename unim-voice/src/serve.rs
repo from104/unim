@@ -29,9 +29,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::audio::SpeechGate;
-use crate::engine::{BackendChoice, SpeechEngine};
+use crate::engine::{BackendChoice, CancelToken, SpeechEngine};
 use crate::pipeline::{self, Transcript};
 use crate::stages::{self, AsrIn, StageEvent, VadIn};
 use crate::vad::VadConfig;
@@ -130,6 +131,10 @@ pub trait Recording {
 /// 인식기(모델이 올라 있는 상태). 시험에서 가짜로 바꿔 끼운다.
 pub trait Recognizer {
     fn transcribe(&mut self, gate: SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
+    /// 미리 인식하기 — 도중에 `cancel` 로 멈출 수 있다. 멈췄으면 부르는 쪽이 결과를 버린다.
+    fn transcribe_early(&mut self, gate: SpeechGate, seg: &[f32], _cancel: &CancelToken) -> Result<Transcript, String> {
+        self.transcribe(gate, seg)
+    }
     fn backend_name(&self) -> String;
     /// 다음 구간부터 쓸 모델 옵션(언어·숫자 변환·문장부호·키워드 켬)과 키워드 목록.
     fn set_options(&mut self, _o: &unim::config::VoiceModelOptions, _keywords: &[String]) {}
@@ -152,6 +157,9 @@ impl Loaded {
 impl Recognizer for Loaded {
     fn transcribe(&mut self, gate: unim_asr::audio::SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
         pipeline::transcribe_keywords(self.engine.as_mut(), &gate, seg, self.punct, &self.keywords)
+    }
+    fn transcribe_early(&mut self, gate: SpeechGate, seg: &[f32], cancel: &CancelToken) -> Result<Transcript, String> {
+        pipeline::transcribe_cancellable(self.engine.as_mut(), &gate, seg, self.punct, &self.keywords, Some(cancel))
     }
     fn backend_name(&self) -> String {
         self.engine.backend_name()
@@ -187,10 +195,28 @@ pub trait Host: Send + Sync {
     fn model_options(&self, _path: &std::path::Path) -> unim::config::VoiceModelOptions {
         unim::config::VoiceModelOptions::default()
     }
+    /// 모델 파일을 뒤에서 미리 읽어 메모리로 되돌린다(기다리지 않는다).
+    fn warm_model(&self, _path: &std::path::Path) {}
     /// 설정의 키워드 목록 — 켤 때마다 읽는다.
     fn keywords(&self) -> Vec<String> {
         Vec::new()
     }
+}
+
+/// 이만큼 쉬었다 켜면 모델 파일을 미리 읽는다.
+const WARM_AFTER: Duration = Duration::from_mins(1);
+
+/// 파일을 처음부터 끝까지 읽고 버린다. 모델은 파일 매핑이라, 메모리가 모자란 PC 에서는 쉬는 동안 밀려났다가
+/// 첫 말을 풀 때 조금씩 다시 읽혀 아주 느리다. 말하는 동안 차례로 읽어 두면 그 기다림이 준다.
+/// 이미 메모리에 있으면 디스크를 읽지 않는다. 실패해도 인식에는 지장이 없다.
+fn read_through(path: &std::path::Path) -> u64 {
+    let mut buf = vec![0u8; 1 << 20];
+    let mut total = 0;
+    let Ok(mut f) = std::fs::File::open(path) else { return 0 };
+    while let Ok(n @ 1..) = std::io::Read::read(&mut f, &mut buf) {
+        total += n as u64;
+    }
+    total
 }
 
 /// 실제 플랫폼(마이크: Linux 는 `capture.rs`, Windows 는 `capture_win.rs`).
@@ -251,6 +277,14 @@ impl Host for SystemHost {
     }
     fn keywords(&self) -> Vec<String> {
         crate::configured_keywords()
+    }
+    fn warm_model(&self, path: &std::path::Path) {
+        // GGUF 만 파일을 그대로 메모리에 매핑해 쓴다. 다른 엔진은 올릴 때 다 읽어 둔다.
+        if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("gguf")) {
+            return;
+        }
+        let path = path.to_path_buf();
+        let _ = std::thread::Builder::new().name("voice-warm".into()).spawn(move || read_through(&path));
     }
 }
 
@@ -363,6 +397,8 @@ struct Worker {
     loaded_backend: Option<BackendChoice>,
     /// 모델을 나중에 올릴 때 쓰는 값들(시작할 때 모델이 없었던 경우)
     reload: Reload,
+    /// CPU 에서 도는 모델을 마지막으로 쓴 때(올렸거나 껐을 때). GPU 에서 돌면 `None`
+    cpu_last_used: Option<Instant>,
     vad_cfg: VadConfig,
     session: u64,
     listening: Option<Listening>,
@@ -417,6 +453,7 @@ pub fn run(
         ready: false,
         loaded: None,
         loaded_backend: None,
+        cpu_last_used: None,
         reload: Reload {
             choice: opts.choice,
             engine: opts.engine,
@@ -489,6 +526,7 @@ impl Worker {
         self.ready = true;
         self.loaded = Some(model.to_path_buf());
         self.loaded_backend = Some(self.reload.backend);
+        self.cpu_last_used = backend.to_ascii_lowercase().contains("cpu").then(Instant::now);
         Ok(())
     }
 
@@ -671,6 +709,11 @@ impl Worker {
         // 모델 옵션도 켤 때마다 읽는다 — 설정 앱에서 바꾼 값이 다음 켜기부터 들어간다.
         if let Some(path) = &self.loaded {
             let _ = self.asr.send(AsrIn::Options(self.host.model_options(path), self.host.keywords()));
+            if self.cpu_last_used.is_some_and(|t| t.elapsed() >= WARM_AFTER) {
+                self.host.warm_model(path);
+                // 마이크를 못 열어 거듭 켜도 겹쳐 읽지 않게.
+                self.cpu_last_used = Some(Instant::now());
+            }
         }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
@@ -730,6 +773,7 @@ impl Worker {
         }
         self.draining = None;
         self.recognizing = false;
+        self.cpu_last_used = self.cpu_last_used.map(|_| Instant::now());
         eprintln!("unim-voice: 끔");
         self.set_state(VoiceState::Idle);
     }

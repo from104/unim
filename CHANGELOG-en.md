@@ -17,6 +17,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - English typed by mistake in Korean mode is now corrected from 3 letters (it used to be 5). Short words that could be correct Korean (`the` = `솓`) are left alone. The value in an existing settings file does not change; you can change it in the advanced settings of the AutoTypeFix page
 - Undoing a correction now adds the word to the suppressed words right away (before, you had to delete it and type it again). The whole word is remembered, so other words that start the same way are still corrected. Model correction uses these records to be more careful with the same word. They stay on this computer, and nothing typed in password fields is recorded. "Rollback Detection" in the settings app is now called "Personal learning"
 - The shortest text that AutoTypeFix corrects can be lowered to 1 Korean syllable and 2 English letters. The "Aggressive" strength now uses these values. The lower they are, the more often correct text may be changed
+- Voice input: after half a second of silence, what you have said so far is recognized ahead of time. Text appears sooner than when recognition started only after the full two-second pause, while the text and the places where sentences are cut stay the same. If you keep talking, the early result is thrown away
+- Voice input: without a GPU, the number of computing threads now follows the number of physical cores (at most 8). PCs with 4 cores and 8 threads used to run 8 threads, which was slower
+- Voice input: without a GPU, turning the microphone on after more than a minute of rest reads the model file ahead of time. This is meant to shorten the unusually long wait for the first sentence on PCs short of memory
+
+### Fixed
+
+- Voice input (Linux): the speech engine in the deb and rpm packages was built without CPU acceleration (AVX2 and the like), so it was very slow without a GPU. The packages now carry computing libraries for each kind of CPU and pick the right one at run time. Older CPUs without AVX2 still work
 
 ## [0.5.3] 2027-01-01
 

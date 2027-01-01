@@ -17,6 +17,8 @@ dynamic-backends = ["transcribe-cpp/dynamic-backends"]
 
 [dependencies]
 unim-num.workspace = true
+# 물리 코어 수(스레드 수를 정할 때)
+num_cpus = "1.16"
 unim-voice-api = { path = "../../unim-voice-api" }
 # 0.6.0 고정 — Cohere Transcribe 2.0(`cohere_v2` 구조)을 읽으려면 0.6.0 이상이 필요하다.
 # default-features=false: macOS 용 metal 기본 기능을 끈다.
