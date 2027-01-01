@@ -315,7 +315,7 @@ busctl --user monitor org.atit.unim.InputMethod
 | ---- | ----------------------- | ---- |
 | GNOME+Wayland | GNOME extension `popup_view.js` (St 위젯) | 확장이 `PopupRender` 시그널 받아 직접 그림 |
 | GNOME X11 / KDE / Xfce / WM (X11) | `unim-popup-service` (GTK4) | D-Bus auto-activation으로 자동 기동 |
-| Wayland (KDE Plasma 6 / Sway 등) | `unim-popup-service` (GTK4, wayland-backend) | `libgtk4-layer-shell` 필요, 실험적 — [팝업 명세](../../dev/specs/POPUP_SPEC.md) §12 참고 |
+| Wayland (KDE Plasma 6 / Sway 등) | 아직 쓸 수 없음 | 배포 꾸러미에 `gtk4-layer-shell` 기능이 없다 — [§G](#g-환경-매트릭스) |
 
 > 0.3.0부터 IM 모듈은 더 이상 자체 팝업을 그리지 않는다. 한자·특수문자·이모지 팝업 렌더링은
 > 전부 `unim-popup-service`(또는 GNOME extension)로 중앙화됐다. 진단은 (이제는 존재하지 않는
@@ -1048,7 +1048,7 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 
 #### 해결 방법
 
-- 서비스 파일이 없으면 `unim-popup-service` 실행 파일을 담고 있는 **`unim-desktop`** 패키지(인디케이터·레거시 설정창과 한 묶음)가 설치되지 않은 것이다. `unim-popup-service` 는 독립 패키지가 아니다.
+- 서비스 파일이 없으면 `unim-popup-service` 실행 파일을 담고 있는 **`unim-desktop`** 패키지(인디케이터와 한 묶음)가 설치되지 않은 것이다. `unim-popup-service` 는 독립 패키지가 아니다.
 
   ```bash
   # deb 설치 (버전은 실제 다운로드한 파일명에 맞게)
@@ -1074,19 +1074,14 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 
 `Meta.is_wayland_compositor()` 감지가 실패해 extension PopupView와 popup-service GTK4 팝업이 동시에 열리는 경우다. GNOME Shell 버전을 확인하고, 확장(`unim-gnome@from104.github.io`)을 비활성화 후 재활성화해 본다.
 
-### 증상: XIM commit 직후 다음 글자가 안 보인다 (일부 해결, 일부 미해결)
+### 증상: XIM commit 직후 다음 글자가 안 보인다 (0.5.1 에서 해결)
 
-조합 중이던 음절이 확정된 직후 새로 누른 자모가 화면에 안 나타나는 증상이다. 0.3.0부터 있었고, **경로에 따라 상태가 다르다.**
+조합 중이던 음절이 확정된 직후 새로 누른 자모가 화면에 안 나타나던 증상이다. 0.4.2 와 0.5.1 에서 고쳤다.
 
-**해결된 범위 (2026-08-07)** — 자체 XIM 클라이언트와 OVER-THE-SPOT(XTerm·WezTerm 등)에서는 고쳐졌다. 원인은 그동안 이 문서가 지목하던 "xim crate의 `commit()`이 `preedit_started`를 갱신하지 않음"이 **아니었다**(그 우회책을 통째로 제거해도 증상이 그대로였다). 실제로는 **ON-THE-SPOT 클라이언트가 한 키를 처리하다 `Commit`을 만나면 그 뒤에 온 메시지를 버리기 때문**이었고, XIM만 preedit을 commit보다 **먼저** 보내도록 바꿔 해결했다. 계약은 `docs/dev/architecture/IME_BEHAVIOR.md` §8.1 예외 항목.
+- **XIM 으로 붙는 앱**: 0.5.1 부터 조합 글자가 다음 키를 기다리지 않고 바로 보인다.
+- **Flatpak·Snap 앱**: XIM 이 아니라 Wayland 의 text-input 이나 IBus 호환 경로로 입력한다. 조합 글자가 보이지 않던 문제는 0.4.2 에서, IBus 포털에 연결하지 못하던 문제는 0.5.1 에서 고쳤다.
 
-**아직 미해결 (2026-08-10 확인)** — **GTK가 XIM 모듈(`im-xim`)로 붙는 경로**에서는 여전히 증상이 남아 있고, 원인도 위와 다르다. 이 경우 확정 직후 입력기가 잠시 멎어 **다음 글자가 몇 초 동안 통째로 씹힌다**(libX11이 시간이 지나면 스스로 풀린다). 서버가 `PreeditDraw`를 보내는 순간 그 입력 문맥이 다음 키를 받지 못하는 것이 원인으로, 3/3 재현된다.
-
-- **누가 겪나**: 주로 **Flatpak·Snap 앱**이다. 샌드박스 안에는 호스트의 `im-unim.so`가 보이지 않아 GTK가 XIM으로 폴백한다. 옵시디언(Electron)이 대표적이다.
-- **영향 없는 환경**: 일반 설치된 GTK/Qt 앱(네이티브 IM 모듈 사용), XTerm·WezTerm 등 OVER-THE-SPOT 클라이언트.
-- **현재 우회책**: 없다. 같은 앱을 deb·AppImage 등 **샌드박스 밖 배포판으로 설치**하면 네이티브 IM 모듈을 타서 증상이 사라진다. IBus 호환 경로는 0.4.0에서 크게 고쳤지만 아직 조합 중 글자가 표시되지 않아 대안이 되지 못한다.
-
-진행 상황은 ROADMAP 3단계 "샌드박스 앱(Flatpak·Snap) 입력 경로" 항목에서 추적한다.
+지금도 이 증상이 보이면 `unim-cli --version` 으로 판을 확인하고 0.5.1 이상으로 올린다. X11 세션의 Flatpak Qt 앱은 따로 설정이 필요하다([사용자 안내서 §3.1](../user-guide/README-ko.md#31-flatpaksnap-앱에서-한글이-안-나올-때)).
 
 ---
 
@@ -1109,7 +1104,7 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 - **영문 모드 Space 누락 (gedit)**: 0.2.0에서 `consumed=true commit=" "` 경로로 수정. 회귀 시 `engine_worker.rs` Space 처리 분기 점검.
 - **AutoTypeFix 잔존 BS (XIM)**: 0.2.0 N+1 BS 모델로 수정됨. Chrome preedit edge case는 알려진 SKIP.
 - **`tentative_expiry_hours` 단위**: 0.2.0부터 days→hours로 변경 (1..=12). 기존 config는 자동 마이그레이션.
-- **XIM commit 직후 다음 글자 누락 (부분 해결)**: 자체 XIM 클라이언트·OVER-THE-SPOT 은 2026-08-07 에 해결했다 — ON-THE-SPOT 클라이언트가 한 키를 처리하다 `Commit` 을 만나면 그 뒤 메시지를 버리는 것이 원인이었고(오래 적혀 있던 "xim crate 의 `commit()` 이 `preedit_started` 를 갱신하지 않음" 은 오진), XIM 만 preedit 을 commit 보다 먼저 보내도록 바꿨다(`IME_BEHAVIOR.md` §8.1). **그러나 GTK 가 `im-xim` 으로 붙는 경로는 2026-08-10 확인 결과 여전히 미해결이며 원인도 다르다** — `PreeditDraw` 를 보내는 순간 그 IC 가 다음 키를 받지 못한다(3/3 재현). 주 피해자는 Flatpak·Snap 앱이다. 회귀 감시: `tests/unim-test-xim`·`tests/unim-test-gtk3`(ON-THE-SPOT)와 `xterm`(OVER-THE-SPOT), 그리고 `GTK_IM_MODULE=xim` 으로 띄운 `tests/unim-test-gtk3`.
+- **XIM commit 직후 다음 글자 누락**: 0.5.1 에서 해결했다(`IME_BEHAVIOR.md` §8.1). 회귀 감시: `tests/unim-test-xim`·`tests/unim-test-gtk3`(ON-THE-SPOT), `xterm`(OVER-THE-SPOT), `GTK_IM_MODULE=xim` 으로 띄운 `tests/unim-test-gtk3`.
 
 ### C. 데몬 다중 인스턴스
 
@@ -1132,22 +1127,21 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 - 데몬이 mtime 핫리로드 못함 → `pkill -SIGHUP unim-daemon`
 - 5지점 sync 깨짐 가능성 → CLI/엔진/GUI/locale/dbus 5점 모두 갱신됐는지 점검.
 
-### G. 환경 매트릭스 (0.4.0 재확인 — 최초 작성은 0.3.0)
+### G. 환경 매트릭스
 
-| 환경 | 지원 상태 | 비고 |
-|------|----------|------|
-| GNOME Wayland | ✅ 검증 | GNOME extension `popup_view.js` (St 위젯) 자체 렌더 |
-| GNOME X11 | ✅ 검증 | popup-service GTK4 + GNOME extension 보조 |
-| X11 + KDE Plasma 5.x | ✅ 검증 | popup-service GTK4 |
-| X11 + XFCE / MATE / Cinnamon / LXDE | ✅ 검증 | popup-service GTK4 |
-| Wayland + KDE Plasma 5.x | ❌ 미지원 | `gtk4-layer-shell` 미배포 (Ubuntu 24.04 noble 표준 저장소) → X11 세션 / GNOME 우회 |
-| Wayland + KDE Plasma 6 | ⚠️ 실험적 | `wayland-backend` feature + `libgtk4-layer-shell` 필요. 0.4.0 QA 미검증(0.3.0 이후 변경 없음) |
-| Sway / Hyprland / river (단독 Wayland) | ⚠️ 실험적 | 동상. popup 위치·IME 포커스 회귀 가능 |
-| Weston 등 reference Wayland | ⚠️ 실험적 | 동상 |
+| 환경 | 한글 입력 | 한자·특수문자·이모지 팝업 | 비고 |
+|------|----------|----------|------|
+| GNOME Wayland | ✅ | ✅ | 팝업은 GNOME 확장이 그린다 |
+| GNOME X11 | ✅ | ✅ | 팝업은 `unim-popup-service` |
+| X11 의 KDE Plasma 5.x·XFCE·MATE·Cinnamon·LXDE | ✅ | ✅ | 팝업은 `unim-popup-service` |
+| KDE Plasma 6 Wayland | ✅ (0.5.1 부터) | ❌ 쓸 수 없음 | 시스템 설정의 가상 키보드에서 UNIM 을 고른다 |
+| Sway·labwc (Wayland) | ✅ | ❌ 쓸 수 없음 | `input-method-v2` 로 입력한다 |
+| Hyprland·river 등 (Wayland) | ⚠️ 확인하지 않음 | ❌ 쓸 수 없음 | `input-method-v2` 를 지원하는 컴포지터라야 한다 |
+| KDE Plasma 5.x Wayland | ❌ 지원하지 않음 | ❌ | X11 세션을 쓴다 |
 
-> **0.4.0 재확인 결과**: 위 표는 0.4.0 릴리스 시점에도 여전히 유효하다 — **순수 Wayland(비-GNOME) 환경의 한자/특수문자 팝업은 이 릴리스에서도 미지원**이며(설계 제약, 유지), GNOME 을 거치지 않는 Wayland 컴포지터는 여전히 「실험적」 지위다. Windows(TSF, 64비트·32비트 `unim_tsf32.dll`)는 v0.4.0에서 새로 추가된 **실험적** 플랫폼이며 이 표에는 포함하지 않는다 — 별도로 [FAQ Q11](../faq/README-ko.md#q11-unim은-macoswindows에서도-되나) 참고.
+KDE Plasma 6(KWin 6.6.7), GNOME 50.1, Sway 1.11, labwc 0.9.3 의 한글 입력은 화면 없는 세션에서 실제 글쇠로 확인했다(2026-12-15). GNOME 이 아닌 Wayland 에서 팝업을 쓸 수 없는 것은 배포 꾸러미에 `gtk4-layer-shell` 기능이 없기 때문이다. 소스에서 `wayland-backend` 기능을 켜고 빌드할 수 있으나 시험하지 않았다. 음성 막대도 같은 이유로 그려지지 않는다. Windows 는 이 표에 넣지 않았다([FAQ Q11](../faq/README-ko.md#q11-unim은-macoswindows에서도-되나)).
 
-⚠️ 실험적 환경에서 문제 발견 시 [GitHub Issues](https://github.com/from104/unim/issues) 로 제보 부탁드립니다.
+표와 다른 점을 발견하면 [GitHub Issues](https://github.com/from104/unim/issues) 로 제보 부탁드립니다.
 
 ### H. 로그 분석 슬래시 명령
 

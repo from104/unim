@@ -90,7 +90,7 @@ particle or a space. Elsewhere the key opens the emoji popup; no text is changed
 | Windows IMM32 (legacy) apps — other | yes | **no** |
 | Linux GTK/Qt input-method modules, GNOME extension | yes | yes (some per-app exceptions) |
 | Linux XIM, terminals, Chromium/Electron on X11 | yes | **no** |
-| Linux pure Wayland (KDE, Sway, …) | yes | selection depends on the app; word at the cursor **not yet** |
+| Linux Wayland other than GNOME (KDE, Sway, …) | **not yet** (the popup is not available in the released packages) | **not yet** |
 
 These limits come from the protocols, not from a setting, so we need help to move past them.
 Contributions — measurements, design notes or patches — are very welcome:

@@ -390,19 +390,18 @@ X11 데스크톱 전반(KDE Plasma 5.x, XFCE, MATE, Cinnamon, LXDE), Windows 10/
 | GNOME Wayland | GNOME 확장 | 확장 내장 (St 위젯) | unim-settings |
 | GNOME X11 | GNOME 확장 | unim-popup-service (GTK4) | unim-settings |
 | KDE (X11) · Xfce · MATE · Cinnamon · LXDE | unim-indicator | unim-popup-service (GTK4) | unim-settings |
-| KDE Plasma 6 Wayland (KWin) | KWin 이 띄움 (가상 키보드에서 UNIM 선택) | unim-popup-service (wayland-backend) | unim-settings |
-| Sway · labwc · Hyprland | unim-indicator | unim-popup-service (wayland-backend) | unim-settings |
+| KDE Plasma 6 Wayland (KWin) | KWin 이 띄움 (가상 키보드에서 UNIM 선택) | 아직 쓸 수 없음 | unim-settings |
+| Sway · labwc · Hyprland | unim-indicator | 아직 쓸 수 없음 | unim-settings |
 | Windows 10/11 | unim-popup-win.exe (로그인 시) | unim-popup-win.exe | unim-settings |
 
-**KDE Plasma 5.x Wayland는 아직 쓰실 수 없습니다.** Wayland에서 팝업 위치를 잡으려면
-`gtk4-layer-shell`이 필요한데, Ubuntu 24.04 저장소에는 그 패키지가 없습니다(24.10부터 들어갔습니다).
-X11 세션을 쓰시거나 GNOME으로 우회해 주십시오.
+**GNOME이 아닌 Wayland에서는 한글 입력만 됩니다.** 한자·특수문자·이모지 팝업과 음성 막대를
+포커스를 빼앗지 않고 제자리에 띄우려면 `gtk4-layer-shell`이 필요한데, 배포 꾸러미는 아직 이 기능 없이 만들어집니다.
+팝업이 필요하시면 X11 세션이나 GNOME을 써 주십시오. KDE Plasma 5.x의 Wayland는 지원하지 않습니다.
 
 **KDE Plasma 6 Wayland**는 0.5.1 부터 KWin 용 `input-method-v1` 백엔드로 입력됩니다. 시스템 설정 →
 키보드 → 가상 키보드에서 **UNIM** 을 골라 주십시오(이 선택이 없으면 KWin 이 입력기를 띄우지 않습니다).
 KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션에서 GTK3·GTK4·Qt6·Flatpak 앱의
-조합과 확정을 실제 키 주입으로 확인했습니다. 다만 **Hyprland 와 실기기 KDE 세션의 팝업 위치·좌표 변환**은
-아직 확인하지 못했습니다. 이 프로젝트에서 "된다고 말씀드리기 어려운" 구간은 바로 여기입니다.
+조합과 확정을 실제 키 주입으로 확인했습니다. 실제 기기의 KDE 세션과 Hyprland는 아직 확인하지 못했습니다.
 써 보시고 결과를 [이슈](https://github.com/from104/unim/issues)로 알려 주시면 큰 도움이 됩니다.
 
 **비밀번호 필드 감지도 제보를 기다리고 있습니다.** 비밀번호 칸에서 자동 오타 교정을 끄는 동작은
@@ -425,7 +424,7 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 | Windows 옛 입력 방식(IMM32) 앱 — 그 밖 | 됨 | **안 됨** |
 | 리눅스 GTK·Qt 입력기 모듈, GNOME 확장 | 됨 | 됨 (앱별 예외가 조금 있습니다) |
 | 리눅스 XIM, 터미널, X11의 크롬·Electron | 됨 | **안 됨** |
-| 리눅스 순수 Wayland (KDE·Sway 등) | 됨 | 선택은 앱에 따라 됨, 커서가 걸친 단어는 **아직 안 됨** |
+| 리눅스 순수 Wayland (KDE·Sway 등) | **아직 안 됨** (배포 꾸러미에서 팝업을 쓸 수 없음) | **아직 안 됨** |
 
 앱별 세부는 [사용자 매뉴얼 §4.2 "앱별 차이"](docs/user/user-guide/README-ko.md#앱별-차이),
 이유는 [FAQ Q37](docs/user/faq/README-ko.md#q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다),
@@ -455,19 +454,15 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 
 전체는 [ROADMAP.md](ROADMAP.md)에 있습니다. 요약하면 다음과 같습니다.
 
-**완료** — Rust 코어(2벌식·3벌식 계열), 3계층 구조(코어 → D-Bus → 프론트엔드),
-전 프론트엔드(GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell), 배포 채널(deb·rpm·MSI·설치 스크립트),
-자판 프로필 v1~v6, 화면 키보드, 숫자패드 자판(천지인·나랏글·스카이), 자동 오타 교정 + 억제 사전, 한자 단어 변환 v1.
+**0.5.3까지 된 것** — 리눅스 전 프론트엔드(GTK·Qt·XIM·Wayland·GNOME 확장)와 Windows 입력기,
+자판 프로필 v1~v6(갈마들이·두벌식 순아래·숫자패드 자판 포함), 자동 오타 교정과 되돌리기, 한자 단어 변환,
+상용구, 음성 입력, 화면 키보드.
 
-**진행 중** — Windows 쪽 완성도 다듬기, 단독 Wayland 컴포지터 실측,
-Wayland에서 커서 주변 글자와 입력 칸 종류 활용, 문서 정비.
+**다음 판** — GPU가 없는 PC의 음성 인식 속도, 자동 오타 교정 판정 개선과 한/영 키 없는 모드(선택),
+Backspace로 교정 되돌리기, 저장소 정리.
 
-**다음** — 문맥을 보고 한/영을 알아서 전환하는 것입니다. 이것이 프로젝트의 원래 목표입니다.
-그리고 엔진 재설계 — 낱자마다 어느 글쇠에서 왔는지 기록, 문맥에 따른 키 해석, 모아치기 글쇠 재생,
-복벌식, 옛한글.
-
-**구상 단계** — macOS(InputMethodKit), 모바일,
-작은 언어 모델을 쓰는 단어·문장 예측.
+**장기 과제** — 입력 칸마다 한/영을 알아서 맞추는 것(이 프로젝트의 원래 목표입니다), 복벌식, 옛한글,
+macOS와 모바일, 단어·문장 예측.
 
 ## 문서
 

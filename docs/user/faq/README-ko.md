@@ -191,8 +191,10 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 ~/.config/unim/
 ├── config.json              # 일반 설정 (소스 오브 트루스)
 ├── typefix-blacklist.json   # 학습된 억제 사전
-├── typefix-userdict.json            # reverse 자동 교정 사전 (0.2.0 신규)
-└── layouts/                 # 사용자 정의 v1 자판
+├── typefix-userdict.json    # 자동 교정 사전
+├── snippets.toml            # 상용구
+├── hanja-userdict.json      # 한자 사용자 사전
+└── layouts/                 # 사용자 자판
     └── my_3bul_variant.json
 ```
 
@@ -200,6 +202,8 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 
 ```bash
 tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
+# 한자 즐겨찾기는 다른 폴더에 있다
+cp ~/.local/share/unim/hanja-bookmarks.json ~/
 ```
 
 ### 복원
@@ -208,6 +212,7 @@ tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
 # 데몬을 멈추고 복원하면 안전
 systemctl --user stop unim-daemon
 tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim && cp ~/hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user start unim-daemon
 ```
 
@@ -224,7 +229,10 @@ systemctl --user start unim-daemon
 ├── config.json                # 일반 설정 (소스 오브 트루스)
 ├── typefix-blacklist.json     # 학습된 억제 사전 (억제 단어 탭)
 ├── typefix-userdict.json      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
-└── layouts\                   # 사용자 정의 v1 자판
+├── snippets.toml              # 상용구
+├── hanja-userdict.json        # 한자 사용자 사전
+├── hanja-bookmarks.json       # 한자 즐겨찾기
+└── layouts\                   # 사용자 자판
     └── my_3bul_variant.json
 ```
 
@@ -318,7 +326,7 @@ IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)
 <!-- @platform:linux -->
 **🐧 리눅스**
 
-`~/.config/unim/layouts/<name>.json`에 v1 스키마 JSON을 넣으면 데몬이 자동 스캔. `inherits: "ko_3bul390"` 같이 상속해 일부만 덮어쓸 수도 있음.
+`~/.config/unim/layouts/<name>.json`에 자판 JSON 파일을 넣으면 데몬이 저절로 찾는다. `inherits: "ko_3bul390"` 같이 상속해 일부만 덮어쓸 수도 있음.
 
 ```bash
 # 검증
@@ -331,7 +339,7 @@ unim-cli config set korean-layout my
 <!-- @platform:windows -->
 **🪟 Windows**
 
-`%APPDATA%\unim\layouts\<name>.json` 에 v1 스키마 JSON을 넣으면 엔진이 자동 스캔한다. 스키마·`inherits`·`rule_sets`는 리눅스와 완전히 동일한 파일 형식이라, 리눅스에서 쓰던 자판 JSON을 그대로 복사해 와도 된다.
+`%APPDATA%\unim\layouts\<name>.json` 에 자판 JSON 파일을 넣으면 엔진이 저절로 찾는다. 스키마·`inherits`·`rule_sets`는 리눅스와 완전히 동일한 파일 형식이라, 리눅스에서 쓰던 자판 JSON을 그대로 복사해 와도 된다.
 
 ```powershell
 # 폴더가 없으면 만든다
@@ -345,7 +353,7 @@ explorer "$env:APPDATA\unim\layouts"
 - 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli layout validate` 로 검증해 보는 편이 확실하다.
 <!-- @endplatform -->
 
-스키마 상세는 [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).
+자판 파일 명세: [v1](../../archive/plans/LAYOUT_PROFILE_V1.md) · [v2](../../archive/plans/LAYOUT_PROFILE_V2.md) · [v3](../../dev/architecture/LAYOUT_PROFILE_V3.md) · [v4](../../dev/architecture/LAYOUT_PROFILE_V4.md) · [v5](../../dev/architecture/LAYOUT_PROFILE_V5.md) · [v6](../../dev/architecture/LAYOUT_PROFILE_V6.md). 파일의 `schema_version` 에 쓰는 기능에 맞는 번호(1~6)를 적는다.
 
 > rule_sets로 같은 자판에 옵션 토글을 붙일 수도 있다. 예: `ko_3bul390`의 `sun_arae_batchim`(순아래받침). 설정 GUI에서 SwitchRow가 동적으로 나타난다.
 
@@ -492,14 +500,17 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @platform:linux -->
 ## Q17. deb에서 rpm으로 또는 그 반대로 마이그레이션할 때 설정이 유지되나?
 
-예. 사용자 설정과 레이아웃은 `~/.config/unim/` 아래에 저장되며, 패키지 형식과 무관하다.
+예. 사용자 설정과 레이아웃은 `~/.config/unim/` 아래에 저장되며(한자 즐겨찾기만 `~/.local/share/unim/`), 패키지 형식과 무관하다.
 
 - `~/.config/unim/config.json` — 주 설정 파일
 - `~/.config/unim/layouts/*.json` — 사용자 자판 프로필
 - `~/.config/unim/typefix-blacklist.json` — AutoTypeFix 억제 사전
 - `~/.config/unim/typefix-userdict.json` — 자동 교정 사전
+- `~/.config/unim/snippets.toml` — 상용구
+- `~/.config/unim/hanja-userdict.json` — 한자 사용자 사전
+- `~/.local/share/unim/hanja-bookmarks.json` — 한자 즐겨찾기
 
-패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+레거시 설정창+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 11개 패키지 전체 목록은 `debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
+패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 13개 패키지 전체 목록은 `debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
 
 ---
 <!-- @endplatform -->
@@ -754,7 +765,7 @@ sudo apt remove 'unim*'
 
 ## Q29. MS Word에서 글자가 한 자씩이 아니라 단어 단위로 확정됩니다.
 
-**🪟 Windows** — **의도된 동작이다.** 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 **단어 단위로 확정**한다(스마트 확정 단위). 기본 대상은 `winword.exe`(MS Word)와 `wmux.exe` 두 개다.
+**🪟 Windows** — **의도된 동작이다.** 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 **단어 단위로 확정**한다(스마트 확정 단위). 기본 대상은 `winword.exe`(MS Word) 하나다.
 
 - 다른 앱도 이 방식으로 쓰고 싶으면 **설정 창의 "단어 모드 앱"** 에 실행 파일 이름을 추가한다. Windows에만 있는 설정이다.
 - 반대로 Word에서 글자 단위 조합을 쓰고 싶다면 목록에서 `winword.exe` 를 빼면 된다.

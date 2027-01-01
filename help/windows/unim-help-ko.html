@@ -675,7 +675,7 @@ Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 <blockquote>
 <p><strong>약어 풀이</strong>: cursor란 현재 키보드 포커스가 가 있는 셀을 가리키는 시각 표시 (배경 하이라이트로 보인다).</p>
 </blockquote>
-<h6 id="user-guide--우클릭-동작--환경별-차이">우클릭 동작 — 환경별 차이</h6>
+<h6 id="user-guide--우클릭-동작">우클릭 동작</h6>
 <p>마우스로 할 수 있는 조작은 다음이 전부다.</p>
 <p>Windows 에서는 팝업을 그리는 프로세스가 하나뿐이라(§2.5) 앱마다 달라지는 일이 없다.</p>
 <ul>
@@ -683,7 +683,7 @@ Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 <li><strong>우클릭</strong>: <strong>아무 동작도 하지 않는다</strong> — 의도된 동작이며, 실수로 눌러도 팝업이 닫히거나 후보가 확정되지 않는다.</li>
 </ul>
 <blockquote>
-<p>리눅스판 UNIM 은 데스크톱 환경에 따라 그리드 위 우클릭이 「즐겨찾기 토글」 또는 「다음 페이지」로 달라진다. Windows 에는 그 분기가 없다. 즐겨찾기는 <strong>Space</strong>, 페이지 이동은 <strong><code>←</code>/<code>→</code></strong> 또는 <strong>◀/▶ 버튼</strong>을 쓴다.</p>
+<p>리눅스판 UNIM 에서는 한자 후보를 우클릭하면 즐겨찾기를 켜고 끄지만 Windows 에는 그 기능이 없다. 즐겨찾기는 <strong>Space</strong>, 페이지 이동은 <strong><code>←</code>/<code>→</code></strong> 또는 <strong>◀/▶ 버튼</strong>을 쓴다.</p>
 </blockquote>
 <h5 id="user-guide--즐겨찾기-">즐겨찾기 ☆/★</h5>
 <p>자주 쓰는 한자를 즐겨찾기에 등록할 수 있다. 후보에 포커스를 둔 상태에서 <strong>Space</strong> 키 → ☆(미등록) ↔ ★(등록) 토글.</p>
@@ -773,7 +773,7 @@ Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 <li>기본값은 <code>Shift+F8</code> 이다 — F9~F11 은 미디어 키나 리매핑(잘라내기/복사/붙여넣기 등)으로 OS 에 도달하지 못하는 키보드가 있어 피했다. 한자/이모지 키(맨 <code>F9</code>)와는 키가 달라 충돌이 없고, <code>Shift+F9</code> 처럼 F9 조합을 지정해도 맨 <code>F9</code> 팝업은 그대로다.</li>
 <li>키 이름은 <code>F1</code>~<code>F12</code> 처럼 UNIM 이 아는 이름이어야 한다(<code>ScrollLock</code>·<code>Pause</code>·<code>PrintScreen</code>·<code>Menu</code> 는 인식하지 않는다). 잘못 적으면 CLI 와 설정 앱이 저장 시 경고를 띄우고, 데몬 로그에도 파싱 실패가 기록된다 — 조용히 무시되지 않는다.</li>
 <li>쓰지 않으려면 목록을 비운다(<code>""</code>). 그러면 그 단축키는 아무 키도 소비하지 않는다.</li>
-<li>GNOME(Wayland)에서는 <code>Ctrl+Left</code> 같은 Ctrl/Alt/Super 조합도 동작한다 — UNIM 확장이 토글 조합을 엔진으로 전달한다(확장 업데이트 후 재로그인 필요).</li>
+<li>GNOME(Wayland)에서는 <code>Ctrl+Left</code> 같은 Ctrl/Alt/Super 조합도 동작한다 — UNIM 확장이 토글 조합을 엔진으로 전달한다.</li>
 <li>Windows(TSF)에서도 조합 표기가 리눅스와 동일하게 동작한다 — 기본값 <code>Shift+F8</code> 그대로 쓰면 된다.</li>
 <li>전체가 꺼진 상태에서 순방향만 토글로 켜도 실제 교정은 전체를 다시 켜야 발동한다(전체가 마스터 스위치). 순방향/역방향 토글은 각 방향의 플래그만 바꾼다.</li>
 <li>접근성 참고: <code>toggle-announce-beep</code> 설정을 켜면 이 토글도 한/영 전환과 같은 차등 비프(켜짐=높은 음 2번/꺼짐=낮은 음 1번)로 상태를 알려 준다 — <strong>Windows·Linux 공통</strong>이다(리눅스는 daemon 이 <code>paplay</code>/<code>pw-cat</code>/<code>aplay</code> 중 PATH 에서 찾은 재생기로 소리를 낸다. 셋 다 없으면 무음 no-op). 기본값은 꺼짐 — <a href="#user-guide--41-한영-모드-전환">4.1 접근성 안내</a> 참고.</li>
@@ -839,7 +839,7 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 </blockquote>
 <p><strong>켜는 법</strong></p>
 <p>설정 창(§5)의 「입력 동작」 페이지에서 <strong>한글 확정 단위</strong> 콤보로 고른다.</p>
-<p><strong>스마트</strong>(기본)로 두면 <strong>MS Word(<code>winword.exe</code>)에서만</strong> 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 <strong>실행 파일 이름</strong>을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → <strong>세부 정보</strong> 탭에서 확인할 수 있다.</p>
+<p><strong>스마트</strong>(기본)로 두면 <strong>MS Word(<code>winword.exe</code>)에서만</strong> 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 <strong>실행 파일 이름</strong>을 「단어 모드 앱」 목록에 추가한다(정확히 일치해야 하며 소문자로 적는다). 실행 파일 이름은 작업 관리자 → <strong>세부 정보</strong> 탭에서 확인할 수 있다.</p>
 <p><code>%APPDATA%\unim\config.json</code> 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(<code>commit_unit</code> 은 <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> 은 <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, 둘 다 대문자로 시작).</p>
 <pre><code class="language-json">{
   "engine": {
@@ -854,7 +854,8 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 <p><strong>적용되지 않는 경우 (안전장치)</strong></p>
 <ul>
 <li><strong>「단어 모드 앱」 목록에 없는 앱</strong>(스마트 모드일 때): 음절 단위로 동작한다. 즉 기본 상태에서는 MS Word 외에는 영향이 없다.</li>
-<li><strong>모아치기(동시치기)</strong> 를 켠 상태: 단어 단위와 양립하지 않아 항상 음절 단위로 동작한다.</li>
+<li><strong>모아치기(동시치기)와는 함께 쓰지 않는다</strong>: Windows 에서는 저절로 음절 단위로 바뀌지 않으므로, 모아치기를 켰으면 확정 단위를 「음절」로 둔다.</li>
+<li><strong>옛 입력 방식(IMM32)으로 입력받는 앱</strong>(카카오톡·한글(한컴)·텔레그램 등): 확정 단위를 「단어」로 정해도 음절 단위로 동작한다.</li>
 </ul>
 <blockquote>
 <p>단어 단위에서 자동 오타 교정 역방향(한→영)은 조합만 교체하고 앞선 확정 텍스트는 건드리지 않는다. 위 비대상 경우에는 자동으로 음절 단위로 내려가므로 데이터 손실 걱정 없이 켜 두어도 된다.</p>
@@ -1103,6 +1104,11 @@ notepad "$env:APPDATA\unim\config.json"
 <tr><td><code>typefix-blacklist.json</code></td><td>학습된 교정 억제 사전</td><td>YES</td></tr>
 <tr><td><code>typefix-userdict.json</code></td><td>역방향 자동 교정 사전</td><td>YES</td></tr>
 <tr><td><code>hanja-userdict.json</code></td><td>한자 사용자 사전 (직접 등록한 한글→한자)</td><td>YES</td></tr>
+<tr><td><code>layouts\*.json</code></td><td>사용자 자판</td><td>YES</td></tr>
+<tr><td><code>snippets.toml</code></td><td>상용구</td><td>YES</td></tr>
+<tr><td><code>hanja-bookmarks.json</code></td><td>한자 즐겨찾기</td><td>YES</td></tr>
+<tr><td><code>emoji-recent.json</code></td><td>최근에 쓴 이모지</td><td>선택</td></tr>
+<tr><td><code>osk.json</code>·<code>osk-pad.json</code></td><td>화면 키보드 설정, 숫자패드 창 자리</td><td>선택</td></tr>
 </tbody></table>
 </div>
 <pre><code class="language-powershell"># 통째 백업 — 바탕화면에 날짜가 붙은 zip 을 만든다
@@ -1318,7 +1324,10 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 ├── config.json                # 일반 설정 (소스 오브 트루스)
 ├── typefix-blacklist.json     # 학습된 억제 사전 (억제 단어 탭)
 ├── typefix-userdict.json      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
-└── layouts\                   # 사용자 정의 v1 자판
+├── snippets.toml              # 상용구
+├── hanja-userdict.json        # 한자 사용자 사전
+├── hanja-bookmarks.json       # 한자 즐겨찾기
+└── layouts\                   # 사용자 자판
     └── my_3bul_variant.json
 </code></pre>
 <p>탐색기 주소창에 <code>%APPDATA%\unim</code> 을 그대로 붙여 넣으면 열린다. (보통 <code>C:\Users\&lt;사용자&gt;\AppData\Roaming\unim</code>)</p>
@@ -1386,7 +1395,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p><code>qwerty</code>, <code>dvorak</code>, <code>colemak</code>, <code>colemak_dh</code>, <code>workman</code>.</p>
 <h4 id="faq--사용자-정의">사용자 정의</h4>
 <p><strong>🪟 Windows</strong></p>
-<p><code>%APPDATA%\unim\layouts\&lt;name&gt;.json</code> 에 v1 스키마 JSON을 넣으면 엔진이 자동 스캔한다. 스키마·<code>inherits</code>·<code>rule_sets</code>는 리눅스와 완전히 동일한 파일 형식이라, 리눅스에서 쓰던 자판 JSON을 그대로 복사해 와도 된다.</p>
+<p><code>%APPDATA%\unim\layouts\&lt;name&gt;.json</code> 에 자판 JSON 파일을 넣으면 엔진이 저절로 찾는다. 스키마·<code>inherits</code>·<code>rule_sets</code>는 리눅스와 완전히 동일한 파일 형식이라, 리눅스에서 쓰던 자판 JSON을 그대로 복사해 와도 된다.</p>
 <pre><code class="language-powershell"># 폴더가 없으면 만든다
 New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 # 탐색기로 열어 JSON 을 넣는다
@@ -1397,7 +1406,7 @@ explorer "$env:APPDATA\unim\layouts"
 <li>자판 선택은 <strong>설정 창 → 「자판」 페이지</strong> 에서 한다.</li>
 <li>사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 <code>unim-cli layout validate</code> 로 검증해 보는 편이 확실하다.</li>
 </ul>
-<p>스키마 상세는 <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md"><code>docs/archive/plans/LAYOUT_PROFILE_V1.md</code></a>.</p>
+<p>자판 파일 명세: <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md">v1</a> · <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V2.md">v2</a> · <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/LAYOUT_PROFILE_V3.md">v3</a> · <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/LAYOUT_PROFILE_V4.md">v4</a> · <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/LAYOUT_PROFILE_V5.md">v5</a> · <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/LAYOUT_PROFILE_V6.md">v6</a>. 파일의 <code>schema_version</code> 에 쓰는 기능에 맞는 번호(1~6)를 적는다.</p>
 <blockquote>
 <p>rule_sets로 같은 자판에 옵션 토글을 붙일 수도 있다. 예: <code>ko_3bul390</code>의 <code>sun_arae_batchim</code>(순아래받침). 설정 GUI에서 SwitchRow가 동적으로 나타난다.</p>
 </blockquote>
@@ -1563,7 +1572,7 @@ $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/m
 </blockquote>
 <hr />
 <h3 id="faq--q29-ms-word에서-글자가-한-자씩이-아니라-단어-단위로-확정됩니다">Q29. MS Word에서 글자가 한 자씩이 아니라 단어 단위로 확정됩니다.</h3>
-<p><strong>🪟 Windows</strong> — <strong>의도된 동작이다.</strong> 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 <strong>단어 단위로 확정</strong>한다(스마트 확정 단위). 기본 대상은 <code>winword.exe</code>(MS Word)와 <code>wmux.exe</code> 두 개다.</p>
+<p><strong>🪟 Windows</strong> — <strong>의도된 동작이다.</strong> 앱에 따라 조합 중인 글자를 다루는 방식이 달라서, UNIM은 일부 앱에서 글자 단위가 아니라 <strong>단어 단위로 확정</strong>한다(스마트 확정 단위). 기본 대상은 <code>winword.exe</code>(MS Word) 하나다.</p>
 <ul>
 <li>다른 앱도 이 방식으로 쓰고 싶으면 <strong>설정 창의 "단어 모드 앱"</strong> 에 실행 파일 이름을 추가한다. Windows에만 있는 설정이다.</li>
 <li>반대로 Word에서 글자 단위 조합을 쓰고 싶다면 목록에서 <code>winword.exe</code> 를 빼면 된다.</li>

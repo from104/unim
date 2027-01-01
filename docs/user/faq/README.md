@@ -191,8 +191,10 @@ For mechanics see [user manual §4.2](../user-guide/README.md#42-hanja-conversio
 ~/.config/unim/
 ├── config.json              # General settings (source of truth)
 ├── typefix-blacklist.json   # Learned suppressions
-├── typefix-userdict.json            # Reverse auto-correction dict (new in 0.2.0)
-└── layouts/                 # Custom v1 layouts
+├── typefix-userdict.json    # Auto-correction dictionary
+├── snippets.toml            # Snippets
+├── hanja-userdict.json      # Hanja user dictionary
+└── layouts/                 # Custom layouts
     └── my_3bul_variant.json
 ```
 
@@ -200,6 +202,8 @@ For mechanics see [user manual §4.2](../user-guide/README.md#42-hanja-conversio
 
 ```bash
 tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
+# Hanja bookmarks live in another folder
+cp ~/.local/share/unim/hanja-bookmarks.json ~/
 ```
 
 ### Restore
@@ -207,6 +211,7 @@ tar -czf ~/unim-backup-$(date +%F).tar.gz -C ~/.config unim
 ```bash
 systemctl --user stop unim-daemon
 tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
+mkdir -p ~/.local/share/unim && cp ~/hanja-bookmarks.json ~/.local/share/unim/
 systemctl --user start unim-daemon
 ```
 
@@ -223,7 +228,10 @@ systemctl --user start unim-daemon
 ├── config.json                # General settings (source of truth)
 ├── typefix-blacklist.json     # Learned suppressions (Suppressed Words tab)
 ├── typefix-userdict.json      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
-└── layouts\                   # Custom v1 layouts
+├── snippets.toml              # Snippets
+├── hanja-userdict.json        # Hanja user dictionary
+├── hanja-bookmarks.json       # Hanja bookmarks
+└── layouts\                   # Custom layouts
     └── my_3bul_variant.json
 ```
 
@@ -317,7 +325,7 @@ A Shift position left blank in the chart types the same character as without Shi
 <!-- @platform:linux -->
 **🐧 Linux**
 
-Drop a v1 schema JSON into `~/.config/unim/layouts/<name>.json` — daemon scans automatically. Use `inherits: "ko_3bul390"` to override only what you need.
+Drop a layout JSON file into `~/.config/unim/layouts/<name>.json` and the daemon finds it by itself. Use `inherits: "ko_3bul390"` to override only what you need.
 
 ```bash
 unim-cli layout validate ~/.config/unim/layouts/my.json
@@ -329,7 +337,7 @@ unim-cli config set korean-layout my
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Drop a v1 schema JSON into `%APPDATA%\unim\layouts\<name>.json` and the engine scans it automatically. The schema, `inherits`, and `rule_sets` are the exact same file format as on Linux, so a layout JSON written on Linux can be copied over as-is.
+Drop a layout JSON file into `%APPDATA%\unim\layouts\<name>.json` and the engine scans it automatically. The schema, `inherits`, and `rule_sets` are the exact same file format as on Linux, so a layout JSON written on Linux can be copied over as-is.
 
 ```powershell
 # Create the folder if it does not exist
@@ -343,7 +351,7 @@ explorer "$env:APPDATA\unim\layouts"
 - Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli layout validate` is the surest route.
 <!-- @endplatform -->
 
-Schema details: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).
+Layout file specifications (in Korean): [v1](../../archive/plans/LAYOUT_PROFILE_V1.md) · [v2](../../archive/plans/LAYOUT_PROFILE_V2.md) · [v3](../../dev/architecture/LAYOUT_PROFILE_V3.md) · [v4](../../dev/architecture/LAYOUT_PROFILE_V4.md) · [v5](../../dev/architecture/LAYOUT_PROFILE_V5.md) · [v6](../../dev/architecture/LAYOUT_PROFILE_V6.md). Set `schema_version` in the file to the version (1–6) whose features you use.
 
 > Use `rule_sets` to bundle optional toggles with a layout. E.g. `ko_3bul390`'s `sun_arae_batchim`. The settings GUI dynamically renders a SwitchRow.
 
@@ -469,7 +477,7 @@ The error `lock file version 4 requires '-Znext-lockfile-bump'` is always this i
 
 **Moachigi** (모아치기, "gather-and-strike") is an input method. Multiple jamo pressed simultaneously or within a short window are combined into a single syllable. Unlike ordinary dubeolsik/sebeolsik which process one key at a time, moachigi collects all keys within the chord window (default 60 ms) and resolves them at expiry.
 
-In UNIM 0.3.0, Ahnmatae is the first built-in layout that supports moachigi. The moachigi settings group in the GTK settings dialog appears only when the selected layout has `supports_moachigi=true`.
+In UNIM 0.3.0, Ahnmatae is the first built-in layout that supports moachigi. The moachigi settings group in the settings app appears only when the selected layout has `supports_moachigi=true`.
 
 ---
 
@@ -490,14 +498,17 @@ No response means the package is not installed or the D-Bus service file is miss
 <!-- @platform:linux -->
 ## Q17. Will my settings survive a deb to rpm (or rpm to deb) migration?
 
-Yes. All user data lives under `~/.config/unim/` and is independent of the package format:
+Yes. All user data lives under `~/.config/unim/` (Hanja bookmarks under `~/.local/share/unim/`) and is independent of the package format:
 
 - `~/.config/unim/config.json` — main settings
 - `~/.config/unim/layouts/*.json` — custom keyboard profiles
 - `~/.config/unim/typefix-blacklist.json` — AutoTypeFix suppression dictionary
 - `~/.config/unim/typefix-userdict.json` — auto-correction dictionary
+- `~/.config/unim/snippets.toml` — snippets
+- `~/.config/unim/hanja-userdict.json` — Hanja user dictionary
+- `~/.local/share/unim/hanja-bookmarks.json` — Hanja bookmarks
 
-Uninstalling one package format and installing the other leaves these files untouched. Note that the `unim-gui-qt` package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between `unim-desktop` (indicator + legacy settings dialog + `unim-popup-service`, bundled together) and `unim-settings` (the Slint settings app). For the current full list of 11 packages, check `debian/control` or `dpkg -l 'unim*'`.
+Uninstalling one package format and installing the other leaves these files untouched. Note that the `unim-gui-qt` package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between `unim-desktop` (indicator + `unim-popup-service`, bundled together) and `unim-settings` (the Slint settings app). For the current full list of 13 packages, check `debian/control` or `dpkg -l 'unim*'`.
 
 ---
 <!-- @endplatform -->
@@ -758,7 +769,7 @@ Uninstalling removes the install folder (`C:\Program Files\UNIM\`), the input me
 
 ## Q29. In MS Word, text commits by word instead of by character.
 
-**🪟 Windows** — **This is intended.** Apps differ in how they handle in-progress composition, so in some apps UNIM commits **per word** rather than per character (smart commit unit). The default targets are `winword.exe` (MS Word) and `wmux.exe`.
+**🪟 Windows** — **This is intended.** Apps differ in how they handle in-progress composition, so in some apps UNIM commits **per word** rather than per character (smart commit unit). The only default target is `winword.exe` (MS Word).
 
 - To use the same behavior in another app, add its executable name under **"Word mode apps"** in the settings window. This setting exists only on Windows.
 - Conversely, remove `winword.exe` from that list if you prefer per-character composition in Word.

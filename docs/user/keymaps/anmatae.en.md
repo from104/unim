@@ -171,9 +171,9 @@ When `bidirectional_combine` is ON, both `(ᆨ, ᆯ)` and `(ᆯ, ᆨ)` produce `
 
 ## Moachigi Options
 
-Selecting "Ahnmatae Keyboard (2003)" in the GTK settings dialog automatically reveals the **Moachigi** option group. This group is only shown for layouts with `supports_moachigi=true`.
+Selecting "Ahnmatae Keyboard (2003)" in the settings app automatically reveals the **Moachigi** option group. This group is only shown for layouts with `supports_moachigi=true`.
 
-> **Both options default to OFF (opt-in)**. They must be enabled explicitly in the GTK settings dialog. The values are stored in the **user config** (`~/.config/unim/config.json`), not in the keymap JSON, so they persist across layout switches between moachigi-capable layouts. The keymap itself carries no option values.
+> **Both options default to OFF (opt-in)**. They must be enabled explicitly in the settings app. The values are stored in the **user config** (`~/.config/unim/config.json`), not in the keymap JSON, so they persist across layout switches between moachigi-capable layouts. The keymap itself carries no option values.
 
 ### Option 1 — Bidirectional Jamo Combine
 
@@ -220,7 +220,7 @@ The window is flushed by any of the following:
 
 ---
 
-## GTK Settings Dialog
+## Settings app
 
 1. Click the tray icon → open **Settings**
 2. **Keyboard** tab → Korean layout selector → choose **"Ahnmatae Keyboard (2003)"**
