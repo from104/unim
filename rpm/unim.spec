@@ -415,7 +415,7 @@ fi
 # M-28: deb 는 unim-common.docs 로 NOTICE·LICENSES/*(BSD-3 hanja 사전·Unicode
 # CLDR 서드파티 고지)를 이미 동봉한다 — rpm 도 동일하게 맞춘다.
 %license LICENSE NOTICE LICENSES/*
-%doc README.md
+%doc README.md README-en.md
 %{_libdir}/libunim_capi.so
 %{_libdir}/libunim_capi.so.0
 %{_libdir}/libunim_capi.so.0.1.0

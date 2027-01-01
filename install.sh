@@ -21,7 +21,7 @@
 #   전체 옵션 / all options: bash install.sh --help
 #
 #   # 특정 버전 고정 / pin a specific version:
-#   UNIM_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=v0.4.0 bash
 #
 #   # 스크립트를 먼저 읽고 실행 (curl|bash 를 신뢰하지 않는 경우):
 #   # inspect first, then run (if you don't trust curl|bash):

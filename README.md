@@ -68,13 +68,13 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **비밀번호 필드 보호** | 비밀번호 칸에서는 영문 모드로 강제 전환하고, 그동안의 키는 어떤 기록에도 남기지 않습니다 |
 | **모아치기** | 여러 자모를 동시에 눌러 한 음절을 만드는 자판(안마태 등)을 지원합니다. 동시 입력 판정 시간도 조절하실 수 있습니다 |
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
-| **자동 반복 무시** | 키를 오래 눌러 같은 글자가 거듭 들어오는 것을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
+| **자동 반복 무시** | 키를 오래 눌러 한글이나 한/영 전환이 거듭 들어가는 것을 막습니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
 | **음성 입력 (리눅스는 선택 설치, Windows는 기본 포함)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 40MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
 | **화면 키보드** | 마우스·터치로 글쇠를 눌러 쓰던 앱에 입력합니다. 머물러서 누르기, 스위치 1개·2개 스캔, 게임패드를 지원합니다. `Ctrl+Shift+F12` 로 켜고 끕니다. [사용자 매뉴얼 §5.13](docs/user/user-guide/README-ko.md#513-화면-키보드-screen-keyboard) |
 | **숫자패드로 글자 입력** | 숫자패드로 천지인·나랏글·스카이 한글과 휴대폰식 영문을 칩니다. 기본은 꺼져 있고 설정 앱 「자판」에서 켭니다. [사용자 매뉴얼 §4.8](docs/user/user-guide/README-ko.md#48-숫자패드로-한글-입력-천지인나랏글스카이) |
 | **상용구** | 자주 쓰는 글을 약어로 등록해 두고 `약어..` 를 치면 그 글로 바꿉니다. 바로 `Shift+Backspace` 를 누르면 되돌아갑니다 |
-| **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래/3-P3/3-P2/신세벌식 P2 등 한글 자판 25종과 QWERTY/Dvorak/Colemak/Workman을 지원합니다. 직접 만든 한글·영문 자판도 쓰실 수 있습니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
+| **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래/3-P3/3-P2/신세벌식 P2 등 한글 자판 25종과 QWERTY/Dvorak/Colemak/Colemak-DH/Workman을 지원합니다. 직접 만든 한글·영문 자판도 쓰실 수 있습니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
 
 ## 설치
 
@@ -114,7 +114,7 @@ curl -fsSL .../install.sh | bash -s -- --with-voice
 curl -fsSL .../install.sh | bash -s -- --no-voice
 
 # 버전 고정
-UNIM_VERSION=v0.5.3 curl -fsSL .../install.sh | bash
+curl -fsSL .../install.sh | UNIM_VERSION=v0.5.3 bash
 ```
 
 `curl | bash`가 내키지 않으시면 받아서 읽어 보신 뒤 실행하셔도 됩니다.
@@ -131,7 +131,7 @@ Debian 12(bookworm)와 RHEL 9 이하는 시스템 라이브러리가 오래되�
 
 ### Windows
 
-Windows 10/11 64비트(x64/AMD64)만 지원합니다(ARM용 Windows와 32비트 Windows는 지원하지 않습니다). PowerShell에서 실행하시고, 설치할 때 UAC 승인이 한 번 필요합니다(`UNIM_VOICE='1'`로 음성 입력까지 함께 설치하면 두 번).
+Windows 10/11 64비트(x64/AMD64)만 지원합니다(ARM용 Windows와 32비트 Windows는 지원하지 않습니다). PowerShell에서 실행하시고, 설치할 때 UAC 승인이 한 번 필요합니다.
 
 ```powershell
 irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
@@ -166,11 +166,11 @@ $env:UNIM_VERSION='v0.5.3'; irm .../install.ps1 | iex
 ```powershell
 irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+& ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1)))
 ```
 
-조합·팝업·자동 오타 교정·설정·언어바가 단일 TSF DLL(32/64비트)에 들어 있으며, 리눅스와 같은
-코어를 씁니다. 자판 편집기와 타자 연습 도구도 MSI에 함께 들어 있습니다.
+조합·자동 오타 교정·언어바는 TSF DLL(32/64비트) 하나에 들어 있으며, 리눅스와 같은
+코어를 씁니다. 팝업, 설정, 자판 편집기와 타자 연습 도구도 MSI에 함께 들어 있습니다.
 
 ### 수동 설치
 
@@ -306,16 +306,16 @@ Windows에서는 설정 창 → 「오타 교정」 → 「토글 단축키」 �
 
 교정 결과가 마음에 안 드시면 `BackSpace`로 지우고 모드를 전환하십시오. 평소 하시던 그대로입니다.
 UNIM은 이 패턴을 롤백으로 관측해 그 단어를 「의심 단어」로 표시해 둡니다.
-같은 단어가 다시 교정 대상이 되면 **그 시도를 억제하면서** 「승인 대기」로 등록합니다.
+같은 단어가 다시 교정 대상이 되면 **그 시도를 억제하면서** 「임시」로 등록합니다.
 즉, 두 번째부터는 건드리지 않습니다.
 
-승인 대기는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만료되면 기록은 남고 억제만 풀립니다.
+「임시」 표시는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만료되면 기록은 남고 억제만 풀립니다.
 
 **2. 영구 억제로 확정하실 수 있습니다**
 
 설정 창의 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성]을 누르시면
 계속 억제됩니다. 목록은 `~/.config/unim/typefix-blacklist.json`(Windows는 `%APPDATA%\unim\`)에
-있으며, 파일을 직접 고치시면 데몬이 알아서 다시 읽습니다.
+있으며, 파일을 직접 고치시면 UNIM이 알아서 다시 읽습니다.
 
 억제 키는 `(ascii, 방향, 한글자판, 영문자판)` 조합입니다. 같은 키 시퀀스라도 자판이 다르면
 다른 단어로 해석되기 때문에 자판별로 따로 저장합니다.
@@ -359,9 +359,9 @@ unim-cli config set auto-typefix-skip-english-word true
 서명 대신 다음으로 신뢰를 보증합니다.
 
 - **빌드 출처 공개** — 모든 릴리스는 GitHub Actions 의 공개 워크플로
-  ([`windows-msi.yml`](.github/workflows/windows-msi.yml), [`windows-voice.yml`](.github/workflows/windows-voice.yml), [`linux-deb.yml`](.github/workflows/linux-deb.yml))에서
+  ([`windows-msi.yml`](.github/workflows/windows-msi.yml), [`windows-voice.yml`](.github/workflows/windows-voice.yml), [`linux-deb.yml`](.github/workflows/linux-deb.yml), [`linux-rpm.yml`](.github/workflows/linux-rpm.yml))에서
   빌드되며, 빌드 로그를 누구나 열람할 수 있습니다.
-- **체크섬 검증** — 각 릴리스에는 `SHA256SUMS-msi`(Windows) · `SHA256SUMS`(리눅스) 가 함께
+- **체크섬 검증** — 각 릴리스에는 `SHA256SUMS-msi`(Windows) · `SHA256SUMS`(deb) · `SHA256SUMS-rpm`(rpm) 가 함께
   첨부되며, 설치 스크립트(`install.ps1`/`install.sh`)가 설치 전 해시를 자동으로 대조합니다.
 - **소스 전체 공개** — MIT 라이선스로 소스 전부를 공개합니다. [LICENSE](LICENSE).
 
@@ -373,8 +373,8 @@ unim-cli config set auto-typefix-skip-english-word true
 승인되면 서명한 릴리스에 "무료 코드 서명은 [SignPath.io](https://about.signpath.io)가,
 인증서는 [SignPath Foundation](https://signpath.org)이 제공합니다"라고 밝힙니다. 서명 대상은 MSI와
 이 저장소에서 빌드한 프로그램뿐입니다(`unim-voice.exe`에는 오픈소스 sherpa-onnx 라이브러리가 정적으로
-들어 있습니다). 따로 들어 있는 다른 곳의 DLL(Microsoft Visual C++ 런타임, transcribe.cpp/ggml)은
-서명하지 않습니다.
+들어 있습니다). 함께 들어 있는 외부 DLL(Microsoft Visual C++ 런타임, transcribe.cpp/ggml)은
+서명하지 않습니다. 영어 원문은 [README-en.md](README-en.md#code-signing-policy)에 있습니다.
 
 - **개인정보 처리** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face 나 GitHub(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다.
 - **팀 역할(서명 도입 시 적용)** — 1인 프로젝트로, 커밋 권한·리뷰·서명 승인을 모두 저장소 소유자 [@from104](https://github.com/from104) 가 맡습니다. GitHub 와 SignPath 계정 모두 2단계 인증을 씁니다.
@@ -463,7 +463,7 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 Wayland에서 커서 주변 글자와 입력 칸 종류 활용, 문서 정비.
 
 **다음** — 문맥을 보고 한/영을 알아서 전환하는 것입니다. 이것이 프로젝트의 원래 목표입니다.
-그리고 엔진 재설계 — 낱자마다 어느 글쇠에서 왔는지 기록, 문맥에 따른 키 해석, 모아치기 글쇠 다시 재생,
+그리고 엔진 재설계 — 낱자마다 어느 글쇠에서 왔는지 기록, 문맥에 따른 키 해석, 모아치기 글쇠 재생,
 복벌식, 옛한글.
 
 **구상 단계** — macOS(InputMethodKit), 모바일,

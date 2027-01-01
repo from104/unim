@@ -48,8 +48,8 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   one or two switches, or a gamepad; Korean composition and typo correction work as on a real keyboard.
 - **Typing on the numeric keypad (new in 0.5.3)** — phone layouts for Korean (Cheonjiin, Naratgul,
   Sky) and English (abc, def, …). Off by default.
-- **25 built-in Korean layouts (19 new in 0.5.3)**, including galmadeuli layouts such as 3-P3 and
-  Shin Sebeolsik, and your own Korean or English layouts made in Keymap Studio.
+- **25 built-in Korean layouts (19 new in 0.5.3)**, including galma layouts such as 3-P3 and
+  Sin-Sebeolsik, and your own Korean or English layouts made in Keymap Studio.
 - **Text snippets** — register an abbreviation and type it followed by `..`
   to replace it with your text; `Shift+Backspace` right after undoes it.
 - **Dubeolsik without Shift** — a 2-set Korean layout that never needs the
@@ -59,7 +59,7 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
 
 ## Install
 
-**Linux** (amd64: Ubuntu 24.04+, Debian 13, Fedora 43+, RHEL 10 family with EPEL):
+**Linux** (amd64: Ubuntu 24.04+, Debian 13+, Fedora 43+, RHEL 10 family with EPEL):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
@@ -123,8 +123,8 @@ Until then, releases can be verified in these ways:
 
 - **Public builds**: every release is built by public GitHub Actions workflows
   ([`windows-msi.yml`](.github/workflows/windows-msi.yml), [`windows-voice.yml`](.github/workflows/windows-voice.yml),
-  [`linux-deb.yml`](.github/workflows/linux-deb.yml)), and anyone can read the build logs.
-- **Checksums**: each release carries `SHA256SUMS-msi` (Windows) and `SHA256SUMS` (Linux). The install
+  [`linux-deb.yml`](.github/workflows/linux-deb.yml), [`linux-rpm.yml`](.github/workflows/linux-rpm.yml)), and anyone can read the build logs.
+- **Checksums**: each release carries `SHA256SUMS-msi` (Windows), `SHA256SUMS` (deb) and `SHA256SUMS-rpm` (rpm). The install
   scripts check the hashes before installing.
 - **Source**: all source code is public under the [MIT license](LICENSE).
 

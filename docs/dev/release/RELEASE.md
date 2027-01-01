@@ -51,7 +51,7 @@ make help-html
 # man 8종 .TH 버전 — Makefile/PKGBUILD/debian/ 이 경로를 그대로 참조하므로 이동 금지
 grep -l "^\.TH" docs/man/*.1
 
-# 문서 안의 버전 예시(install.sh·README·유저 가이드)도 함께 확인
+# 문서 안의 버전 예시(install.sh·README·유저 가이드)도 함께 확인. X\.Y\.Z 는 직전 버전으로 바꿔 실행한다
 grep -rn "X\.Y\.Z" README.md README-en.md install.sh install.ps1 docs/user/ .github/workflows/
 ```
 
@@ -80,7 +80,7 @@ git diff -U0 CHANGELOG*.md debian/changelog rpm/unim.spec docs/man | grep '^[+-]
 
 ```bash
 make deb
-# 결과: build/deb/*.deb
+# 결과: debs/*.deb
 # dpkg --contents 로 설치 경로 확인
 ```
 
@@ -124,8 +124,8 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 ## 3. 문서 최종 확인
 
 - [ ] `README.md`(한국어)·`README-en.md`(영어) — 상단 shields 버전 배지(`버전-X.Y.Z-informational`·`version-X.Y.Z-informational`)와
-      winget 배지(`윈겟-X.Y.Z`·`winget-X.Y.Z`, 링크 끝의 버전 폴더), 설치 예시의 `vX.Y.Z`, 주요 신기능 갱신
-      (`README.md` 에는 영어 글을 두지 않고 `README-en.md` 링크만 둔다. winget 배지는 고정 글이라 등록 전에는 링크가 열리지 않는다)
+      winget 배지(`윈겟-X.Y.Z`·`winget-X.Y.Z`, 링크 끝의 버전 폴더), 주요 신기능 갱신. 설치 예시의 `vX.Y.Z` 는 `README.md` 에만 있다
+      (`README.md` 에는 영어 글을 두지 않고 `README-en.md` 링크만 둔다. winget 배지는 고정 문구라 등록 전에는 링크가 열리지 않는다)
 - [ ] `docs/user/user-guide/` — 신기능 반영 완료
 - [ ] `docs/user/troubleshooting/` — 신규 Known Issue 반영
 - [ ] `docs/user/faq/` — 버전별 신규 Q&A 추가

@@ -330,7 +330,7 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>To pin a specific version:</p>
-<pre><code class="language-bash">UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+<pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=v0.5.3 bash
 </code></pre>
 <p>If you don't trust <code>curl | bash</code>, download the script first, read it, then run it:</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh -o install.sh
@@ -1912,7 +1912,7 @@ sudo apt remove 'unim*'
 <li>For a word you already typed, delete it, retype it and press the key right after.</li>
 <li>On Linux, check whether the app can be connected through a UNIM input-method module instead of XIM (GTK/Qt modules — <a href="#user-guide--3-per-environment-setup">user manual §3</a>). With a module all three forms usually work (exceptions are in the §4.2 table).</li>
 </ol>
-<p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
+<p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim/blob/main/README-en.md#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
 <hr />
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
 <p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 40 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>

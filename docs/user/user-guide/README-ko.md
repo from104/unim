@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 특정 버전을 고정하려면:
 
 ```bash
-UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=v0.5.3 bash
 ```
 
 `curl | bash` 를 신뢰하지 않는다면 스크립트를 먼저 받아 읽고 실행할 수 있다:
