@@ -8,6 +8,7 @@ use unim::keycode::{KeyCode, ModifierState};
 use unim::notify::NotifyEvent;
 use unim::typefix_blacklist::Direction;
 use unim::unim_log;
+use super::snippet_host::is_wayland_context;
 use super::WorkerState;
 use super::atf_undo::{RecentCorrection, effective_reverse_delete, find_retrigger_layouts, rollback_threshold_met};
 use super::key_path::{KeyFollowup, KeyInput, KeyStep};
@@ -364,6 +365,12 @@ impl WorkerState {
             step.preedit = Some(String::new());
             self.replay_forward_fix(engine, context_id, fix, &all_keys)
         };
+        if is_wayland_context(&self.context_frontends, &self.context_windows, context_id) {
+            // 순방향은 이번 키의 글자를 내보내지 않아 한 글자 덜 지운다(`build_response`).
+            let chars = applied.0.saturating_sub(u32::from(step.has_replay)) as usize;
+            let erased = before_fix.chars().take(chars).map(char::len_utf8).sum::<usize>();
+            step.fix_bytes = u32::try_from(erased).ok();
+        }
         // 되돌리기는 화면에 실제로 만든 글을 지운다. 재생이 시뮬레이터와 다르게 조합할 수 있다
         // (순아래 모음 끌어오기 등).
         self.undo_states.insert(

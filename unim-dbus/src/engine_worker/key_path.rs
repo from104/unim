@@ -81,6 +81,8 @@ pub(super) struct KeyStep {
     pub(super) snippet_blocks_atf: bool,
     /// 교체 채널로 나갈 (지울 글자 수, 확정문, preedit).
     pub(super) replacement: Option<(u32, String, String)>,
+    /// 순수 Wayland 에서 교정이 지울 글의 UTF-8 바이트 수. 프런트는 글을 몰라 짐작하다 앞 글까지 지울 수 있다.
+    pub(super) fix_bytes: Option<u32>,
     /// 순방향 교정처럼 마지막 음절을 엔진에 다시 넣었는가.
     pub(super) has_replay: bool,
 }
@@ -409,6 +411,7 @@ impl WorkerState {
             commit,
             snippet_blocks_atf: engine.snippet_blocks_atf(),
             replacement: None,
+            fix_bytes: None,
             has_replay: false,
         };
         // 모음 끌어오기 교체(음절 모드): 앞 확정 글자 n 개를 지우고 이번 키 확정문과
@@ -478,6 +481,7 @@ impl WorkerState {
             engine.mark_surrounding_stale();
         }
 
+        let auto_typefix_bytes = snippet_bytes.or(step.fix_bytes);
         ControlFlow::Continue(self.build_response(
             engine,
             context_id,
@@ -485,7 +489,7 @@ impl WorkerState {
             follow,
             EngineResponse {
                 popup_action,
-                auto_typefix_bytes: snippet_bytes,
+                auto_typefix_bytes,
                 replace_surrounding,
                 ..Default::default()
             },

@@ -686,6 +686,7 @@ impl Worker {
         self.st.focused_now.insert(context_id);
         voice_interrupt_on_focus_in(context_id, window_id);
 
+        let _ = self.st.finish_learning();
         let is_korean = handle_focus_in(
             &mut self.contexts,
             &mut self.st.app_modes,

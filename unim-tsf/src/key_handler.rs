@@ -812,6 +812,11 @@ impl KeyDown<'_> {
             if whole {
                 // 교정문 전체가 조합이다(Word 는 확정 글 삭제를 막는다) — 조합만 원문으로 바꿔 확정한다.
                 self.comp_mgr.end_composition_with_text(self.context, self.tid, &restored);
+                if self.comp_mgr.take_edit_failed() {
+                    crate::register::dbg_log("ATF undo: 조합 바꾸기 실패 → 앱에 전달");
+                    self.atf_state.discard_undo();
+                    return Some(KeyDownOutcome { eaten: false, ..Default::default() });
+                }
                 self.atf_state.finish_undo(self.engine, &self.config.engine.auto_typefix, &restored);
                 return Some(KeyDownOutcome { eaten: true, ..Default::default() });
             }
@@ -1490,6 +1495,15 @@ impl KeyDown<'_> {
             // 않으나, 만에 하나 보유가 잔존하면 후속 confirm_english_hold 가 중복 삽입할
             // 수 있어 방어적으로 비운다(보유 없으면 no-op).
             self.comp_mgr.clear_english_hold();
+            if self.comp_mgr.take_edit_failed() {
+                // 문서는 한글 그대로다. 되돌리기를 남기면 다음 Backspace 가 들어간 적 없는 글을 지운다.
+                self.atf_state.discard_last_correction();
+                self.engine.reset();
+                self.engine.set_input_category(before.prev_mode);
+                self.engine.snippet_reset();
+                crate::register::dbg_log("ATF word-rev: 편집 세션 실패 → 교정 철회·모드 복원");
+                return false;
+            }
             crate::register::dbg_log_ev!(
                 "ATF word-rev: 라이브 조합 → SetText 치환·확정(delete=0, no SendInput)",
                 "ATF word-rev: 라이브 조합 → '{}' SetText 치환·확정(delete=0, no SendInput)",
@@ -1661,6 +1675,10 @@ pub(crate) fn undo_delete_span(
     comp_mgr: &CompositionManager,
     corrected: &str,
 ) -> Result<u32, &'static str> {
+    // 지우는 쪽은 UTF-16 단위로 센다(`snippet_gate::plan_replace` 와 같은 까닭).
+    if corrected.chars().any(|c| c.len_utf16() > 1) {
+        return Err("non_bmp");
+    }
     let by_count = || u32::try_from(corrected.chars().count()).unwrap_or(u32::MAX);
     // 조합이 있으면 selection 은 조합 range 이므로 선택으로 보지 않는다.
     let collapse = comp_mgr.is_active();

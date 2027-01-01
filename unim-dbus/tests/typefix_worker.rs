@@ -34,6 +34,7 @@ struct App {
     text: String,
     preedit: String,
     mode: InputCategory,
+    wayland: bool,
 }
 
 impl App {
@@ -71,6 +72,7 @@ impl App {
             text: String::new(),
             preedit: String::new(),
             mode,
+            wayland: window_id == "unim-wayland",
         }
     }
 
@@ -98,8 +100,12 @@ impl App {
                 self.text.chars().count() >= *delete as usize,
                 "화면에 없는 글자를 지우려 한다"
             );
+            let mut erased = 0;
             for _ in 0..*delete {
-                self.text.pop();
+                erased += self.text.pop().map_or(0, char::len_utf8);
+            }
+            if self.wayland {
+                assert_eq!(resp.auto_typefix_bytes, u32::try_from(erased).ok(), "지울 바이트 수: {} {:?}", self.text, resp.auto_typefix);
             }
             self.text.push_str(commit);
             self.preedit.clone_from(preedit);
@@ -480,4 +486,24 @@ async fn ibus_clients_are_left_as_typed() {
         assert!(resp.auto_typefix.is_none());
     }
     assert_eq!(app.screen(), "dkssudgktpdy ");
+}
+
+/// 순수 Wayland 프런트는 바이트 수로 지운다. 데몬이 지울 글의 바이트 수를 맞게 알려 준다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wayland_is_told_the_exact_bytes() {
+    for method in [AtfMethod::Model, AtfMethod::Rules] {
+        for (mode, keys, screen) in [
+            (EN, "dkssudgktpdy ", "안녕하세요 "),
+            (KO, "gksrmf something ", "한글 something "),
+            (EN, "hello GUIsmsx< ", "hello GUI는 "),
+            (KO, "GUIsms ", "GUI는 "),
+        ] {
+            if method == AtfMethod::Rules && screen.contains("GUI") {
+                continue;
+            }
+            let mut app = App::open_in("unim-wayland", mode, |c| c.engine.auto_typefix.method = method).await;
+            app.type_keys(keys).await;
+            assert_eq!(app.screen(), screen, "{method:?}");
+        }
+    }
 }
