@@ -24,6 +24,7 @@ def digests():
         join = (lambda n: n) if rel == "." else (lambda n: f"{rel}/{n}")
         dirs[:] = [d for d in dirs if join(d) not in SKIP]
         names = sorted(n for n in dirs + files if join(n) not in SKIP)
+        names += [os.readlink(f"{top}/{n}") for n in names if os.path.islink(f"{top}/{n}")]
         out[rel] = hashlib.sha256("\0".join(names).encode()).hexdigest()
         for name in files:
             path = join(name)
@@ -46,9 +47,13 @@ def main():
     except (FileNotFoundError, ValueError):
         state = {}
     rustc = subprocess.run(["rustc", "-vV"], capture_output=True, text=True, check=True).stdout
+    # 배포판의 gcc·라이브러리가 바뀌면 cargo 는 모르고 옛 C·C++ 결과를 그대로 쓴다.
+    query = ["dpkg-query", "-W"] if shutil.which("dpkg-query") else ["rpm", "-qa"]
+    installed = subprocess.run(query, capture_output=True, text=True, check=True).stdout
+    tools = hashlib.sha256((rustc + "\n".join(sorted(installed.splitlines()))).encode()).hexdigest()
     why = None
-    if state.get("rustc") != rustc:
-        why = "처음이거나 Rust 판이 바뀜"
+    if state.get("tools") != tools:
+        why = "처음이거나 Rust·배포판 꾸러미가 바뀜"
     elif os.path.isdir(target) and size(target) > LIMIT:
         why = "보관함이 너무 커짐"
     if why:
@@ -70,7 +75,7 @@ def main():
         os.utime(path, ns=(mtime, mtime))
     # 도중에 죽으면 다음에 모두 바뀐 것으로 보도록 옛 기록을 먼저 지우지 않고 한 번에 바꾼다.
     with open(state_file + ".tmp", "w") as f:
-        json.dump({"rustc": rustc, "files": files}, f)
+        json.dump({"tools": tools, "files": files}, f)
     os.replace(state_file + ".tmp", state_file)
 
     if os.path.lexists("target"):
