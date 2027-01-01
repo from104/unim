@@ -509,6 +509,7 @@ deb:
 	@echo "✅ Debian packages: $(DEB_DIR)/" && ls -la $(DEB_DIR)/
 
 clean-deb:
+	@if [ -L debian ]; then rm -f debian; fi
 	@rm -rf $(DEB_DIR)
 	@rm -f ../*.deb ../*.ddeb ../unim*.changes ../unim*.buildinfo ../unim*.tar.gz ../unim*.dsc
 
@@ -808,7 +809,6 @@ sandbox-indicator: build-tests
 # ─── Clean ───────────────────────────────────────────────────────────────────
 
 clean:
-	@if [ -L debian ]; then rm -f debian; fi
 	@rm -f $(ZIP_FILE)
 	@rm -rf crates/unim-gnome-extension/icons crates/unim-gnome-extension/locale
 	@rm -f crates/unim-gnome-extension/schemas/gschemas.compiled
