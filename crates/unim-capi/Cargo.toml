@@ -1,0 +1,22 @@
+[package]
+name = "unim-capi"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "C API bindings for UNIM Korean Input Method Engine"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "unim_capi"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+unim = { path = "../unim" }
+
+[build-dependencies]
+cbindgen = "0.28"
+
+[lints]
+workspace = true

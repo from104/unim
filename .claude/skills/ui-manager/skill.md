@@ -6,7 +6,7 @@ description: UNIM CLI/GTK/Qt/GNOME UI·UX 작업 패턴. 위젯 추가/배치, �
 # UI Manager Operating Pattern
 
 ## 위젯 추가 절차
-1. 엔진 매니저가 src/config.rs 필드 추가 후
+1. 엔진 매니저가 crates/unim/src/config.rs 필드 추가 후
 2. GTK + Qt + GNOME prefs 3곳 위젯 신설
 3. i18n 키 3종 등록 (title / subtitle / tooltip)
 4. ko.yml + en.yml 텍스트 작성 (한국어 우선)

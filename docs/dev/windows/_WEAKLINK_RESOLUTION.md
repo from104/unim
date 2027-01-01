@@ -119,7 +119,7 @@
    날개셋도 동일 우회를 사용자 토글로 제공(코드 분기 대신 설정화). 근거: weasel commit 28cdd09.
 6. **(선택) CTF\\Assemblies Default 슬롯 영구화 검토** — install 경로에 Assemblies 쓰기 부재 확인됨(rs/wxs
    ZERO, 진단 ps1만 존재). 단일 언어바 항목 통합/Win+Space TIP 슬롯 소유권이 VM에서 문제되면 ActiveSetup으로
-   per-user 기록 추가. **B안 .ime 동작 자체엔 불필요**(Preload만으로 IMM32 폴백 완결). 근거: scripts/unim-probe-assemblies.ps1.
+   per-user 기록 추가. **B안 .ime 동작 자체엔 불필요**(Preload만으로 IMM32 폴백 완결). 근거: tools/unim-probe-assemblies.ps1.
 
 ---
 

@@ -40,7 +40,7 @@ C:\WINDOWS\SysWOW64\MSCTF.dll      ← 로드됨
 | `…\CTF\TIP\{CLSID}\LanguageProfile\0x412\{B2C3…}` | **없음** (!) | 없음 |
 
 - 설치된 `C:\Program Files\UNIM\unim_tsf.dll` = `dumpbin -headers` → **8664 machine (x64)**. 32비트 DLL 없음.
-- WiX(`installer/wix/unim.wxs`) 확인: `unim_tsf.dll` 컴포넌트는 **`Win64="yes"` 단독**(line 65-68).
+- WiX(`packaging/windows/wix/unim.wxs`) 확인: `unim_tsf.dll` 컴포넌트는 **`Win64="yes"` 단독**(line 65-68).
   `WIN_OUT_DIR32`(i686)는 **IMM32 .ime에만** 쓰이고 **TSF에는 안 쓰임**. → 32비트 TSF 컴포넌트 자체가 없음.
 - 결과:
   - 64비트 앱: 64비트 msctf가 64비트 뷰의 CLSID→x64 DLL을 로드 → **동작**.

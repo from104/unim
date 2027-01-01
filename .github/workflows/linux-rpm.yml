@@ -8,9 +8,9 @@ name: Linux rpm Release
 # 배포판 매트릭스: fedora(지원 중 릴리스) + el10(RHEL 10 계열 — Rocky·Alma).
 # el10 은 glibc 2.39 로 Ubuntu 24.04 와 같은 기준선이라, EOL 된 Fedora
 # 40~42 사용자층의 "24.04 수준" 요구를 실질 대체한다. Fedora 새 릴리스가
-# 나오면 매트릭스에 추가하고 EOL 레그를 내린다 — scripts/build-linux-matrix.sh
+# 나오면 매트릭스에 추가하고 EOL 레그를 내린다 — tools/build-linux-matrix.sh
 # 의 표와 publish 팬인 검증 수도 함께.
-# 빌드·게이트 로직은 scripts/ci/ 에 있다 (linux-deb.yml 과 같은 구조).
+# 빌드·게이트 로직은 tools/ci/ 에 있다 (linux-deb.yml 과 같은 구조).
 on:
   push:
     tags: ['v*']
@@ -49,7 +49,7 @@ jobs:
 
     steps:
       # checkout 이 git 를 쓰므로 최소 부트스트랩이 먼저다. 나머지는
-      # 체크아웃 뒤 scripts/ci/bootstrap-rpm.sh 가 맡는다.
+      # 체크아웃 뒤 tools/ci/bootstrap-rpm.sh 가 맡는다.
       - name: Minimal bootstrap (git for checkout)
         shell: bash
         run: dnf -y install git-core
@@ -71,10 +71,10 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
           CARGO_VER=$(grep -E '^version *= *"' Cargo.toml | head -1 | sed -E 's/.*"([0-9.]+)".*/\1/')
-          SPEC_VER=$(grep -E '^Version:' rpm/unim.spec | head -1 | awk '{print $2}')
+          SPEC_VER=$(grep -E '^Version:' packaging/rpm/unim.spec | head -1 | awk '{print $2}')
 
           if [[ "$CARGO_VER" != "$SPEC_VER" ]]; then
-            echo "::error::Cargo.toml($CARGO_VER) 와 rpm/unim.spec($SPEC_VER) 버전 불일치. 두 파일을 함께 범프하세요."
+            echo "::error::Cargo.toml($CARGO_VER) 와 packaging/rpm/unim.spec($SPEC_VER) 버전 불일치. 두 파일을 함께 범프하세요."
             exit 1
           fi
 
@@ -96,19 +96,19 @@ jobs:
           echo "version=$CARGO_VER" >> "$GITHUB_OUTPUT"
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Bootstrap build dependencies (scripts/ci/bootstrap-rpm.sh)
+      - name: Bootstrap build dependencies (tools/ci/bootstrap-rpm.sh)
         shell: bash
-        run: scripts/ci/bootstrap-rpm.sh ${{ matrix.tag }}
+        run: tools/ci/bootstrap-rpm.sh ${{ matrix.tag }}
 
       # Cargo 캐시는 두지 않는다. 태그 실행은 기본 브랜치의 캐시만 읽는데 이 워크플로는
       # 거기서 돌지 않아 남는 것이 없고, 리허설이 배포판마다
       # 1.5GB 씩 저장하면 저장소 한도(10GB)를 넘겨 linux-ci·windows-msi 의 캐시를 밀어낸다.
 
-      - name: Build + verify + smoke (scripts/ci/build-rpm.sh)
+      - name: Build + verify + smoke (tools/ci/build-rpm.sh)
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.guard.outputs.release_tag }}
-        run: scripts/ci/build-rpm.sh ${{ matrix.tag }} --smoke
+        run: tools/ci/build-rpm.sh ${{ matrix.tag }} --smoke
 
       - name: Upload functional-test logs (실패 진단용, always)
         if: always()
@@ -200,7 +200,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          scripts/ci/verify-release-assets.sh "$RELEASE_TAG" \
+          tools/ci/verify-release-assets.sh "$RELEASE_TAG" \
             rpms/SHA256SUMS-fedora43 \
             rpms/SHA256SUMS-fedora44 \
             rpms/SHA256SUMS-el10 \

@@ -56,8 +56,8 @@ row.set_tooltip_text(Some(&t!("settings_autotypefix_tooltip")));
 - 설정 백업/복원
 
 ### 5. 릴리즈 노트
-`CHANGELOG-en.md` / `CHANGELOG.md` — 별도 릴리즈 노트 문서는 두지 않는다.
-GitHub 릴리스 본문은 `scripts/release-body.sh` 가 이 두 파일에서 뽑는다.
+`docs/CHANGELOG-en.md` / `docs/CHANGELOG.md` — 별도 릴리즈 노트 문서는 두지 않는다.
+GitHub 릴리스 본문은 `tools/release-body.sh` 가 이 두 파일에서 뽑는다.
 - 사용자 가시 변경 highlight (`### 수정됨` / `### 추가됨` / `### 변경됨`)
 - Breaking changes (없으면 명시)
 - 마이그레이션 안내는 해당 항목의 하위 불릿으로

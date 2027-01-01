@@ -1,6 +1,6 @@
 ---
 name: settings-sync-check
-description: UNIM Config 구조체에 필드를 추가·변경하거나 설정 키를 삭제할 때마다 반드시 사용할 것. 6개 동기화 지점(src/config.rs / unim-cli config 서브커맨드 / locales / unim-dbus / GTK UI / GNOME gschema)의 누락을 원천 차단한다. "설정 추가", "config.rs 수정", "설정 필드", "ConfigKey", "gschema", "AutoTypeFix 항목" 같은 맥락에서 반드시 트리거.
+description: UNIM Config 구조체에 필드를 추가·변경하거나 설정 키를 삭제할 때마다 반드시 사용할 것. 6개 동기화 지점(crates/unim/src/config.rs / unim-cli config 서브커맨드 / locales / unim-dbus / GTK UI / GNOME gschema)의 누락을 원천 차단한다. "설정 추가", "config.rs 수정", "설정 필드", "ConfigKey", "gschema", "AutoTypeFix 항목" 같은 맥락에서 반드시 트리거.
 ---
 
 # Settings Sync Check — UNIM 설정 6지점 체크리스트
@@ -11,25 +11,25 @@ UNIM에서 설정 한 개 추가가 실제로는 6곳 편집이다. 한 군데�
 
 필드 추가·변경·삭제 시 아래 순서로 작업하라. **각 항목 끝에서 `grep`으로 남은 참조가 없는지 확인**하라.
 
-### 1. `src/config.rs`, `src/config/*.rs` — 진실 공급원
+### 1. `crates/unim/src/config.rs`, `crates/unim/src/config/*.rs` — 진실 공급원
 
 - 구조체 필드 추가: 타입·이름·`#[serde(default = "fn_name")]` + `default_fn_name()` 함수
 - 범위가 있다면 `Default` 구현 값과 별도로 clamp/검증 함수 제공 권장
 - 필드 삭제 시: `#[serde(default)]` 덕분에 구 config.json은 계속 읽힘. 삭제 후 `cargo check` 필수
 
-### 2. `unim-cli/src/args.rs`, `config_set.rs`, `config_show.rs` — CLI ConfigKey enum
+### 2. `crates/unim-cli/src/args.rs`, `config_set.rs`, `config_show.rs` — CLI ConfigKey enum
 
 - `ConfigKey` enum에 `#[value(name = "kebab-case-name")]` 추가
 - `config_show.rs` 와 `config_set.rs` 의 `config_set()` 계열 매치 암 확장
 - 범위 검증: `config_set`에서 clamp 또는 에러
 
-### 3. `unim-cli/locales/*.yml` — 번역
+### 3. `crates/unim-cli/locales/*.yml` — 번역
 
 - `ko.yml`, `en.yml` (및 다른 존재하는 로캘 전부) 키 추가
 - 키 이름은 ConfigKey 이름과 일치시키는 것이 관례
-- `grep -r "기존 키" unim-cli/locales/` 로 패턴 확인 후 같은 계층에 삽입
+- `grep -r "기존 키" crates/unim-cli/locales/` 로 패턴 확인 후 같은 계층에 삽입
 
-### 4. `unim-dbus/src/config_kv.rs` — DBus 메서드
+### 4. `crates/unim-dbus/src/config_kv.rs` — DBus 메서드
 
 - **YAML 통짜 교환 모델이면 자동 커버** (이번 개편 후 기본)
 - 개별 키 인터페이스가 있다면 매치 암 확장
@@ -42,7 +42,7 @@ UNIM에서 설정 한 개 추가가 실제로는 6곳 편집이다. 한 군데�
 - `updating` 플래그 가드 + `connect_*_notify` 콜백
 - `save_and_notify()` 호출로 저장+DBus 전파
 
-### 6. `unim-gnome-extension/schemas/*.gschema.xml` + `prefs.js`
+### 6. `crates/unim-gnome-extension/schemas/*.gschema.xml` + `prefs.js`
 
 - **이번 개편 후 원칙**: Shell API에 의존하지 않는 한 gschema에는 **추가하지 않음**
 - 즉 일반 Config 필드는 config.json 전용 → gschema·prefs.js 건드리지 않음
@@ -53,7 +53,7 @@ UNIM에서 설정 한 개 추가가 실제로는 6곳 편집이다. 한 군데�
 
 - **순서 엄수**: 위 1→6 순서. 역순으로 하면 빌드가 중간에 깨져 원인 파악이 어려워짐.
 - **필드 rename 시**: 모든 지점에서 동시에. `rg "old_field_name"`으로 잔존 참조 수색 필수.
-- **필드 삭제 시**: gschema에서 지운 키를 prefs.js/extension.js가 여전히 읽으면 런타임 에러 — `rg "deleted-key" unim-gnome-extension/`로 확인.
+- **필드 삭제 시**: gschema에서 지운 키를 prefs.js/extension.js가 여전히 읽으면 런타임 에러 — `rg "deleted-key" crates/unim-gnome-extension/`로 확인.
 
 ## 검증
 
@@ -63,7 +63,7 @@ UNIM에서 설정 한 개 추가가 실제로는 6곳 편집이다. 한 군데�
 cargo build --workspace       # zero warning
 cargo test --workspace        # all pass
 make build                    # C/C++ 프론트엔드 포함 zero warning
-glib-compile-schemas unim-gnome-extension/schemas/   # gschema 변경 시
+glib-compile-schemas crates/unim-gnome-extension/schemas/   # gschema 변경 시
 ```
 
 ## 안티 패턴

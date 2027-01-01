@@ -8,8 +8,8 @@ name: Linux deb Release
 # 배포판 매트릭스: 같은 소스를 배포판별 컨테이너에서 다시 빌드한다.
 # glibc 는 하위호환만 보장하고 Qt IM 플러그인은 GuiPrivate ABI 에 묶여 있어
 # 한 빌드로 여러 배포판을 덮을 수 없다 (docs/dev/linux/os-compatibility.md).
-# 빌드·게이트 로직은 scripts/ci/ 에 있다 — 로컬 매트릭스
-# (scripts/build-linux-matrix.sh)와 같은 스크립트를 쓰므로 여기 YAML 은
+# 빌드·게이트 로직은 tools/ci/ 에 있다 — 로컬 매트릭스
+# (tools/build-linux-matrix.sh)와 같은 스크립트를 쓰므로 여기 YAML 은
 # 얇은 호출자다. 로직 수정은 스크립트에서 할 것.
 on:
   push:
@@ -54,7 +54,7 @@ jobs:
 
     steps:
       # checkout 액션이 git 를 쓰므로 최소 부트스트랩이 먼저다.
-      # 나머지 의존성은 저장소의 scripts/ci/bootstrap-deb.sh 가 맡는다
+      # 나머지 의존성은 저장소의 tools/ci/bootstrap-deb.sh 가 맡는다
       # (체크아웃 전에는 그 스크립트가 없다 — 닭과 달걀).
       - name: Minimal bootstrap (git for checkout)
         shell: bash
@@ -71,7 +71,7 @@ jobs:
           # 릴리스 본문의 compare 링크가 '바로 앞 태그'를 알아야 해서 전체 이력을 받는다.
           fetch-depth: 0
 
-      - name: Verify version sync (Cargo.toml / debian/changelog / tag)
+      - name: Verify version sync (Cargo.toml / packaging/debian/changelog / tag)
         id: guard
         shell: bash
         # dispatch 입력값은 셸 보간 대신 env 간접 전달 (GitHub 보안 하드닝 가이드).
@@ -83,11 +83,11 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
           CARGO_VER=$(grep -E '^version *= *"' Cargo.toml | head -1 | sed -E 's/.*"([0-9.]+)".*/\1/')
-          DEB_FULL=$(head -1 debian/changelog | sed -E 's/^unim \(([^)]+)\).*/\1/')
+          DEB_FULL=$(head -1 packaging/debian/changelog | sed -E 's/^unim \(([^)]+)\).*/\1/')
           DEB_VER=${DEB_FULL%-*}
 
           if [[ "$CARGO_VER" != "$DEB_VER" ]]; then
-            echo "::error::Cargo.toml($CARGO_VER) 와 debian/changelog($DEB_VER) 버전 불일치. 두 파일을 함께 범프하세요."
+            echo "::error::Cargo.toml($CARGO_VER) 와 packaging/debian/changelog($DEB_VER) 버전 불일치. 두 파일을 함께 범프하세요."
             exit 1
           fi
 
@@ -103,18 +103,18 @@ jobs:
               exit 1
             fi
             if [[ "${TAG#v}" != "$CARGO_VER" ]]; then
-              echo "::error::태그($TAG) 와 Cargo.toml 버전($CARGO_VER) 불일치. 같은 버전 재릴리스는 debian/changelog 리비전만 올리지 말고 버전을 범프하세요."
+              echo "::error::태그($TAG) 와 Cargo.toml 버전($CARGO_VER) 불일치. 같은 버전 재릴리스는 packaging/debian/changelog 리비전만 올리지 말고 버전을 범프하세요."
               exit 1
             fi
           fi
           echo "version=$CARGO_VER" >> "$GITHUB_OUTPUT"
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Bootstrap build dependencies (scripts/ci/bootstrap-deb.sh)
+      - name: Bootstrap build dependencies (tools/ci/bootstrap-deb.sh)
         shell: bash
         run: |
           set -euo pipefail
-          scripts/ci/bootstrap-deb.sh
+          tools/ci/bootstrap-deb.sh
           # rustup 이 설치됐다면 이후 스텝(rust-cache 의 키 계산)에서 보이게 한다.
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
@@ -122,11 +122,11 @@ jobs:
       # 거기서 돌지 않아 남는 것이 없고, 리허설이 배포판마다
       # 1.5GB 씩 저장하면 저장소 한도(10GB)를 넘겨 linux-ci·windows-msi 의 캐시를 밀어낸다.
 
-      - name: Build + verify + smoke (scripts/ci/build-deb.sh)
+      - name: Build + verify + smoke (tools/ci/build-deb.sh)
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.guard.outputs.release_tag }}
-        run: scripts/ci/build-deb.sh ${{ matrix.tag }} --smoke
+        run: tools/ci/build-deb.sh ${{ matrix.tag }} --smoke
 
       - name: Upload functional-test logs (실패 진단용, always)
         if: always()
@@ -188,7 +188,7 @@ jobs:
           set -euo pipefail
           ls -la debs/
           # 레그당 13개 × 3 레그 = 39. 매트릭스 구성 변경 시 이 수와
-          # scripts/build-linux-matrix.sh 의 표를 함께 갱신할 것.
+          # tools/build-linux-matrix.sh 의 표를 함께 갱신할 것.
           count=$(ls debs/*.deb | wc -l)
           if [[ "$count" -ne 39 ]]; then
             echo "::error::팬인된 .deb 가 39개가 아닙니다 (실제 $count) — 누락 레그 의심"
@@ -205,7 +205,7 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: scripts/release-body.sh "$RELEASE_TAG" > /tmp/release-body.md
+        run: tools/release-body.sh "$RELEASE_TAG" > /tmp/release-body.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -232,7 +232,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          scripts/ci/verify-release-assets.sh "$RELEASE_TAG" \
+          tools/ci/verify-release-assets.sh "$RELEASE_TAG" \
             debs/SHA256SUMS-ubuntu24.04 \
             debs/SHA256SUMS-ubuntu26.04 \
             debs/SHA256SUMS-debian13 \

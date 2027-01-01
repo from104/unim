@@ -413,7 +413,7 @@ explorer "$env:APPDATA\unim\layouts"
 
 C-API: `UnimEnglishLayout`/`UnimKoreanLayout` enum 제거 → C 문자열 setter/getter로 변경. C/C++ 클라이언트 사용자만 영향.
 
-자세한 마이그레이션은 [변경 이력 0.2.0](../../../CHANGELOG.md#020-2026-04-26).
+자세한 마이그레이션은 [변경 이력 0.2.0](../../CHANGELOG.md#020-2026-04-26).
 
 ---
 <!-- @endplatform -->
@@ -452,9 +452,9 @@ cargo --version              # 1.95.0 이상
 
 ## Q13. 기여하고 싶다 — 어디부터?
 
-1. [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — 브랜치/PR 워크플로.
+1. [`.github/CONTRIBUTING.md`](../../../.github/CONTRIBUTING.md) — 브랜치/PR 워크플로.
 2. [`AGENTS.md`](../../dev/architecture/AGENTS.md) — 아키텍처와 컴포넌트 맵.
-3. [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — 동작 명세.
+3. [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md) — 동작 명세.
 4. 컴포넌트 별 `SPEC.md` (각 크레이트 안).
 5. 빌드 검증: `make build` 경고 0개 + `cargo test --workspace` 전체 통과.
 6. 커밋 메시지는 영어, 문서는 한국어 (프로젝트 컨벤션).
@@ -508,7 +508,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 - `~/.config/unim/hanja-userdict.json` — 한자 사용자 사전
 - `~/.local/share/unim/hanja-bookmarks.json` — 한자 즐겨찾기
 
-패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 13개 패키지 전체 목록은 `debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
+패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 13개 패키지 전체 목록은 `packaging/debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
 
 ---
 <!-- @endplatform -->
@@ -982,7 +982,7 @@ Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 
 - 설치한 뒤 **재부팅하거나 다시 로그인한다.** 켜 둔 앱은 다시 켜기 전까지 옛 입력기를 쓴다.
 <!-- @endplatform -->
 
-새 기능 전체는 [변경 이력](../../../CHANGELOG.md)에 있다.
+새 기능 전체는 [변경 이력](../../CHANGELOG.md)에 있다.
 
 ---
 
@@ -990,7 +990,7 @@ Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 
 
 - [사용자 매뉴얼](../user-guide/README.md)
 - [트러블슈팅](../troubleshooting/README.md)
-- [변경 이력](../../../CHANGELOG.md) — 모든 판의 상세 내역
+- [변경 이력](../../CHANGELOG.md) — 모든 판의 상세 내역
 - [릴리스 페이지](https://github.com/from104/unim/releases)
-- [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md)
+- [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md)
 - [`docs/dev/specs/POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)

@@ -18,7 +18,7 @@ model: opus
 ## 작업 원칙
 - 반드시 관련 소스를 읽고 현재 상태를 파악한 후 계획을 세운다
 - docs/dev/architecture/AGENTS.md의 아키텍처 규칙을 절대적으로 준수한다:
-  * Core(src/)에 UI/플랫폼 의존성 금지
+  * Core(crates/unim/src/)에 UI/플랫폼 의존성 금지
   * 프론트엔드는 DBus 경유만 허용
   * Settings 변경 시 6곳 동기화 필수
 - 변경 파일을 file:line 형식으로 구체적으로 명시한다

@@ -1,0 +1,50 @@
+[package]
+name = "unim-gui-common"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Common GUI logic for UNIM (DBus, Tray, Types)"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# tray = ksni 트레이 + 그것을 소비하는 dbus_client 모듈.
+# 트레이가 필요 없는 소비자(unim-settings)는 default-features = false 로 뺀다.
+default = ["tray"]
+tray = ["dep:ksni"]
+
+[dependencies]
+unim-num.workspace = true
+# Core
+unim = { path = "../unim" }
+unim-dbus = { path = "../unim-dbus" }
+# 마이크 목록(pactl 읽기·모니터 소스 빼기)을 음성 서비스와 같은 코드로 읽는다. 의존성 없는 기능이다.
+unim-asr = { path = "../unim-asr", features = ["capture"] }
+
+# System tray (StatusNotifierItem) — feature "tray" 로 게이트.
+# blocking API 를 async-io 로 돌린다(자체 실행기라 런타임을 따로 띄우지 않는다).
+ksni = { workspace = true, features = ["blocking", "async-io"], optional = true }
+
+# Async runtime for DBus
+tokio = { workspace = true, features = ["rt", "sync"] }
+zbus = { workspace = true, features = ["tokio"] }
+futures-util.workspace = true
+
+# Config serialization (for settings_dbus)
+serde.workspace = true
+serde_json.workspace = true
+
+# i18n (locales/{ko,en}.yml; LANG/LC_ALL 자동 감지)
+rust-i18n.workspace = true
+
+# 받는 중인 `.part` 잠금 검사(voice_model_download::part_locked) — unim-voice 의 flock 과 짝. Windows 는 share_mode(0) 이라 필요 없다.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "0.38", default-features = false, features = ["std", "fs"] }
+
+# Windows: 음성 입력 설치 위치(HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir) 조회.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Registry"] }
+
+[lints]
+workspace = true

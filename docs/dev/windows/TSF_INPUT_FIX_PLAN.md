@@ -16,7 +16,7 @@ Scope: BUG 1 (reversed Hangul), BUG 2 (no composition in console hosts), BUG 3 (
 
 ## 0. Confirmed ground truth (read from live source this session)
 
-`unim-tsf/src/composition.rs` (447 lines) — EXACT current state:
+`crates/unim-tsf/src/composition.rs` (447 lines) — EXACT current state:
 
 | Element | Line(s) | State (verified) |
 |---|---|---|
@@ -33,17 +33,17 @@ Scope: BUG 1 (reversed Hangul), BUG 2 (no composition in console hosts), BUG 3 (
 | `ReadSelectionEditSession` GetSelection idiom | 363–377 | `let mut sel = TF_SELECTION::default(); let mut fetched: u32 = 0; self.context.GetSelection(ec, TF_DEFAULT_SELECTION, std::slice::from_mut(&mut sel), &mut fetched)?;` then `sel.range.as_ref()` (L374). **Proven-compiling GetSelection fallback idiom in this crate.** |
 | Imports | 3–8 | `use std::mem::ManuallyDrop;`, `use windows::core::*;`, `use windows::core::BOOL;`, `use windows::Win32::UI::TextServices::*;`. NOTE: `E_FAIL` is NOT imported here — BUG-2 EDIT A must add it. |
 
-`unim-tsf/src/lang_bar.rs`:
+`crates/unim-tsf/src/lang_bar.rs`:
 - `GetIcon` stub at **L213–215**: `fn GetIcon(&self) -> Result<HICON> { Ok(HICON::default()) }` → null handle → blank tray. CONFIRMED.
 - `dwStyle = TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY` at L122 — correct, NOT the bug.
 - Imports: `windows::core::*` (L10), `windows::Win32::Foundation::*` (L11), `windows::Win32::Graphics::Gdi::HBITMAP` (L12), `windows::Win32::UI::TextServices::*` (L13), `windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, HICON}` (**L14**). → `HINSTANCE` already in scope (Foundation::\*), `PCWSTR` already in scope (core::\*). Only `LoadImageW`/`IMAGE_ICON`/`LR_DEFAULTCOLOR` need adding to L14.
 - `OnUpdate(TF_LBI_STATUS | TF_LBI_ICON | TF_LBI_TEXT)` on mode change (L58) → sink re-queries GetIcon, so the icon refreshes on 한/영 toggle once GetIcon returns a real handle.
 
-`unim-tsf/src/lib.rs`:
+`crates/unim-tsf/src/lib.rs`:
 - **`pub fn dll_instance() -> HMODULE` (L49–51)** — CONFIRMED returns `HMODULE`, so `HINSTANCE(crate::dll_instance().0)` in BUG-3 GetIcon is correct (all are `*mut c_void` newtypes).
 - `E_FAIL` imported from `Win32::Foundation` at lib.rs:38 (but composition.rs does not re-import it — see BUG-2 EDIT A).
 
-`unim-tsf/src/key_handler.rs` (250–339): commit dispatch **L286–291**:
+`crates/unim-tsf/src/key_handler.rs` (250–339): commit dispatch **L286–291**:
 ```rust
 if !commit.is_empty() {
     if was_composing || comp_mgr.is_active() {
@@ -55,7 +55,7 @@ if !commit.is_empty() {
 ```
 Preedit dispatch L299–311 confirms: empty → `end_composition`; active → `update_composition`; else → `start_composition`.
 
-`unim-tsf/src/text_service.rs`: `OnKeyDown` returns `Ok(BOOL::from(eaten))`, never `?`-propagates composition errors (per prior verified read). Activation wiring (ActivateEx/AddItem/AdviseKeyEventSink/AdviseSink) correct.
+`crates/unim-tsf/src/text_service.rs`: `OnKeyDown` returns `Ok(BOOL::from(eaten))`, never `?`-propagates composition errors (per prior verified read). Activation wiring (ActivateEx/AddItem/AdviseKeyEventSink/AdviseSink) correct.
 
 `Cargo.toml`: crate-type cdylib; `Win32_UI_WindowsAndMessaging` feature present; **no `[build-dependencies]`, no embed-resource/winres, no build.rs, no .rc/.ico** in crate.
 
@@ -146,7 +146,7 @@ Track A embeds one icon group and makes GetIcon load it. Because the registry `I
 
 ### Exact edits (Track A)
 
-**EDIT 3.1 — `unim-tsf/src/lang_bar.rs` imports (line 14).**
+**EDIT 3.1 — `crates/unim-tsf/src/lang_bar.rs` imports (line 14).**
 OLD:
 ```rust
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, HICON};
@@ -157,7 +157,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, HICON, LoadIm
 ```
 Do **NOT** add separate `use` lines for `HINSTANCE` (already via `Foundation::*` L11) or `PCWSTR` (already via `windows::core::*` L10) — duplicates trigger an unused/duplicate-import warning, and this crate is warning-0 intolerant.
 
-**EDIT 3.2 — `unim-tsf/src/lang_bar.rs` GetIcon body (lines 213–215).**
+**EDIT 3.2 — `crates/unim-tsf/src/lang_bar.rs` GetIcon body (lines 213–215).**
 OLD:
 ```rust
     fn GetIcon(&self) -> Result<HICON> {
@@ -184,7 +184,7 @@ NEW:
 ```
 CONFIRMED this session: `dll_instance()` returns `HMODULE` (lib.rs:49), so the `HINSTANCE(...)` wrap is correct (do NOT drop it).
 
-**EDIT 3.3 — NEW FILE `unim-tsf/build.rs`:**
+**EDIT 3.3 — NEW FILE `crates/unim-tsf/build.rs`:**
 ```rust
 fn main() {
     #[cfg(windows)]
@@ -195,7 +195,7 @@ fn main() {
 ```
 `cfg(windows)`-gated so the Linux workspace build stays warning-0 and never invokes a Windows resource compiler.
 
-**EDIT 3.4 — `unim-tsf/Cargo.toml`, append:**
+**EDIT 3.4 — `crates/unim-tsf/Cargo.toml`, append:**
 ```toml
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "2"
@@ -210,7 +210,7 @@ Resource id `1` must match `PCWSTR(1 as *const u16)` in GetIcon. The FIRST icon 
 
 **EDIT 3.6 — REQUIRED ASSET (blocking, not polish): commit `unim-tsf/assets/unim.ico`** (multi-size, at least 16×16 and 32×32). Without it, EDIT 3.5 fails resource compilation and `cargo build -p unim-tsf` breaks.
 
-**EDIT 3.7 — OPTIONAL POLISH `installer/wix/unim.wxs` (lines 233–235):** once `assets/unim.ico` exists, uncomment the `ARPPRODUCTICON`/`<Icon SourceFile=..\assets\unim.ico>` block so Add/Remove Programs shows the icon. `IconFile=[#unim_tsf.dll]/IconIndex=0` (L92-93) needs no change. Do this after the `.ico` lands.
+**EDIT 3.7 — OPTIONAL POLISH `packaging/windows/wix/unim.wxs` (lines 233–235):** once `assets/unim.ico` exists, uncomment the `ARPPRODUCTICON`/`<Icon SourceFile=..\assets\unim.ico>` block so Add/Remove Programs shows the icon. `IconFile=[#unim_tsf.dll]/IconIndex=0` (L92-93) needs no change. Do this after the `.ico` lands.
 
 ### windows-rs 0.62.2 API notes (BUG 3)
 - Trait method `fn GetIcon(&self) -> windows_core::Result<HICON>` — stub already matches; only the body changes.
@@ -343,11 +343,11 @@ Apply BUG 1 and BUG 3 as **separate commits** so each reverts independently. Do 
 
 ## Build (user)
 ```
-scripts\build-msi.bat
+tools\build-msi.bat
 ```
 Then clean-reinstall:
 ```
-scripts\unim-clean-reinstall.ps1
+tools\unim-clean-reinstall.ps1
 ```
 (or `regsvr32` the rebuilt `unim-tsf.dll` for a quick DLL-only swap). Gate: workspace builds **warning-0**; `cargo test --workspace` all-pass; Linux `cargo build --workspace` stays warning-0 (BUG 3 `build.rs` is `cfg(windows)`-gated).
 

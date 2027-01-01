@@ -32,7 +32,7 @@ LTS 에서 조용히 죽어 있어도 안 된다. 이 문서는 그 두 방향�
 | GTK (IM 모듈) | 3 / 4, 버전 하한 없음 | `pkg-config` 로 잡고 버전을 박지 않음 |
 | GTK (팝업·트레이) | GTK 4.10, libadwaita 1.4 이상 | `gtk4`·`libadwaita` 크레이트의 버전 기능이 빌드 때 `pkg-config` 로 검사 |
 | Qt | 5 / 6, 버전 하한 없음 | `find_package` 가 찾는 것을 씀 |
-| Rust | 1.95 이상 | 워크스페이스 `rust-version`, 배포 빌드 검사(`debian/rules`·`rpm/unim.spec`) |
+| Rust | 1.95 이상 | 워크스페이스 `rust-version`, 배포 빌드 검사(`packaging/debian/rules`·`packaging/rpm/unim.spec`) |
 
 버전 하한을 **일부러 적지 않는** 곳이 많다. 하한은 지킬 수 있을 때만 뜻이 있고,
 검사하지 않는 하한은 문서에 적힌 거짓말이 된다. 대신 CI 가 실제로 두 세대를
@@ -61,7 +61,7 @@ return GLib.getenv('XDG_SESSION_TYPE') === 'wayland'; // 그 밖
 
 ### 2. 셸이 올라가면 `shell-version` 을 늘린다
 
-`unim-gnome-extension/metadata.json` 의 배열에 새 메이저를 넣지 않으면 셸이
+`crates/unim-gnome-extension/metadata.json` 의 배열에 새 메이저를 넣지 않으면 셸이
 `OUT OF DATE` 로 **로드 자체를 거부한다**. 늘리기 전에 아래 검사를 통과시킨다 —
 버전만 늘리고 API 가 깨져 있으면 1번 사고를 그대로 재현한다.
 
@@ -106,7 +106,7 @@ LTS 가 바뀌면 그 잡의 이미지 태그를 올리고, 기존 러너 잡은
 
 1. **빌드 의존성이 살아 있나** — 릴리스 업그레이드는 `-dev` 패키지를 떨군다.
    ```
-   for p in $(sed -n '/^Build-Depends/,/^Standards-Version/p' debian/control |
+   for p in $(sed -n '/^Build-Depends/,/^Standards-Version/p' packaging/debian/control |
               grep -oE '^ +[a-z0-9.+-]+' | tr -d ' '); do
        dpkg-query -W -f='${Status}' "$p" 2>/dev/null |
            grep -q '^install ok installed' || echo "MISSING $p"
@@ -114,17 +114,17 @@ LTS 가 바뀌면 그 잡의 이미지 태그를 올리고, 기존 러너 잡은
    ```
 2. **`make build` 와 `cargo test --workspace`**
 3. **`make check-compat`** — 확장이 새 셸에서 살아 있는지
-4. **`scripts/gen-compile-commands.sh`** — clangd 의 시스템 헤더 경로가 바뀌었다.
+4. **`tools/gen-compile-commands.sh`** — clangd 의 시스템 헤더 경로가 바뀌었다.
    다시 돌리지 않으면 편집기가 옛 경로를 붙들고 헛것을 본다
 5. 실제 로그인 세션에서 한 번 쳐 본다. Wayland 에서는 셸 재시작이 안 되므로
    **로그아웃 → 로그인** 이 필요하다
 
 ## 알려진 흠
 
-- **GTK4 4.22 의 deprecation 3건** — `unim-frontends/gtk4/src/immodule.c` 의
+- **GTK4 4.22 의 deprecation 3건** — `crates/unim-frontends/gtk4/src/immodule.c` 의
   `gdk_x11_display_get_xdisplay`·`gdk_x11_surface_get_xid`. 빌드는 통과하지만
   경고가 난다. 대체 API 가 X11 창 ID 취득과 얽혀 있어 조사가 필요하다.
-- **`tests/common` 의 CMake 구성 실패** — clangd 컴파일 데이터베이스에서만
+- **`tools/tests/common` 의 CMake 구성 실패** — clangd 컴파일 데이터베이스에서만
   빠지고 본 빌드에는 영향이 없다.
 
 ## 배포판 매트릭스 빌드 (2026-08-24 도입)
@@ -147,7 +147,7 @@ LTS 가 바뀌면 그 잡의 이미지 태그를 올리고, 기존 러너 잡은
 
 - deb 접미사는 PPA 관용 — `~` 는 dpkg 정렬상 무접미사보다 낮아, 훗날 저장소
   배포로 전환해도 업그레이드 경로가 보존된다. 빌드 시점에
-  `scripts/ci/build-deb.sh` 가 changelog 에 주입하며 **커밋되지 않는다.**
+  `tools/ci/build-deb.sh` 가 changelog 에 주입하며 **커밋되지 않는다.**
 - **EOL 된 Fedora(40~42)용 빌드는 만들지 않는다.** 보안 업데이트가 끊긴
   배포판에 빌드를 대 주는 것은 사용을 부추길 뿐이다. 그 사용자층의
   "24.04 수준(glibc 2.39)" 요구는 el10 레그가 정확히 충족한다.
@@ -158,19 +158,19 @@ LTS 가 바뀌면 그 잡의 이미지 태그를 올리고, 기존 러너 잡은
 
 ### 어디를 고치나
 
-로직은 전부 `scripts/ci/` 에 있고 워크플로 YAML 은 얇은 호출자다:
+로직은 전부 `tools/ci/` 에 있고 워크플로 YAML 은 얇은 호출자다:
 
-- `scripts/ci/bootstrap-{deb,rpm}.sh` — 컨테이너 의존성 (+rustup/CRB·EPEL 분기)
-- `scripts/ci/build-{deb,rpm}.sh` — 빌드 + 게이트(개수 11·경로·번역) + 매니페스트
-- `scripts/build-linux-matrix.sh` — 로컬에서 같은 스크립트를 6개 컨테이너로 순회
+- `tools/ci/bootstrap-{deb,rpm}.sh` — 컨테이너 의존성 (+rustup/CRB·EPEL 분기)
+- `tools/ci/build-{deb,rpm}.sh` — 빌드 + 게이트(개수 11·경로·번역) + 매니페스트
+- `tools/build-linux-matrix.sh` — 로컬에서 같은 스크립트를 6개 컨테이너로 순회
 
 레그를 추가/제거할 때 함께 갱신할 곳: 두 워크플로의 matrix + publish 팬인
-검증 수(33), `scripts/build-linux-matrix.sh` 의 표, install.sh 의
+검증 수(33), `tools/build-linux-matrix.sh` 의 표, install.sh 의
 `*_BASELINES`, README 지원표.
 
 ### 설치 후 검증은 두 층이다 — 개수·경로 vs 실제 로드
 
-`build-{deb,rpm}.sh --smoke` 가 보는 것과 `scripts/ci/verify-installed.sh`
+`build-{deb,rpm}.sh --smoke` 가 보는 것과 `tools/ci/verify-installed.sh`
 (같은 `--smoke` 블록이 설치 직후·제거 직전에 부른다)가 보는 것은 다르다.
 
 | 층 | 확인하는 것 | 못 잡는 것 |
@@ -191,8 +191,8 @@ dbgsym 누출)이나 잘못된 설치 경로가 안 걸린다.
 #### 세 번째 층 — L3(기능 타이핑)과 트리거 빈도 차이
 
 위 두 층(패키지 개수·경로 = **L1**, GTK/Qt dlopen·D-Bus 응답 = **L2**)에 더해
-`scripts/ci/functional-test.sh`(**L3**)가 Xvfb 헤드리스 X 서버에서 실제로 키를
-때려 한글이 조합·확정되는지까지 본다(`tests/harness/` 시나리오). L1/L2 로는
+`tools/ci/functional-test.sh`(**L3**)가 Xvfb 헤드리스 X 서버에서 실제로 키를
+때려 한글이 조합·확정되는지까지 본다(`tools/tests/harness/` 시나리오). L1/L2 로는
 "모듈이 로드된다"까지만 알 수 있고 "그 안의 조합 로직이 맞다"는 별개다.
 
 세 층의 **트리거 빈도는 다르다** — 상시 보장으로 오독하지 않게 명시한다:
@@ -204,9 +204,9 @@ dbgsym 누출)이나 잘못된 설치 경로가 안 걸린다.
 | L3(기능 타이핑) | ✅ `linux-ci.yml` 의 `functional-x11` 잡 (ubuntu24.04 고정) | 위 레그들의 `--smoke` 가 `verify-installed.sh` 다음에 `functional-test.sh` 도 돈다 |
 
 즉 태그 전에 `linux-ci.yml` 로 회귀를 잡는 게이트는 L3 하나뿐이고, L1/L2 는 태그 릴리스
-시점에만(그것도 배포판 6종 각각에서) 검증된다. `tests/harness/scenarios/*.json`
+시점에만(그것도 배포판 6종 각각에서) 검증된다. `tools/tests/harness/scenarios/*.json`
 의 `known_fail`(앱별)로 등록된 시나리오는 L3 종료 코드를 더럽히지 않는다 —
-신규 회귀만 CI 를 빨갛게 한다(`tests/harness/harness.py` 참조).
+신규 회귀만 CI 를 빨갛게 한다(`tools/tests/harness/harness.py` 참조).
 
 ### install.sh 라우팅
 

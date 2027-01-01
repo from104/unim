@@ -17,7 +17,7 @@
 BUG imm32-apps-no-connection | regression=False conf=medium verifierOK=True
 TITLE: IMM32 apps (KakaoTalk/Hancom): ActivateEx completes but keystrokes never reach the KeyEventSink
 REG_SRC: 
-FILES: unim-tsf/src/text_service.rs, unim-tsf/src/register.rs, installer/wix/unim.wxs, unim-tsf/src/key_handler.rs, unim-tsf/src/composition.rs
+FILES: crates/unim-tsf/src/text_service.rs, crates/unim-tsf/src/register.rs, packaging/windows/wix/unim.wxs, crates/unim-tsf/src/key_handler.rs, crates/unim-tsf/src/composition.rs
 RELATED: 
 ROOT_CAUSE:
 Key events are not routed to the TIP KeyEventSink for CUAS unaware IMM32 native apps (KakaoTalk, Hancom). Log analysis of %TEMP%/unim-tsf.log (41076 lines): 48 PIDs completed ActivateEx (AdviseKeyEventSink success, OPENCLOSE and CONVERSION compartments set, reverse channel armed) yet 37 of them never produced a single OnKeyDown or OnTestKeyDown (handle_key_down log). Activation and sink registration are fine, but these apps consume keys via IMM32 and never hand them to msctf ITfKeystrokeMgr. Decisive proof: the Hangul toggle is also dead; the toggle runs in OnKeyDown via engine.press_key (text_service.rs:285-289 no PreserveKey; key_handler.rs:80), so if OnKeyDown fired input_category would flip and OPENCLOSE would update, but it does not, so OnKeyDown is never called. The 0.3.22 request_sync and LAST_EDIT_REFUSED (composition.rs) and the not-composition_unsupported english consume gate (key_handler.rs:106-113) all run inside handle_key_down, so they are inert for apps that never enter handle_key_down, which is why hardening them changed nothing.
@@ -29,13 +29,13 @@ VERIFIER_CORRECTION: none, confirmed
 ========================================================================
 BUG forward-typefix-first-char-deleted | regression=True conf=high verifierOK=True
 TITLE: 순방향 자동교정 첫 한글 글자 소실 — ReplaceSurroundingEditSession 의 range.Collapse(TF_ANCHOR_END) 제거 회귀
-REG_SRC: 커밋되지 않은 working-tree 변경(브랜치 feat/windows-msi-redesign): unim-tsf/src/composition.rs ReplaceSurroundingEditSession::DoEditSession step3 에서 range.Collapse(ec, TF_ANCHOR_END) 제거(diff 의 ②번 수정 hunk, composition.rs:836-847 부근). 정식 커밋 아님 — git diff 에만 존재.
+REG_SRC: 커밋되지 않은 working-tree 변경(브랜치 feat/windows-msi-redesign): crates/unim-tsf/src/composition.rs ReplaceSurroundingEditSession::DoEditSession step3 에서 range.Collapse(ec, TF_ANCHOR_END) 제거(diff 의 ②번 수정 hunk, composition.rs:836-847 부근). 정식 커밋 아님 — git diff 에만 존재.
 FILES: C:\Users\USER\Desktop\work\unim\unim-tsf\src\composition.rs, C:\Users\USER\Desktop\work\unim\unim-tsf\src\key_handler.rs, C:\Users\USER\Desktop\work\unim\src\auto_typefix\forward.rs
 RELATED: word-garble
 ROOT_CAUSE:
-커밋되지 않은 ②번 수정(composition.rs ReplaceSurroundingEditSession::DoEditSession)이 step3 commit 블록에서 range.Collapse(ec, TF_ANCHOR_END) 한 줄을 SetText 와 EndComposition 사이에서 제거한 것이 근본 원인. 이 range 객체는 step4 preedit replay 에서 그대로 재사용된다. 순방향 교정은 core check_forward(src/auto_typefix/forward.rs:108-130)가 commit_text=converted[..len-1](앞 음절들), replay_keys=마지막 음절(=replay_preedit)로 항상 분할하므로 preedit 가 비지 않는다. 예 tjrl→서기 에서 commit_text=서, preedit=기. step3: ShiftStart 로 확보한 range 에 StartComposition→SetText(서) 하면 range 가 서 전체를 SPAN. 과거엔 직후 Collapse(TF_ANCHOR_END)로 range 를 서 뒤 0폭 삽입점으로 이동시켜 step4 의 StartComposition(&range)+SetText(기)가 기를 서 뒤에 INSERT → 서기. ②수정이 Collapse 를 지우면서 step4 진입 시 range 가 여전히 서를 SPAN → SetText(기)가 서를 기로 OVERWRITE → 결과 기, 첫 글자 서 소실. move_caret_to_end(composition.rs:173-187)는 range.Clone() 사본만 Collapse/SetSelection 하므로 원본 range anchor 를 옮기지 않아 step4 덮어쓰기를 막지 못한다. 순수 ITfRange/SetText 의미론이라 앱 종류 무관 — 표준 TSF(메모장)·Blink(크롬)·CUAS(wezterm) 모두 동일 증상 광역 확산. 주석의 Blink 가 0폭 composition 을 빈 확정으로 해석 진단은 오진이며, 과거 첫글자 실제 결함은 별개 delete_chars -1 문제로 a2051b4 에서 이미 해결됨.
+커밋되지 않은 ②번 수정(composition.rs ReplaceSurroundingEditSession::DoEditSession)이 step3 commit 블록에서 range.Collapse(ec, TF_ANCHOR_END) 한 줄을 SetText 와 EndComposition 사이에서 제거한 것이 근본 원인. 이 range 객체는 step4 preedit replay 에서 그대로 재사용된다. 순방향 교정은 core check_forward(crates/unim/src/auto_typefix/forward.rs:108-130)가 commit_text=converted[..len-1](앞 음절들), replay_keys=마지막 음절(=replay_preedit)로 항상 분할하므로 preedit 가 비지 않는다. 예 tjrl→서기 에서 commit_text=서, preedit=기. step3: ShiftStart 로 확보한 range 에 StartComposition→SetText(서) 하면 range 가 서 전체를 SPAN. 과거엔 직후 Collapse(TF_ANCHOR_END)로 range 를 서 뒤 0폭 삽입점으로 이동시켜 step4 의 StartComposition(&range)+SetText(기)가 기를 서 뒤에 INSERT → 서기. ②수정이 Collapse 를 지우면서 step4 진입 시 range 가 여전히 서를 SPAN → SetText(기)가 서를 기로 OVERWRITE → 결과 기, 첫 글자 서 소실. move_caret_to_end(composition.rs:173-187)는 range.Clone() 사본만 Collapse/SetSelection 하므로 원본 range anchor 를 옮기지 않아 step4 덮어쓰기를 막지 못한다. 순수 ITfRange/SetText 의미론이라 앱 종류 무관 — 표준 TSF(메모장)·Blink(크롬)·CUAS(wezterm) 모두 동일 증상 광역 확산. 주석의 Blink 가 0폭 composition 을 빈 확정으로 해석 진단은 오진이며, 과거 첫글자 실제 결함은 별개 delete_chars -1 문제로 a2051b4 에서 이미 해결됨.
 FIX_DIRECTION:
-해당 hunk 만 revert: unim-tsf/src/composition.rs ReplaceSurroundingEditSession::DoEditSession 의 Ok(composition) 분기에서 SetText(ec,0,&wide) 다음, move_caret_to_end 앞에 range.Collapse(ec, TF_ANCHOR_END) 복원(HEAD 동일). 이래야 step4 preedit replay 가 commit_text 를 덮지 않고 그 뒤에 삽입된다. ②번 정당화 주석(839-843)도 오진이므로 제거 권장. request_sync/LAST_EDIT_REFUSED/is_cuas 게이트 등 ①·④ 변경은 무관하므로 유지 가능. 최소 변경은 Collapse 한 줄 복원.
+해당 hunk 만 revert: crates/unim-tsf/src/composition.rs ReplaceSurroundingEditSession::DoEditSession 의 Ok(composition) 분기에서 SetText(ec,0,&wide) 다음, move_caret_to_end 앞에 range.Collapse(ec, TF_ANCHOR_END) 복원(HEAD 동일). 이래야 step4 preedit replay 가 commit_text 를 덮지 않고 그 뒤에 삽입된다. ②번 정당화 주석(839-843)도 오진이므로 제거 권장. request_sync/LAST_EDIT_REFUSED/is_cuas 게이트 등 ①·④ 변경은 무관하므로 유지 가능. 최소 변경은 Collapse 한 줄 복원.
 VERIFIER_CRITIQUE:
 진단의 근본원인은 코드 메커니즘 수준에서 정확하다. 직접 검증한 증거:
 
@@ -90,10 +90,10 @@ VERIFIER_CORRECTION: 근본 원인 귀속은 맞음(미커밋 LAST_EDIT_REFUSED/
 BUG UNIM-TSF-AUTO-ENGLISH-SLASH-CONTEXT-ALT-CONFLICT | regression=True conf=high verifierOK=True
 TITLE: 세벌식 "되" 입력 시 auto_english Slash 트리거가 slash_context_alt(ㅗ 자모 경로)를 선점
 REG_SRC: commit e04458d (feat(3bul): rule B — context-sensitive '/' on 3bul390/391). slash_context_alt 도입 시 기존 Functional Slash 트리거와의 우선순위 충돌이 발생했다. 또는 더 정확히는 f39ee0c에서 Functional 트리거를 도입할 때 context_alt 활성 상태를 고려한 가드를 추가하지 않은 설계 결함이 e04458d의 slash_context_alt 도입으로 실체화됐다.
-FILES: src/input_engine/press_key.rs, src/keystroke/keymap/ko_3bul390.json, C:/Users/USER/AppData/Roaming/unim/config.yaml
+FILES: crates/unim/src/input_engine/press_key.rs, crates/unim/src/keystroke/keymap/ko_3bul390.json, C:/Users/USER/AppData/Roaming/unim/config.yaml
 RELATED: 동일 메커니즘으로 slash_context_alt 활성 상태에서 '/' 키 입력 시 fallback '/' 리터럴 대신 auto_english가 발동하는 모든 컨텍스트(초성 외 상태에서는 fallback '/'가 produces_char=Some('/') 반환이므로 Character 트리거와 동일하게 동작해 실제로는 정상 발동이지만, Functional Slash는 상태 무관하게 항상 발동), vowel_strict 룰셋의 v/b 키에 context_alt가 추가될 경우 동일한 Functional 트리거 선점 버그 잠재
 ROOT_CAUSE:
-`match_auto_english_trigger`(src/input_engine/press_key.rs:657)에서 `Functional` 트리거는 `(keycode, shift)` 직접 비교만으로 발동 결정을 내리고, `produces_char_in_korean()` 반환값이 `None`(= 해당 키가 자모 경로로 처리됨)인 경우를 차단하지 않는다.
+`match_auto_english_trigger`(crates/unim/src/input_engine/press_key.rs:657)에서 `Functional` 트리거는 `(keycode, shift)` 직접 비교만으로 발동 결정을 내리고, `produces_char_in_korean()` 반환값이 `None`(= 해당 키가 자모 경로로 처리됨)인 경우를 차단하지 않는다.
 
 사용자 config.yaml의 `trigger_keys: [Slash]`는 legacy 무접두사 형식으로 `parse_trigger_key`에서 `Functional { code: KeyCode::Slash, shift: Some(false) }`로 파싱된다(press_key.rs:568~571). `Character(ch)` 트리거만이 `produces_char_in_korean(...) == Some(*ch)` 비교로 자모 경로 활성 시 매칭을 건너뛰도록 설계돼 있고, `Functional` 트리거에는 해당 보호가 없다(press_key.rs:673~680).
 
@@ -103,7 +103,7 @@ FIX_DIRECTION:
 
 구체적으로: `Functional` 트리거 매칭 조건에 `produces_char_in_korean(keycode, modifier.shift).is_some()` 조건을 AND로 추가한다. `produces_char_in_korean`이 None을 반환하는 경우(= key_meta_map의 context_alt 조건이 충족되어 자모 경로가 활성인 경우)에는 Functional 트리거도 발동하지 않아야 한다.
 
-변경 대상: `src/input_engine/press_key.rs` L673~679.
+변경 대상: `crates/unim/src/input_engine/press_key.rs` L673~679.
 
 ```rust
 AutoEnglishTrigger::Functional { code, shift } => {
@@ -150,7 +150,7 @@ VERIFIER_CORRECTION:
 BUG UNIM-TSF-TRAY-MENU-001 | regression=False conf=high verifierOK=True
 TITLE: 트레이 우클릭 컨텍스트 메뉴 미표시 — TrackPopupMenuEx에 NULL HWND 전달
 REG_SRC: 
-FILES: unim-tsf/src/lang_bar.rs
+FILES: crates/unim-tsf/src/lang_bar.rs
 RELATED: 
 ROOT_CAUSE:
 lang_bar.rs `show_context_menu`(line 563)에서 `GetForegroundWindow()`를 호출하는데, 트레이 IME 인디케이터 우클릭 시점에는 전경 창이 없어 `HWND(0)`(NULL)이 반환된다. line 564의 `!hwnd.is_invalid()` 가드가 이를 통과시킨다 — windows-rs의 `HWND::is_invalid()`는 `HWND(-1)`(INVALID_HANDLE_VALUE)만 거르고 `HWND(0)`(NULL)은 유효로 판단하기 때문이다. 결과적으로 line 565의 `SetForegroundWindow(hwnd)` 분기를 건너뛰고, line 569의 `TrackPopupMenuEx(hmenu, ..., hwnd=NULL, ...)` 호출로 이어진다. Win32 문서상 `TrackPopupMenuEx`에 NULL owner HWND를 전달하면 메뉴가 즉시 숨겨지거나 아예 표시되지 않으며 반환값 0(취소)이 돌아온다 — 메뉴가 보이지 않는 직접적인 원인이다.
@@ -184,10 +184,10 @@ VERIFIER_CORRECTION:
 BUG UNIM-WIN-SETTINGS-KEYCAPTURE-001 | regression=True conf=high verifierOK=False
 TITLE: 설정 앱 단축키 입력 필드(LineEdit) 키 캡처 불가 — nav-scope FocusScope 이벤트 가로채기
 REG_SRC: commit ba6212b — feat(windows-tsf): 설정 앱 사이드바+카드 최신 디자인 재설계. nav-scope := FocusScope와 NavItem.clicked => nav-scope.focus() 패턴을 도입한 커밋.
-FILES: unim-settings/ui/settings.slint, unim-settings/src/main.rs
+FILES: crates/unim-settings/ui/settings.slint, crates/unim-settings/src/main.rs
 RELATED: 
 ROOT_CAUSE:
-unim-settings/ui/settings.slint의 사이드바 전체가 `nav-scope := FocusScope`로 감싸여 있으며, 이 FocusScope의 `key-pressed` 핸들러가 UpArrow/DownArrow를 `accept`로 소비한다. Slint 이벤트 모델에서 FocusScope는 자신이 포커스를 보유할 때 자식 위젯보다 먼저 키 이벤트를 수신하고, `accept` 반환 시 자식(LineEdit 등)으로 이벤트가 전달되지 않는다. 더 심각한 문제는 NavItem.clicked 핸들러가 `nav-scope.focus()`를 명시 호출하여 포커스를 사이드바 FocusScope로 당기는데, 이후 우측 콘텐츠의 LineEdit를 클릭해도 nav-scope가 포커스를 포기하지 않거나(forward-focus 미설정), 포커스 상태와 무관하게 nav-scope의 key-pressed가 콘텐츠 영역 키 입력을 가로채는 구조다. 결과적으로 LineEdit(한/영 토글 키, 한자 변환 키, 트리거 키 필드)는 포커스를 받지 못하거나 키 이벤트를 수신하지 못해 편집이 불가능하다.
+crates/unim-settings/ui/settings.slint의 사이드바 전체가 `nav-scope := FocusScope`로 감싸여 있으며, 이 FocusScope의 `key-pressed` 핸들러가 UpArrow/DownArrow를 `accept`로 소비한다. Slint 이벤트 모델에서 FocusScope는 자신이 포커스를 보유할 때 자식 위젯보다 먼저 키 이벤트를 수신하고, `accept` 반환 시 자식(LineEdit 등)으로 이벤트가 전달되지 않는다. 더 심각한 문제는 NavItem.clicked 핸들러가 `nav-scope.focus()`를 명시 호출하여 포커스를 사이드바 FocusScope로 당기는데, 이후 우측 콘텐츠의 LineEdit를 클릭해도 nav-scope가 포커스를 포기하지 않거나(forward-focus 미설정), 포커스 상태와 무관하게 nav-scope의 key-pressed가 콘텐츠 영역 키 입력을 가로채는 구조다. 결과적으로 LineEdit(한/영 토글 키, 한자 변환 키, 트리거 키 필드)는 포커스를 받지 못하거나 키 이벤트를 수신하지 못해 편집이 불가능하다.
 FIX_DIRECTION:
 세 가지 선택지 중 하나를 택해야 한다.
 
@@ -197,7 +197,7 @@ FIX_DIRECTION:
 
 (3) 완전 대안: 사이드바 키보드 내비게이션 기능을 제거하고 마우스 클릭 전용으로 단순화한다(UpArrow/DownArrow key-pressed 핸들러 삭제, nav-scope.focus() 삭제).
 
-파일: unim-settings/ui/settings.slint, lines 280-321 (nav-scope FocusScope 블록) 및 NavItem.clicked 핸들러들.
+파일: crates/unim-settings/ui/settings.slint, lines 280-321 (nav-scope FocusScope 블록) 및 NavItem.clicked 핸들러들.
 VERIFIER_CRITIQUE:
 진단이 증상과 원인 커밋(ba6212b)은 올바르게 짚었으나 메커니즘 설명이 틀렸다. "nav-scope가 포커스를 포기하지 않거나 key-pressed가 콘텐츠 영역 키 입력을 가로채는 구조"라는 핵심 주장이 Slint의 실제 포커스 모델과 일치하지 않는다.
 
@@ -211,7 +211,7 @@ VERIFIER_CORRECTION: 실제 원인: NavItem.clicked 핸들러(lines 300,306,312,
 
 즉 "완전 편집 불가"가 아니라 "키보드 포커스 진입 경로 차단"이 정확한 진단이다. 마우스 클릭으로는 LineEdit가 동작하지만, 키보드 전용 워크플로우(Tab, 방향키 후 입력)에서는 nav-scope가 포커스를 독점한 채 UpArrow/DownArrow만 처리하고 나머지는 reject하므로 LineEdit에 타이핑할 수 없다. Windows TSF 설정 앱에서 키보드로 단축키 필드를 편집하려는 사용자에게 이 패턴이 치명적으로 작용한다.
 
-근본 원인 코드: unim-settings/ui/settings.slint lines 280-321 (nav-scope FocusScope 선언) 및 lines 300,306,312,318 (nav-scope.focus() 호출). 도입 커밋: ba6212b.
+근본 원인 코드: crates/unim-settings/ui/settings.slint lines 280-321 (nav-scope FocusScope 선언) 및 lines 300,306,312,318 (nav-scope.focus() 호출). 도입 커밋: ba6212b.
 
 수정 방향은 원본 진단의 (1)~(3) 모두 유효하다. 다만 (2)의 "FocusScope.has-focus가 false가 되어야 한다" 설명은 LineEdit 클릭 시 이미 자동으로 false가 되므로 조건 로직 추가가 아니라 단순히 NavItem.clicked에서 nav-scope.focus() 호출을 제거하는 것으로 충분하다.
 ########################################################################
@@ -241,7 +241,7 @@ root_cause_clusters:
   "bug_ids": [
    "UNIM-TSF-AUTO-ENGLISH-SLASH-CONTEXT-ALT-CONFLICT"
   ],
-  "shared_cause": "src/input_engine/press_key.rs:674-680 match_auto_english_trigger의 Functional 분기가 (keycode,shift)만 비교하고 produced_char.is_some() 가드가 없음(Character 분기 681번만 보유 — 확인됨). 세벌식390 '되'(U→/→D)에서 '/'키가 slash_context_alt(ㅗ 자모 경로) 평가 전에 Functional Slash 트리거를 선점해 ㄷ확정+영문전환+'/'commit→'ㄷ/d'. 커밋 e04458d(slash_context_alt 도입)가 f39ee0c(Functional 트리거 가드 미설계)의 잠재 결함을 실체화. TSF와 무관한 코어 엔진 버그."
+  "shared_cause": "crates/unim/src/input_engine/press_key.rs:674-680 match_auto_english_trigger의 Functional 분기가 (keycode,shift)만 비교하고 produced_char.is_some() 가드가 없음(Character 분기 681번만 보유 — 확인됨). 세벌식390 '되'(U→/→D)에서 '/'키가 slash_context_alt(ㅗ 자모 경로) 평가 전에 Functional Slash 트리거를 선점해 ㄷ확정+영문전환+'/'commit→'ㄷ/d'. 커밋 e04458d(slash_context_alt 도입)가 f39ee0c(Functional 트리거 가드 미설계)의 잠재 결함을 실체화. TSF와 무관한 코어 엔진 버그."
  },
  {
   "cluster": "lang-bar 트레이 메뉴 NULL owner",
@@ -255,7 +255,7 @@ root_cause_clusters:
   "bug_ids": [
    "UNIM-WIN-SETTINGS-KEYCAPTURE-001"
   ],
-  "shared_cause": "unim-settings/ui/settings.slint NavItem.clicked(300,306,312,318)가 nav-scope.focus() 호출로 페이지 전환마다 포커스를 사이드바 FocusScope에 강제 이동→키보드 전용 워크플로우에서 LineEdit가 포커스 진입 못 함(마우스 클릭은 정상). 커밋 ba6212b 도입. 독립 버그."
+  "shared_cause": "crates/unim-settings/ui/settings.slint NavItem.clicked(300,306,312,318)가 nav-scope.focus() 호출로 페이지 전환마다 포커스를 사이드바 FocusScope에 강제 이동→키보드 전용 워크플로우에서 LineEdit가 포커스 진입 못 함(마우스 클릭은 정상). 커밋 ba6212b 도입. 독립 버그."
  }
 ]
 
@@ -285,7 +285,7 @@ fix_groups:
   "bug_ids": [
    "UNIM-TSF-AUTO-ENGLISH-SLASH-CONTEXT-ALT-CONFLICT"
   ],
-  "plan": "src/input_engine/press_key.rs match_auto_english_trigger(L674~680)의 Functional 분기에 produced_char 가드 추가. produced_char는 이미 L670에서 계산됨. 제어키(Escape 등) 보호 위해 최종 조건: `*code==keycode && (shift 매칭) && (!keycode.is_character_key() || produced_char.is_some())`. KeyCode에 is_character_key() 없으면 추가하거나 produced_char 판정으로 문자키 여부 대체. 이로써 slash_context_alt 활성(초성만 채워진 상태)에서 '/'키가 Functional Slash 트리거를 무시하고 ㅗ 자모 경로를 탐. 회귀 테스트: 세벌식390 '되'(U,/,D)→'되', 평문상태 '/'→'/' fallback 또는 의도된 auto_english, Escape 트리거 정상. config.yaml의 trigger_keys '\"Slash\"'를 '\"char:/\"'로 바꾸면 즉시 우회 가능(Character 트리거는 이미 가드 보유)이나 근본수정은 코드측. 독립 파일이라 다른 그룹과 병렬 가능."
+  "plan": "crates/unim/src/input_engine/press_key.rs match_auto_english_trigger(L674~680)의 Functional 분기에 produced_char 가드 추가. produced_char는 이미 L670에서 계산됨. 제어키(Escape 등) 보호 위해 최종 조건: `*code==keycode && (shift 매칭) && (!keycode.is_character_key() || produced_char.is_some())`. KeyCode에 is_character_key() 없으면 추가하거나 produced_char 판정으로 문자키 여부 대체. 이로써 slash_context_alt 활성(초성만 채워진 상태)에서 '/'키가 Functional Slash 트리거를 무시하고 ㅗ 자모 경로를 탐. 회귀 테스트: 세벌식390 '되'(U,/,D)→'되', 평문상태 '/'→'/' fallback 또는 의도된 auto_english, Escape 트리거 정상. config.yaml의 trigger_keys '\"Slash\"'를 '\"char:/\"'로 바꾸면 즉시 우회 가능(Character 트리거는 이미 가드 보유)이나 근본수정은 코드측. 독립 파일이라 다른 그룹과 병렬 가능."
  },
  {
   "owner": "lang-bar",
@@ -305,7 +305,7 @@ fix_groups:
   "bug_ids": [
    "UNIM-WIN-SETTINGS-KEYCAPTURE-001"
   ],
-  "plan": "unim-settings/ui/settings.slint NavItem.clicked 핸들러 4곳(L300,306,312,318)에서 nav-scope.focus() 호출 제거(권장·최소수정). 이것만으로 LineEdit 클릭/Tab 진입 시 nav-scope가 포커스 독점하지 않아 단축키 필드 편집 가능. current-page 전환 로직(root.current-page=N)은 유지. 키보드 사이드바 탐색이 꼭 필요하면 nav-scope FocusScope의 key-pressed에서 LineEdit 미포커스 시에만 Up/Down accept하도록 조건화하거나 각 NavItem 개별 FocusScope로 재설계. 회귀 검증: 앱 열고 마우스/Tab으로 한영토글키·한자키·트리거키 LineEdit에 타이핑 가능 확인. 커밋 ba6212b 패턴 수정. 파일 비중복 병렬 가능."
+  "plan": "crates/unim-settings/ui/settings.slint NavItem.clicked 핸들러 4곳(L300,306,312,318)에서 nav-scope.focus() 호출 제거(권장·최소수정). 이것만으로 LineEdit 클릭/Tab 진입 시 nav-scope가 포커스 독점하지 않아 단축키 필드 편집 가능. current-page 전환 로직(root.current-page=N)은 유지. 키보드 사이드바 탐색이 꼭 필요하면 nav-scope FocusScope의 key-pressed에서 LineEdit 미포커스 시에만 Up/Down accept하도록 조건화하거나 각 NavItem 개별 FocusScope로 재설계. 회귀 검증: 앱 열고 마우스/Tab으로 한영토글키·한자키·트리거키 LineEdit에 타이핑 가능 확인. 커밋 ba6212b 패턴 수정. 파일 비중복 병렬 가능."
  }
 ]
 

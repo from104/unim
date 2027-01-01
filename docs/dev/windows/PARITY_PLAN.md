@@ -60,7 +60,7 @@ TSF DLL 이 읽는다. Linux 의 DBus `ConfigChanged` 전파가 없으므로 **T
 - `tray.rs` 스텁 → `tray-icon` 0.19 실제 구현: 한/영 상태 아이콘 + 컨텍스트 메뉴.
 - 메뉴: `설정 열기` / `한/영 전환` / `기본 입력기로 설정`(토글) / `종료`.
 - eframe(winit) 이벤트 루프 + tray-icon 메뉴 이벤트 통합, 창 표시/숨김(close=tray로 최소화).
-- 아이콘 리소스(data/icons) 재사용.
+- 아이콘 리소스(packaging/icons) 재사용.
 
 ### Phase 2 — 전체 설정 UI + config reload  *(Phase 1 위)*
 - unim-windows 설정 화면: AutoTypeFix(순/역 토글, 임계값 슬라이더 — 슬라이더 정책 준수),

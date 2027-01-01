@@ -19,7 +19,7 @@ unim-voice (MIT) ── ProcessEngine ──stdin──▶ 엔진 프로그램 �
 |---|---|
 | `unim-voice-ipc` (MIT) | 프레임(`wire`), 서비스 쪽 `ProcessEngine`, 엔진 쪽 `serve` |
 | `unim-asr` | 기능 `tinyasr`: 등록 목록의 `ProcessEngine` 한 줄. 엔진 프로그램이 옆에 없으면 엔진 목록에 나오지 않는다(`Engine::available`) |
-| `unim-voice-engines/tinyasr` (GPL-3.0-or-later, 워크스페이스 밖) | TinyASR 을 `Engine` 으로 감싸고 `serve` 를 부르는 `main` |
+| `crates/unim-voice-engines/tinyasr` (GPL-3.0-or-later, 워크스페이스 밖) | TinyASR 을 `Engine` 으로 감싸고 `serve` 를 부르는 `main` |
 
 `ProcessEngine` 은 `Engine` 을 구현하므로 서비스는 붙박이 엔진과 구별하지 않는다. `serve` 는 아무 `Engine` 이나 받으므로 transcribe.cpp·sherpa-onnx 도 `main` 한 줄이면 프로그램이 된다.
 

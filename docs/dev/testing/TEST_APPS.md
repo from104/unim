@@ -1,6 +1,6 @@
 # UNIM 테스트 앱 — 설계
 
-> 2026-08-08 전면 재설계. 이 문서가 `tests/` 의 단일 기준(SoT)이다.
+> 2026-08-08 전면 재설계. 이 문서가 `tools/tests/` 의 단일 기준(SoT)이다.
 
 ## 0. 왜 다시 만드나
 
@@ -93,7 +93,7 @@ preedit 을 볼 수 없으니 P1 을 만족할 수 없다.
 | `core.search` | 검색 | `SEARCH` | 검색 힌트 경로 |
 | `core.multiline` | 여러 줄 | `MULTILINE` | 줄바꿈·멀티라인 캐럿 |
 
-## 4. 로그 — `tests/common/unim_test_log.h`
+## 4. 로그 — `tools/tests/common/unim_test_log.h`
 
 한 줄 = 한 사건. JSON Lines.
 
@@ -138,12 +138,12 @@ preedit 을 볼 수 없으니 P1 을 만족할 수 없다.
 stdout 은 항상 **줄 버퍼링**(`setvbuf(_IOLBF)`) 이다. 파이프로 받아도 즉시 흐른다.
 `stdbuf -oL` 로 감쌀 필요가 없어야 한다.
 
-## 5. 자동시험 하네스 — `tests/harness/`
+## 5. 자동시험 하네스 — `tools/tests/harness/`
 
 Python 3 표준 라이브러리만 쓴다.
 
 ```
-tests/harness/
+tools/tests/harness/
   run.py              CLI·결과 출력
   harness.py          앱 실행 · 키 주입 · 판정 (APPS 표가 앱별 환경변수를 쥔다)
   scenarios/          시나리오 — 한 파일에 하나 또는 배열
@@ -157,9 +157,9 @@ tests/harness/
 ```sh
 make test-apps                                   # XTEST 가능한 전 앱 × 전 시나리오
 make test-app APP=gtk3
-tests/harness/run.py --app xim --scenario commit-then-preedit
-tests/harness/run.py --all --allow-layout-change # 필요하면 레이아웃을 바꾸고 되돌린다
-tests/harness/run.py --list
+tools/tests/harness/run.py --app xim --scenario commit-then-preedit
+tools/tests/harness/run.py --all --allow-layout-change # 필요하면 레이아웃을 바꾸고 되돌린다
+tools/tests/harness/run.py --list
 ```
 
 시나리오의 `layout` 이 현재 설정과 다르면 **기본은 건너뛴다** — 사용자 설정을
@@ -224,20 +224,20 @@ tests/harness/run.py --list
 | `english-passthrough` | 영문 모드 무간섭 |
 | `mode-toggle` | 한/영 전환 중 조합 플러시 |
 
-### CI 기능 타이핑 (`scripts/ci/functional-test.sh`)
+### CI 기능 타이핑 (`tools/ci/functional-test.sh`)
 
 이 하네스는 실세션(로그인한 데스크톱, 실 D-Bus 세션 버스, 실 unim 데몬)을
-전제한다 — CI 러너·배포판 컨테이너에는 그런 세션이 없다. `scripts/ci/
+전제한다 — CI 러너·배포판 컨테이너에는 그런 세션이 없다. `tools/ci/
 functional-test.sh <tag>` 가 그 간극을 메운다: `Xvfb`(헤드리스 X 서버) +
 `dbus-run-session`(격리된 세션 버스) 안에서 데몬(과 필요하면 `unim-xim`)을
-새로 기동하고, `tests/harness/run.py` 를 그대로 돌린다. `HOME`/`XDG_*`/
+새로 기동하고, `tools/tests/harness/run.py` 를 그대로 돌린다. `HOME`/`XDG_*`/
 `UNIM_{CONFIG,DATA,CACHE}_DIR` 을 전부 스크래치 디렉터리로 격리하므로 실행
 중인 실세션 설정·데몬에는 닿지 않는다.
 
 ```sh
-scripts/ci/functional-test.sh ubuntu24.04                       # 기본 5앱(gtk3/gtk4/qt5/qt6/xim) × 전 시나리오(only_apps 는 대표 앱만)
-scripts/ci/functional-test.sh ubuntu24.04 --apps gtk3,xim
-scripts/ci/functional-test.sh ubuntu24.04 --scenarios basic-compose,click-commit
+tools/ci/functional-test.sh ubuntu24.04                       # 기본 5앱(gtk3/gtk4/qt5/qt6/xim) × 전 시나리오(only_apps 는 대표 앱만)
+tools/ci/functional-test.sh ubuntu24.04 --apps gtk3,xim
+tools/ci/functional-test.sh ubuntu24.04 --scenarios basic-compose,click-commit
 ```
 
 CI(`CI=true`)에서는 앱마다 Xvfb·세션 버스·데몬·`HOME` 을 따로 띄워 동시에 돌린다
@@ -246,11 +246,11 @@ CI(`CI=true`)에서는 앱마다 Xvfb·세션 버스·데몬·`HOME` 을 따로 
 
 전제는 두 가지 중 하나다: **설치된 패키지**(기본 — 데몬은 `/usr/libexec/
 unim-daemon`, IM 모듈은 시스템 GTK_PATH/QT_PLUGIN_PATH 가 이미 안다 —
-`scripts/ci/build-{deb,rpm}.sh --smoke` 가 `verify-installed.sh` 직후, 제거
+`tools/ci/build-{deb,rpm}.sh --smoke` 가 `verify-installed.sh` 직후, 제거
 검증 전에 이 스크립트를 부른다), 또는 **로컬 `target/release` 빌드본**
 (`UNIM_DAEMON_BIN`/`UNIM_XIM_BIN` 환경변수로 오버라이드 — `make
 check-runtime-x11` 이 문서화하는 경로. 이 타깃은 호스트 실세션 보호를 위해
-자동 실행하지 않는다). 테스트 앱(`tests/unim-test-*`)은 `tests/common`(C) +
+자동 실행하지 않는다). 테스트 앱(`tools/tests/unim-test-*`)은 `tools/tests/common`(C) +
 GTK/Qt/X11 헤더만으로 매번 그 자리에서 직접 컴파일한다 — `make build-tests`
 가 끌어오는 전체 cargo 워크스페이스 빌드는 필요 없다.
 
@@ -270,7 +270,7 @@ CI 아티팩트로 올라온다.
 ## 6. 디렉토리
 
 ```
-tests/
+tools/tests/
   common/            C/C++ 공용 — 스펙·로그·필드 엔진·DBus 러너
     unim_test_spec.h     ← UI 스펙 단일 정의
     unim_test_log.{h,c}  ← JSONL 로거

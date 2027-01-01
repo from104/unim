@@ -127,13 +127,13 @@ signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.acs.microsoft.com <file
 
 per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
 `SetDefaultLanguageProfile`/`ActivateProfile`을 호출할 수 없다
-(`unim-tsf/src/register.rs:214-218` 주석에 명문화). 현재 사용자는 설치 후 수동으로 설정 GUI
+(`crates/unim-tsf/src/register.rs:214-218` 주석에 명문화). 현재 사용자는 설치 후 수동으로 설정 GUI
 (`settings_dialog.rs:1398`)나 langbar 메뉴(`lang_bar.rs:680`)에서 `set_as_default()`를 눌러야
 한다. **해소책 = 설치 종료 UI 체크박스 → 사용자 컨텍스트 헬퍼 실행.**
 
 ### b-1. WiX ExitDialog 체크박스
 
-타깃: `installer/wix/unim.wxs` (현재 `<UI>` 섹션 없음 — 신설).
+타깃: `packaging/windows/wix/unim.wxs` (현재 `<UI>` 섹션 없음 — 신설).
 
 ```xml
 <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"
@@ -155,7 +155,7 @@ per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
 
 - 빌드 배선: `candle`/`light`에 `-ext WixUIExtension` 추가 —
   `.github/workflows/windows-msi.yml`의 "Build MSI" 스텝(174·185행)과
-  `scripts/build-msi.bat`(**편집 금지 파일** — 스크립트 소유자에게 WixUIExtension 플래그 추가
+  `tools/build-msi.bat`(**편집 금지 파일** — 스크립트 소유자에게 WixUIExtension 플래그 추가
   의뢰; 본 계획의 유일한 .bat 변경 항목이며 별도 승인 게이트).
 - `Impersonate="yes"` + ExitDialog 시점 실행 = UI 시퀀스는 설치 실행 사용자 권한으로 돌므로
   HKCU 접근 가능. **silent 설치(/qn)에서는 ExitDialog가 없어 실행되지 않음** — 의도된 동작
@@ -163,8 +163,8 @@ per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
 
 ### b-2. `--firstrun` 헬퍼 (호스트: `unim-settings.exe`)
 
-타깃: `unim-settings/src/main.rs:fn main()`(현재 160행) 초입에 인자 분기 추가.
-신규 모듈 `unim-settings/src/firstrun.rs`.
+타깃: `crates/unim-settings/src/main.rs:fn main()`(현재 160행) 초입에 인자 분기 추가.
+신규 모듈 `crates/unim-settings/src/firstrun.rs`.
 
 동작 시퀀스 (`firstrun::run()`):
 
@@ -175,7 +175,7 @@ per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
      프로필을 등록한다.
    - 2순위(폴백): HKCU `Software\Microsoft\CTF\Assemblies\0x00000412\{GUID…}` 직접 기록 —
      기존 수동 헬퍼(`%TEMP%\unim_fix.bat` 계열)에서 검증된 값 셋을 코드로 이식.
-2. **기본 프로필 지정** — 기존 `unim-tsf/src/register.rs:set_as_default()`(현재 221행) 호출.
+2. **기본 프로필 지정** — 기존 `crates/unim-tsf/src/register.rs:set_as_default()`(현재 221행) 호출.
    settings exe는 `unim-tsf`를 lib으로 링크하지 않으므로 **함수를
    `unim-windows-common`으로 이동**(GUID 상수 `globals.rs`의 CLSID/ProfileGUID와 함께 재수출)
    하고 `register.rs`·`lang_bar.rs:680`·`settings_dialog.rs:1398`은 재수출 경유로 호출 유지
@@ -212,14 +212,14 @@ per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
 
 ### c-2. 상주 토대
 
-이미 존재: `installer/wix/unim.wxs`의 HKLM Run 키(현재 259-264행)로
+이미 존재: `packaging/windows/wix/unim.wxs`의 HKLM Run 키(현재 259-264행)로
 `unim-popup-win.exe`가 전 사용자 로그인 시 상주. **업데이트 폴러를 이 프로세스에 태운다**
 (신규 상주 프로세스 추가 금지 — AV 오탐 표면 최소화).
 
 타깃:
-- 신규 크레이트 모듈 `unim-popup-win/src/updater.rs` — 폴러 스레드.
-  `unim-popup-win/src/main.rs`의 초기화부(싱글턴 뮤텍스 획득 직후)에서 spawn.
-- 공용 로직(버전 비교·서명 검증)은 `unim-windows-common/src/update.rs`에 두어 향후 설정
+- 신규 크레이트 모듈 `crates/unim-popup-win/src/updater.rs` — 폴러 스레드.
+  `crates/unim-popup-win/src/main.rs`의 초기화부(싱글턴 뮤텍스 획득 직후)에서 spawn.
+- 공용 로직(버전 비교·서명 검증)은 `crates/unim-windows-common/src/update.rs`에 두어 향후 설정
   GUI "지금 확인" 버튼(`unim-settings`)과 공유.
 
 ### c-3. 동작 사양
@@ -233,7 +233,7 @@ per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
    Content-Length 검증 + 릴리스 자산에 함께 올리는 `<msi>.sha256`(CI가 생성) 대조.
 4. **서명 검증 (게이트, 필수)**: `WinVerifyTrust(WINTRUST_ACTION_GENERIC_VERIFY_V2)` 성공
    **그리고** 리프 인증서 게시자 CN이 상수 `EXPECTED_PUBLISHER`와 일치(§a의 인증서 CN을
-   `unim-windows-common/src/update.rs` 상수로 고정). 둘 중 하나라도 실패 → 파일 삭제 + 구조
+   `crates/unim-windows-common/src/update.rs` 상수로 고정). 둘 중 하나라도 실패 → 파일 삭제 + 구조
    로그(`dbg_log`) 기록 + 해당 버전 재시도 금지 마킹. **CN 고정(pinning)이 핵심** — "아무나
    서명된 MSI"가 아니라 "우리가 서명한 MSI"만 통과.
 5. **UX**: 자동 설치 금지. 팝업 렌더러의 기존 알림 표면으로 "UNIM <ver> 업데이트 가능 —
@@ -269,7 +269,7 @@ per-machine MSI는 SYSTEM 컨텍스트라 HKCU/세션에 작용하는
 | 순서 | 항목 | 선행 조건 (사람 몫) |
 |---|---|---|
 | 1 | (a) 서명 | Azure Trusted Signing 계정/신원검증 **또는** SignPath OSS 승인 + GitHub 시크릿 등록 |
-| 2 | (b) 온보딩 | 없음 — 즉시 구현 가능 (클린 VM QA만 필요). scripts/build-msi.bat 플래그 추가는 소유자 의뢰 |
+| 2 | (b) 온보딩 | 없음 — 즉시 구현 가능 (클린 VM QA만 필요). tools/build-msi.bat 플래그 추가는 소유자 의뢰 |
 | 3 | (c) 자동업데이트 | (a) 완료 + 게시자 CN 확정 + GitHub Releases 채널 운영 개시 |
 
 (b)는 서명과 독립이므로 병행 가능. (c)의 CN 상수는 (a)의 실제 인증서 발급 후에만 확정된다.

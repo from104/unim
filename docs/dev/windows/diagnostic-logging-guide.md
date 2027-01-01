@@ -30,7 +30,7 @@ setx UNIM_DEBUG_LOG 1
 - 콘텐츠(실제 입력 문자열)까지 필요하면 `setx UNIM_DEBUG_CONTENT 1` 을 **추가로** 켠다 —
   비밀번호 포함 평문 키스트로크가 남으므로 진단 요청을 받았을 때만, 끝나면 즉시 끈다.
 
-두 게이트 모두 기본 OFF(무음·비용 0). 구현: `unim-tsf/src/register.rs` 의
+두 게이트 모두 기본 OFF(무음·비용 0). 구현: `crates/unim-tsf/src/register.rs` 의
 `logging_enabled()` / `content_enabled()` (env 값은 프로세스당 1회 캐시).
 
 ## 2. 로그 첫 줄 — 배너 (D-3)
@@ -43,7 +43,7 @@ setx UNIM_DEBUG_LOG 1
 ```
 
 - `version` — `CARGO_PKG_VERSION` (릴리스 버전).
-- `build` — 컴파일 타임 UTC 타임스탬프(`unim-tsf/build.rs` 가 `UNIM_BUILD_TIMESTAMP` env 로
+- `build` — 컴파일 타임 UTC 타임스탬프(`crates/unim-tsf/build.rs` 가 `UNIM_BUILD_TIMESTAMP` env 로
   굽는다). "사용자가 재빌드된 DLL 을 실제로 받았는가"를 버전 번호 없이도(개발 중 빌드는
   버전이 안 바뀔 수 있다) 확정하는 용도.
 - `dll` / `dll_mtime_epoch` — 실제 로드된 DLL 경로와 그 파일의 mtime(Unix epoch 초). 여러
@@ -53,9 +53,9 @@ setx UNIM_DEBUG_LOG 1
   동시에 Activate 해도 중복 없음). 그래서 로그 맨 앞에서 찾아야 한다 — 중간에 재현한
   부분만 스크롤해서 잘라 보내면 배너가 잘려 나갈 수 있다.
 
-구현: `unim-windows-common/src/debug.rs::log_startup_banner` (게이트 없는 저수준) +
-`unim-tsf/src/register.rs::log_startup_banner` (얇은 wrapper, `UNIM_DEBUG_LOG` 게이트) +
-호출부 `unim-tsf/src/text_service.rs` `ActivateEx`.
+구현: `crates/unim-windows-common/src/debug.rs::log_startup_banner` (게이트 없는 저수준) +
+`crates/unim-tsf/src/register.rs::log_startup_banner` (얇은 wrapper, `UNIM_DEBUG_LOG` 게이트) +
+호출부 `crates/unim-tsf/src/text_service.rs` `ActivateEx`.
 
 ## 3. 로그 파일 크기 — 5MB 회전 (D-3)
 
@@ -66,7 +66,7 @@ setx UNIM_DEBUG_LOG 1
 **진단 요청 시 유의**: 오래 켜 둔 세션이면 배너(§2, 프로세스 시작 시 1회)가 이미
 `unim-tsf.log` 밖으로 밀려나 `unim-tsf.log.1` 에만 남아 있을 수 있다 — 두 파일 다 요청한다.
 
-구현: `unim-windows-common/src/debug.rs::dbg_log` (스레드-로컬 캐시에 파일 핸들 + 현재
+구현: `crates/unim-windows-common/src/debug.rs::dbg_log` (스레드-로컬 캐시에 파일 핸들 + 현재
 크기를 같이 들고 있다가, 다음 줄을 쓰면 5MB 를 넘길 때 회전).
 
 ## 4. 수집 + 전달 (사용자에게 그대로 전달할 명령)
@@ -98,5 +98,5 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 `eaten=false` 로 앱에 패스쓰루되고 있다는 뜻이다(TSF 정상 동작 — 대부분의 단축키/조합
 키가 이런 식으로 앱에 도달한다. 문제가 아니라 진단 기준선이다).
 
-구현: `unim-tsf/src/key_handler.rs::test_key_down` 진입부, `unim-tsf/src/text_service.rs`
+구현: `crates/unim-tsf/src/key_handler.rs::test_key_down` 진입부, `crates/unim-tsf/src/text_service.rs`
 `OnKeyDown` 진입부, 둘 다 `crate::register::dbg_log_ev!` 매크로 사용.

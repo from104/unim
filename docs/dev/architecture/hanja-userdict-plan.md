@@ -21,7 +21,7 @@ WP5 문서·i18n 문안 — 언제든 병행 (WP2~4 의 키 이름은 아래 §1
 
 ## 1. 고정 API 계약 (WP1a 가 만들고 나머지가 쓴다)
 
-`src/hanja/user_dict.rs` (신규), `src/hanja/mod.rs` 에 `pub mod user_dict;` + `pub use user_dict::{HanjaUserDict, HanjaUserEntry, HanjaUserIndex, EntryError, LoadError};`
+`crates/unim/src/hanja/user_dict.rs` (신규), `crates/unim/src/hanja/mod.rs` 에 `pub mod user_dict;` + `pub use user_dict::{HanjaUserDict, HanjaUserEntry, HanjaUserIndex, EntryError, LoadError};`
 
 ```rust
 pub const USERDICT_VERSION: u8 = 1;
@@ -101,8 +101,8 @@ pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<Ha
 
 | 파일 | 할 일 |
 |---|---|
-| `src/hanja/user_dict.rs` (신규) | §1 전부. 구조는 `src/typefix_userdict.rs` 본보기(`now_unix`·`get_mtime`·`save_to_path`→`atomic_write`). 차이: 로드 실패를 `Result` 로 올림, 서명 `(mtime,len)`·`!=` 비교, 파일 삭제 시 빈 층, 파싱 실패 로그는 `e.location()` 의 행·열만(`unim_log!("ENGINE", …)`), 무효 항목 보존 |
-| `src/hanja/mod.rs` | `pub mod user_dict;` + re-export |
+| `crates/unim/src/hanja/user_dict.rs` (신규) | §1 전부. 구조는 `crates/unim/src/typefix_userdict.rs` 본보기(`now_unix`·`get_mtime`·`save_to_path`→`atomic_write`). 차이: 로드 실패를 `Result` 로 올림, 서명 `(mtime,len)`·`!=` 비교, 파일 삭제 시 빈 층, 파싱 실패 로그는 `e.location()` 의 행·열만(`unim_log!("ENGINE", …)`), 무효 항목 보존 |
+| `crates/unim/src/hanja/mod.rs` | `pub mod user_dict;` + re-export |
 | `Cargo.toml`(core) | 의존성 추가 없음(serde_yaml 0.9 기존) |
 
 시험(같은 파일 `mod tests`): SPEC §9 코어 단위 목록. 임시 경로는 `typefix_userdict.rs::tests::unique_temp_path` 방식.
@@ -115,26 +115,26 @@ pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<Ha
 
 | 파일:줄 | 변경 |
 |---|---|
-| `src/input_engine/engine.rs:131` 근처 | 필드 `pub(super) hanja_user: Arc<crate::hanja::HanjaUserIndex>`, `#[cfg(test)] pub(super) hanja_user_pinned: bool` |
+| `crates/unim/src/input_engine/engine.rs:131` 근처 | 필드 `pub(super) hanja_user: Arc<crate::hanja::HanjaUserIndex>`, `#[cfg(test)] pub(super) hanja_user_pinned: bool` |
 | `engine.rs:357-376` (생성자) | `hanja_user: crate::hanja::user_dict::shared_index()` (내장 `SHARED_HANJA_DICT` 는 그대로) |
 | `engine.rs:1180` 주석 | "보존" 목록에 `hanja_user` 추가(재구성 경로에서 건드리지 않음) |
-| `src/input_engine/hanja_lookup.rs` (신규) + `mod.rs` 에 `mod hanja_lookup;` | `hanja_search(&self,&str)->Vec<HanjaEntry>` = `merge_candidates(self.hanja_user.get(k), self.hanja_dict.search(k))`; `hanja_contains(&self,&str)->bool` = `self.hanja_user.contains(k) \|\| self.hanja_dict.contains(k)`; `refresh_hanja_user_layer(&mut self)`(pinned 면 무시); `#[cfg(test)] pin_hanja_user_layer(&mut self, Arc<_>)` |
+| `crates/unim/src/input_engine/hanja_lookup.rs` (신규) + `mod.rs` 에 `mod hanja_lookup;` | `hanja_search(&self,&str)->Vec<HanjaEntry>` = `merge_candidates(self.hanja_user.get(k), self.hanja_dict.search(k))`; `hanja_contains(&self,&str)->bool` = `self.hanja_user.contains(k) \|\| self.hanja_dict.contains(k)`; `refresh_hanja_user_layer(&mut self)`(pinned 면 무시); `#[cfg(test)] pin_hanja_user_layer(&mut self, Arc<_>)` |
 
 ### 3.2 조회 지점 — 전수 (develop `c43c7dc` 기준)
 
 | # | 위치 | 현재 | 바꿀 것 | 대상 |
 |---|---|---|---|---|
-| 1 | `src/input_engine/candidates.rs:36` 앞 (`start_hanja_conversion`, `if self.hanja_mode {…}` 블록 뒤) | — | `self.refresh_hanja_user_layer();` **추가** (유일한 갱신 지점, SPEC §3.3) | 전부 |
+| 1 | `crates/unim/src/input_engine/candidates.rs:36` 앞 (`start_hanja_conversion`, `if self.hanja_mode {…}` 블록 뒤) | — | `self.refresh_hanja_user_layer();` **추가** (유일한 갱신 지점, SPEC §3.3) | 전부 |
 | 2 | `candidates.rs:46` | `hanja_dict.search(&first.key)` | `hanja_search` | ③ 첫 후보 |
 | 3 | `candidates.rs:67` | `hanja_dict.search(&spec.key)` | `hanja_search` | 단음절·①·② |
 | 4 | `candidates.rs:169` | `hanja_dict.display_meaning(e)` | **유지**(내장 글자 역색인으로 사용자 항목 뜻도 합성) | 표시 |
 | 5 | `candidates.rs:285` (`toggle_hanja_bookmark`) | `hanja_dict.search(&target)` | `hanja_search` — **안 바꾸면 ★ 토글 때 사용자 항목이 사라진다** | ★ |
-| 6 | `src/input_engine/hanja_word.rs:279` (`resolve_hanja_target`) | `hanja_dict.contains(&key)` | `hanja_contains` | ① 접미 |
+| 6 | `crates/unim/src/input_engine/hanja_word.rs:279` (`resolve_hanja_target`) | `hanja_dict.contains(&key)` | `hanja_contains` | ① 접미 |
 | 7 | `hanja_word.rs:482` (`cycle_surrounding_word`) | `hanja_dict.search(&c.key)` | `hanja_search` | ③ 재타 |
 | 8 | `hanja_word.rs:547` (`selection_target`) | `hanja_dict.contains(&key)` | `hanja_contains` | ② |
 | 9 | `hanja_word.rs:593` (`shrink_hanja_target`) | `hanja_dict.contains(&new_key)` | `hanja_contains` | ① 축소 |
 | 10 | `hanja_word.rs:596` | `hanja_dict.search(&new_key)` | `hanja_search` | ① 축소 |
-| 11 | `src/input_engine/surrounding_word.rs:774` (`surrounding_word_judge`) | `hanja_dict.contains(&key)` | `hanja_contains` | ③ 판정 |
+| 11 | `crates/unim/src/input_engine/surrounding_word.rs:774` (`surrounding_word_judge`) | `hanja_dict.contains(&key)` | `hanja_contains` | ③ 판정 |
 
 - 이 밖에 `hanja_dict` 를 쓰는 곳은 생성(`engine.rs:357-361`)과 시험(`tests_hanja_word.rs:1332` 공유 확인)뿐이다. `unim-dbus`·`unim-tsf`·`unim-imm32`·`unim-capi`·GNOME 확장에는 사전 직접 조회가 없다(모두 `InputEngine` 경유). 교체 후 `rg -n 'hanja_dict\.(search|contains)' src` 결과가 0건이어야 한다.
 - 후보 로그(`candidates.rs:127-132`)에 사용자 항목 수 `사용자 {}개` 수치 추가(평문 금지).
@@ -142,7 +142,7 @@ pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<Ha
 
 ### 3.3 시험
 
-- 신규 `src/input_engine/tests_hanja_userdict.rs` + `mod.rs` 에 `#[cfg(test)] mod tests_hanja_userdict;`. 엔진 생성은 `test_helpers.rs`·`tests_hanja_word.rs` 의 기존 헬퍼(`type_keys`, `setup_recent_word_pending` 등) 재사용, 사용자 층은 `pin_hanja_user_layer`.
+- 신규 `crates/unim/src/input_engine/tests_hanja_userdict.rs` + `mod.rs` 에 `#[cfg(test)] mod tests_hanja_userdict;`. 엔진 생성은 `test_helpers.rs`·`tests_hanja_word.rs` 의 기존 헬퍼(`type_keys`, `setup_recent_word_pending` 등) 재사용, 사용자 층은 `pin_hanja_user_layer`.
 - 사례: SPEC §9 엔진 목록. 대표 기대값 — 사용자 `서기현→徐基鉉`, 음절 모드 `서기`+`현` 한자키 → target `서기현`, `candidates[0]=徐基鉉`; ★ 토글 뒤에도 `徐基鉉` 존재; 사용자 `현→鉉`(내장 중복) → 1회만, 0번 자리.
 - 무회귀: 기존 시험 전부 무수정 통과(사용자 층 기본 빈 값).
 
@@ -152,11 +152,11 @@ pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<Ha
 
 | 파일:줄 | 변경 |
 |---|---|
-| `unim-cli/src/main.rs:273-293` `enum DictCommands` | 변형 `Hanja { #[command(subcommand)] action: HanjaDictCommand }` (about/long_about = `h("help_hd_about")`/`h("help_hd_long")`) |
+| `crates/unim-cli/src/main.rs:273-293` `enum DictCommands` | 변형 `Hanja { #[command(subcommand)] action: HanjaDictCommand }` (about/long_about = `h("help_hd_about")`/`h("help_hd_long")`) |
 | 같은 파일, `UserDictCommand`(:297) 옆 | `enum HanjaDictCommand { List{hangul: Option<String>}, Add{hangul, hanja, #[arg(long)] meaning: Option<String>}, Edit{hangul, hanja, #[arg(long = "hangul")] new_hangul: Option<String>, #[arg(long = "hanja")] new_hanja: Option<String>, #[arg(long)] meaning: Option<String>}, Remove{hangul, hanja: Option<String>, #[arg(short='y', long)] yes: bool}, Clear, Path }` — 위치 인자(현재 쌍)와 옵션(새 값)은 필드 id 가 달라 clap 충돌 없음 |
 | `handle_dict`(:2209) | `Some(DictCommands::Hanja{action}) => dispatch_hanja_dict(action)` |
 | 신규 함수(`dispatch_user_dict`:2219 아래) | `dispatch_hanja_dict`, `hanja_dict_list/add/edit/remove/clear/path`. 쓰기 = `HanjaUserDict::load_default()` → 수정 → `save_default()`. `LoadError::Parse` 면 쓰기 거부(메시지 SPEC §5), `clear` 만 `quarantine` 후 진행. 다수 제거는 기존 `confirm_multi_removal`(:2250대) 재사용. `EntryError` → i18n 문장 매핑 함수 하나(`hanja_entry_error_msg`) |
-| `unim-cli/locales/ko.yml`·`en.yml` | `dict_no_subcommand_hint`(:114)에 `hanja` 추가. 신규 키: `hanja_dict_list_title`, `hanja_dict_empty`, `hanja_dict_added`, `hanja_dict_duplicate`, `hanja_dict_edited`, `hanja_dict_edit_nothing`, `hanja_dict_removed`, `hanja_dict_not_found`, `hanja_dict_cleared`, `hanja_dict_clear_confirm`, `hanja_dict_quarantined`, `hanja_dict_corrupt`, `hanja_dict_newer_version`, `hanja_dict_err_hangul_empty`, `…_hangul_not_syllable`, `…_hangul_too_long`, `…_hanja_len`, `…_hanja_not_han`, `…_meaning_too_long`, `…_meaning_control`, `hanja_dict_invalid_mark`; 도움말 `help_hd_about/long`, `help_hd_{list,add,edit,remove,clear,path}_{about,long}`, 인자 `help_hd_arg_{hangul,hanja,meaning,new_hangul,new_hanja}_{short,long}`. ko/en 키 집합 동일 |
+| `crates/unim-cli/locales/ko.yml`·`en.yml` | `dict_no_subcommand_hint`(:114)에 `hanja` 추가. 신규 키: `hanja_dict_list_title`, `hanja_dict_empty`, `hanja_dict_added`, `hanja_dict_duplicate`, `hanja_dict_edited`, `hanja_dict_edit_nothing`, `hanja_dict_removed`, `hanja_dict_not_found`, `hanja_dict_cleared`, `hanja_dict_clear_confirm`, `hanja_dict_quarantined`, `hanja_dict_corrupt`, `hanja_dict_newer_version`, `hanja_dict_err_hangul_empty`, `…_hangul_not_syllable`, `…_hangul_too_long`, `…_hanja_len`, `…_hanja_not_han`, `…_meaning_too_long`, `…_meaning_control`, `hanja_dict_invalid_mark`; 도움말 `help_hd_about/long`, `help_hd_{list,add,edit,remove,clear,path}_{about,long}`, 인자 `help_hd_arg_{hangul,hanja,meaning,new_hangul,new_hanja}_{short,long}`. ko/en 키 집합 동일 |
 
 시험: CLI 에 시험 디렉터리가 없으면 `main.rs` 안 `#[cfg(test)]` 로 `hanja_entry_error_msg` 매핑·출력 서식 함수 단위 시험. 수동:
 
@@ -188,12 +188,12 @@ echo 'entries: [' > $D/unim/hanja-userdict.json; cargo run -q -p unim-cli -- dic
 
 | 파일:줄 | 변경 |
 |---|---|
-| `unim-settings/ui/settings.slint:404-446` | 속성 `hanja-model:[StandardListViewItem]`, `hanja-selected:int`, `hanja-hangul/hanja/meaning:string`, `hanja-error:string`, `hanja-corrupt:bool`; 콜백 `hanja-add()`, `hanja-save-edit()`, `hanja-select(int)`, `hanja-remove(int)`, `hanja-quarantine()` |
+| `crates/unim-settings/ui/settings.slint:404-446` | 속성 `hanja-model:[StandardListViewItem]`, `hanja-selected:int`, `hanja-hangul/hanja/meaning:string`, `hanja-error:string`, `hanja-corrupt:bool`; 콜백 `hanja-add()`, `hanja-save-edit()`, `hanja-select(int)`, `hanja-remove(int)`, `hanja-quarantine()` |
 | 사이드바 `:611-640`, 키보드 탐색 `:589-592` | NavItem 6번째(페이지 5 "한자 사전"), `Math.min(4, …)` → `Math.min(5, …)`. 기존 페이지 번호 유지(알림=4) |
 | 페이지 블록(ATF 사용자 사전 `:1311-1365` 본보기) | `if root.current-page == 5:` 안내 Text + 입력 Card(3 `LineEdit`, `accepted` 로 다음 칸 포커스/저장, 오류 Text, [추가] [고친 내용 저장]) + 목록 Card(`StandardListView`, `current-item` 변경 → `hanja-select`, [선택 삭제]) + 깨짐 Card |
 | `export global Tr`(:227-238) | `hd-added`, `hd-saved`, `hd-removed`, `hd-err-*` 문구 |
-| `unim-settings/src/main.rs` | `refresh_hanja(ui)`(디스크에서 다시 읽어 모델·깨짐 상태 갱신, 선택 인덱스는 삭제 뒤 같은 자리로 클램프), 콜백 배선(:1506-1560 userdict 본보기 — 단 **메모리 사본을 들지 말고 매번 `load_default`**, 조작은 `find`), `enum DeleteSnapshot`(:707)에 `HanjaDict(HanjaUserEntry, usize)` 추가 + `on_undo_restore`(:1564~) 분기, 2초 `slint::Timer` mtime 폴링, 모듈 머리 주석(:6-11) 목록 갱신 |
-| `unim-settings/translations/en/LC_MESSAGES/unim-settings.po` | 새 `@tr` 문자열 영문 |
+| `crates/unim-settings/src/main.rs` | `refresh_hanja(ui)`(디스크에서 다시 읽어 모델·깨짐 상태 갱신, 선택 인덱스는 삭제 뒤 같은 자리로 클램프), 콜백 배선(:1506-1560 userdict 본보기 — 단 **메모리 사본을 들지 말고 매번 `load_default`**, 조작은 `find`), `enum DeleteSnapshot`(:707)에 `HanjaDict(HanjaUserEntry, usize)` 추가 + `on_undo_restore`(:1564~) 분기, 2초 `slint::Timer` mtime 폴링, 모듈 머리 주석(:6-11) 목록 갱신 |
+| `crates/unim-settings/translations/en/LC_MESSAGES/unim-settings.po` | 새 `@tr` 문자열 영문 |
 
 검증: Linux `cargo build -p unim-settings` · `UNIM_CONFIG_DIR=$(mktemp -d) cargo run -p unim-settings` 수동. **Windows 빌드는 로컬 불가**(skia → MSVC, Makefile `check-windows` 주석 :482) — develop 대상 PR 로 `windows-msi.yml`(MSVC check·build) 통과 확인.
 
@@ -205,12 +205,12 @@ echo 'entries: [' > $D/unim/hanja-userdict.json; cargo run -q -p unim-cli -- dic
 | `docs/man/unim.1` | FEATURES 한 줄, FILES(:89-) `~/.config/unim/hanja-userdict.json` |
 | `docs/man/unim-cli.1` | DICT SUBCOMMANDS 절 신설(`dict user-dict`·`dict blacklist`·`dict hanja`) + EXAMPLES 1줄 |
 | `docs/man/unim-settings.1`·`unim-settings-gtk.1` | FILES 에 한 줄 |
-| `help/` | `make help-html` 재생성 → `make check-help-html` |
-| `CHANGELOG-en.md` `[0.4.5] ### Added` | "Hanja user dictionary — register names and terms missing from the built-in dictionary (Settings › Hanja Dictionary, `unim-cli dict hanja`)" — **SPEC §10-3 승인 후** |
+| `docs/help/` | `make help-html` 재생성 → `make check-help-html` |
+| `docs/CHANGELOG-en.md` `[0.4.5] ### Added` | "Hanja user dictionary — register names and terms missing from the built-in dictionary (Settings › Hanja Dictionary, `unim-cli dict hanja`)" — **SPEC §10-3 승인 후** |
 | `docs/dev/specs/HANJA_WORD_SPEC.md` | v1.11 상태 줄 + §2.5.1 에 "후보 = 사용자 사전 → 내장(HANJA_USERDICT_SPEC §3)" 한 줄 — **기현님 승인(2026-11-16)** |
 | ATF 표시 문구 개명(SPEC §10-2) | 사용자 문서·도움말·man 의 ATF「사용자 사전」→「자동 교정 사전」(en "User Dictionary" → "Auto-correction Dictionary"). GTK·Slint 문자열은 WP3·WP4 가 맡는다 |
 | `docs/dev/specs/POPUP_SPEC.md` §3.7 규칙 3 | "사용자 한자 사전 항목이 내장 사전보다 앞(HANJA_USERDICT_SPEC §3)" 한 문장 — **기현님 승인(2026-11-16)** |
-| `src/SPEC.md:111-118` | `InputEngine` 필드 목록에 `hanja_user` |
+| `crates/unim/src/SPEC.md:111-118` | `InputEngine` 필드 목록에 `hanja_user` |
 
 ## 8. 위험과 대응
 
@@ -235,6 +235,6 @@ echo 'entries: [' > $D/unim/hanja-userdict.json; cargo run -q -p unim-cli -- dic
 
 ## 10. 덤으로 발견한 것 (이번 범위 밖, 기록만)
 
-- `unim-cli/locales/ko.yml:321` `help_ud_path_long` 이 "`$XDG_DATA_HOME/unim/typefix_userdict.json`" 이라고 안내 — 실제는 `~/.config/unim/typefix-userdict.json`.
-- `src/typefix_userdict.rs:113` 파싱 실패 시 serde 오류 문장을 `eprintln!`(항목 내용이 섞일 수 있음)하고 빈 사전을 돌려줘, 다음 CLI/GUI 저장이 원본을 덮어쓴다(유실).
+- `crates/unim-cli/locales/ko.yml:321` `help_ud_path_long` 이 "`$XDG_DATA_HOME/unim/typefix_userdict.json`" 이라고 안내 — 실제는 `~/.config/unim/typefix-userdict.json`.
+- `crates/unim/src/typefix_userdict.rs:113` 파싱 실패 시 serde 오류 문장을 `eprintln!`(항목 내용이 섞일 수 있음)하고 빈 사전을 돌려줘, 다음 CLI/GUI 저장이 원본을 덮어쓴다(유실).
 - GTK ATF 페이지 삭제(`settings_dialog.rs:2137`)는 목록을 그린 뒤 다시 읽은 파일에 같은 **인덱스**로 `remove_at` — 그 사이 CLI 가 바꿨으면 다른 단어가 지워질 수 있다.

@@ -116,7 +116,7 @@ SUDO=""
 # EL(RHEL 계열) 10 은 glibc 2.39 로 Ubuntu 24.04 와 같은 기준선이다.
 #
 # 목록은 오름차순. CI 매트릭스(.github/workflows/linux-{deb,rpm}.yml)와
-# scripts/build-linux-matrix.sh 의 표와 항상 함께 갱신할 것.
+# tools/build-linux-matrix.sh 의 표와 항상 함께 갱신할 것.
 UBUNTU_BASELINES="24.04 26.04"
 DEBIAN_BASELINES="13"
 FEDORA_BASELINES="43 44"

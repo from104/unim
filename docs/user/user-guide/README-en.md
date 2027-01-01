@@ -408,7 +408,7 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 > ```
 > On and off are announced with different pitches.
 >
-> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
+> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`crates/unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 > **Accessibility — screen readers and the toggle sound**: on Windows, a Korean/English switch **is announced to screen readers (NVDA, Narrator)**, and the text you are composing along with the candidate window are exposed so a screen reader can read them.
@@ -618,7 +618,7 @@ The same `Hanja` key does different things depending on whether the app tells th
   - Of the Qt apps, only Telegram has been checked.
 - In a few old-input-method apps that do not draw the composing text themselves, even the word just typed may convert one character only.
 - In old-input-method apps, characters are committed per syllable even with [word-unit commit](#46-word-unit-commit-composition-commit-granularity) turned on. Hanja conversion of the word just typed still works.
-- 32-bit apps such as Hancom Office and KakaoTalk, Electron apps and consoles (Command Prompt, Windows Terminal) have not been checked yet. Please tell us how they behave ([README — Known limitations and help wanted](https://github.com/from104/unim/blob/main/README-en.md#known-limitations-and-help-wanted)).
+- 32-bit apps such as Hancom Office and KakaoTalk, Electron apps and consoles (Command Prompt, Windows Terminal) have not been checked yet. Please tell us how they behave ([README — Known limitations and help wanted](https://github.com/from104/unim/blob/main/docs/README-en.md#known-limitations-and-help-wanted)).
 - Where conversion does not work the emoji popup opens; no text is deleted or changed.
 - Hanja conversion is turned off in password fields.
 <!-- @endplatform -->
@@ -1690,9 +1690,9 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 
 - Something off → [troubleshooting](../troubleshooting/README-en.md)
 - Compare with other IMEs / migration → [FAQ](../faq/README-en.md)
-- Per-release changes → [changelog](../../../CHANGELOG-en.md)
-- Want to contribute → [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)
-- Behavior spec → [`IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md), [`POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)
+- Per-release changes → [changelog](../../CHANGELOG-en.md)
+- Want to contribute → [`.github/CONTRIBUTING.md`](../../../.github/CONTRIBUTING.md)
+- Behavior spec → [`docs/dev/architecture/IME_BEHAVIOR.md`](../../dev/architecture/IME_BEHAVIOR.md), [`POPUP_SPEC.md`](../../dev/specs/POPUP_SPEC.md)
 
 ---
 

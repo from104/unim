@@ -19,14 +19,14 @@
 *.a
 *.lib
 
-# Windows MSI output (cross-compile 산출물 — installer/wix 정의로 wixl 가 생성)
+# Windows MSI output (cross-compile 산출물 — packaging/windows/wix 정의로 wixl 가 생성)
 /dist/
 
 # GNOME Extension build artifacts
 *.zip
-unim-gnome-extension/lib/
-unim-gnome-extension/bin/
-unim-gnome-extension/schemas/gschemas.compiled
+crates/unim-gnome-extension/lib/
+crates/unim-gnome-extension/bin/
+crates/unim-gnome-extension/schemas/gschemas.compiled
 
 # Editor and IDE files
 *.swp
@@ -58,23 +58,25 @@ Thumbs.db
 # Test artifacts
 *.test
 *.profdata
-tests/capi_test
-tests/capi_test.dSYM/
+tools/tests/capi_test
+tools/tests/capi_test.dSYM/
 
-# Python bytecode (tests/test_ibus_compat.py 등 통합 테스트 실행 시 생성)
+# Python bytecode (tools/tests/test_ibus_compat.py 등 통합 테스트 실행 시 생성)
 __pycache__/
 *.py[cod]
 
 # Debian packaging
-debian/.debhelper/
-debian/*.debhelper.log
-debian/*.substvars
-debian/debhelper-build-stamp
-debian/files
-debian/tmp/
+# make deb 가 만드는 링크(실물은 packaging/debian)
+/debian
+packaging/debian/.debhelper/
+packaging/debian/*.debhelper.log
+packaging/debian/*.substvars
+packaging/debian/debhelper-build-stamp
+packaging/debian/files
+packaging/debian/tmp/
 # Ignore all subdirectories in debian/ except source/ (required for packaging)
-debian/*/
-!debian/source/
+packaging/debian/*/
+!packaging/debian/source/
 
 *.deb
 *.ddeb
@@ -113,7 +115,7 @@ compile_commands.json
 # 확장 런타임 스모크 실패 시 남는 로그
 gnome-smoke-fail.log
 
-# 배포판 매트릭스 빌드 산출물 (scripts/build-linux-matrix.sh)
+# 배포판 매트릭스 빌드 산출물 (tools/build-linux-matrix.sh)
 rpms/
 dist/
 

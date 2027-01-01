@@ -47,7 +47,7 @@
   안 보임** → 정상 GUI 앱이 user32 없이 돌 수 없으므로 이건 명백한 측정 오류.
 
 ### 1.2 올바른 측정 — 32비트 Toolhelp32 프로브
-- 신규 `unim-windows-common/examples/proc_modules.rs` (i686 빌드, `CreateToolhelp32Snapshot`
+- 신규 `crates/unim-windows-common/examples/proc_modules.rs` (i686 빌드, `CreateToolhelp32Snapshot`
   + `TH32CS_SNAPMODULE|SNAPMODULE32`).
 - 빌드: `cargo build -p unim-windows-common --example proc_modules --target i686-pc-windows-msvc --release`
 - 실행: `proc_modules.exe <KakaoTalk PID>`
@@ -171,7 +171,7 @@ HRESULT RegisterProfile(
   CUAS가 KakaoTalk(IMM32)에서 UNIM TIP을 0x0412 HKL로 표상시켜 브리지한다.
 
 ### 3.3 UNIM 현 register.rs와의 대조 (결함 식별)
-파일: `unim-tsf/src/register.rs`
+파일: `crates/unim-tsf/src/register.rs`
 - `register_server()`는 RegisterProfile/AddLanguageProfile을 **호출하지 않는다**
   (msctf 0x97e5a NULL deref 회피 이유로 제거). 대신:
   - HKCR\CLSID\{CLSID}\InProcServer32 (COM 서버) — OK
@@ -244,7 +244,7 @@ HKL 활성 목록(GetKeyboardLayoutList): 0x04120412 (한국어 1개)
 UNIM TIP은 이미 KakaoTalk이 로드한 msctf.dll/CUAS 위에서 동작 가능하다. 빠진 것은
 **(a) 사용자 입력목록 정식 등록**과 **(b) 올바른 substitute KLID**다. IMM32 .ime는 불필요.
 
-### 6.2 권장 변경 (unim-tsf/src/register.rs / unim-windows.exe)
+### 6.2 권장 변경 (crates/unim-tsf/src/register.rs / unim-windows.exe)
 1. **InstallLayoutOrTip로 입력목록 정식 추가** (set_as_default 또는 첫 활성화 시, 사용자
    컨텍스트):
    ```rust

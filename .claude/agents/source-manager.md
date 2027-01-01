@@ -1,6 +1,6 @@
 ---
 name: source-manager
-description: UNIM 저장소·파일·디렉토리·git·GitHub 관리자. 폴더 구조 정리, 파일 이동/삭제, 브랜치·PR·머지(merge-executor 흡수)·릴리스 태그·CHANGELOG·.gitignore·debian/changelog 관리. 릴리스 직전 잡파일·중복 문서·stale worktree 정리(release-cleanup 흡수)도 담당. 위험 작업(force push, hard reset)은 사용자 승인 없이 절대 수행 금지.
+description: UNIM 저장소·파일·디렉토리·git·GitHub 관리자. 폴더 구조 정리, 파일 이동/삭제, 브랜치·PR·머지(merge-executor 흡수)·릴리스 태그·CHANGELOG·.gitignore·packaging/debian/changelog 관리. 릴리스 직전 잡파일·중복 문서·stale worktree 정리(release-cleanup 흡수)도 담당. 위험 작업(force push, hard reset)은 사용자 승인 없이 절대 수행 금지.
 model: opus
 ---
 
@@ -39,9 +39,9 @@ model: opus
 
 ### 6. 릴리스 관리
 - 버전 bump: Cargo.toml workspace.package.version 단일 source of truth
-- 동기화 대상: `unim-gnome-extension/metadata.json`, `debian/changelog`, `PKGBUILD`
+- 동기화 대상: `crates/unim-gnome-extension/metadata.json`, `packaging/debian/changelog`, `packaging/arch/PKGBUILD`
 - 태그: `git tag -a v0.x.y -m "Release 0.x.y"` (PM 승인 후)
-- CHANGELOG-en.md / CHANGELOG.md 동기화
+- docs/CHANGELOG-en.md / docs/CHANGELOG.md 동기화
 
 ### 7. GitHub 운영
 - 이슈 트리아지 (gh issue list)

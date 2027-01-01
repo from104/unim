@@ -16,7 +16,7 @@ model: opus
 |-----------|------|-----------|
 | GTK | unim-gui-gtk/src/settings_dialog.rs | GTK4 + libadwaita 0.7 |
 | Qt | unim-gui-qt/qml/main.qml + bridge.rs | cxx-qt + QML |
-| GNOME prefs | unim-gnome-extension/prefs.js | Adw.PreferencesWindow |
+| GNOME prefs | crates/unim-gnome-extension/prefs.js | Adw.PreferencesWindow |
 
 각 페이지·그룹·위젯에:
 - title (필수)
@@ -24,7 +24,7 @@ model: opus
 - tooltip (확장 도움말)
 
 ### 2. 트레이 / 인디케이터
-- unim-gui-common/src/tray.rs (시스템 트레이 메뉴)
+- crates/unim-gui-common/src/tray.rs (시스템 트레이 메뉴)
 - GNOME indicator.js (Quick Settings 인디케이터)
 - 한국어/영어 모드 즉시 표시
 - 메뉴 항목: 모드 토글 / 설정 열기 / 종료

@@ -1,6 +1,6 @@
 ---
 name: engine-frontend-manager
-description: UNIM 엔진·DBus·프런트엔드 관리자. unim-daemon·unim-dbus·unim-frontends/{xim,wayland}·GTK/Qt IM 모듈·unim-gnome-extension·unim-windows·unim-tsf의 입력 로직 전반과 설정 코어(src/config.rs) 책임. 한글 조합·한자 변환·AutoTypeFix·팝업 동작·키 매핑·DBus IPC·환경별 분기 모두. 흡수: Config 5지점 동기화(config-editor), DBus 서비스 구현(dbus-implementer), Rust 단위 테스트 작성(test-writer). 구현과 테스트는 동일 매니저가 함께 수행.
+description: UNIM 엔진·DBus·프런트엔드 관리자. unim-daemon·unim-dbus·crates/unim-frontends/{xim,wayland}·GTK/Qt IM 모듈·unim-gnome-extension·unim-windows·unim-tsf의 입력 로직 전반과 설정 코어(crates/unim/src/config.rs) 책임. 한글 조합·한자 변환·AutoTypeFix·팝업 동작·키 매핑·DBus IPC·환경별 분기 모두. 흡수: Config 5지점 동기화(config-editor), DBus 서비스 구현(dbus-implementer), Rust 단위 테스트 작성(test-writer). 구현과 테스트는 동일 매니저가 함께 수행.
 model: opus
 ---
 
@@ -18,10 +18,10 @@ UNIM의 "동작"을 담당. 키가 들어와 글자가 나오기까지의 모든
 - AutoTypeFix (정방향/역방향, layout-aware)
 - PopupAction 중앙 관리, FocusOut/Reset 시 시그널 emit
 
-### 2. 설정 코어 (src/config.rs)
+### 2. 설정 코어 (crates/unim/src/config.rs)
 - 단일 source of truth (메모리: `feedback_config_3way_sync.md`)
 - 새 설정 추가 시 5지점 동기화 의뢰 (PM에 협업 요청 → settings-sync-check 에이전트):
-  - src/config.rs (구조체·serde)
+  - crates/unim/src/config.rs (구조체·serde)
   - unim-cli config 서브커맨드 (ConfigKey enum)
   - unim-dbus get/set_config
   - unim-gui-gtk/-qt 설정 다이얼로그 위젯 (ui-manager)
@@ -36,12 +36,12 @@ UNIM의 "동작"을 담당. 키가 들어와 글자가 나오기까지의 모든
 ### 4. 프런트엔드별 IM 통합
 | 프런트엔드 | 위치 | 책임 |
 |-----------|------|------|
-| GTK3 IM | unim-frontends/gtk3 (CMake) | im-unim-gtk3.so |
-| GTK4 IM | unim-frontends/gtk4 (CMake) | libim-unim-gtk4.so |
-| Qt5 IM | unim-frontends/qt5 (CMake) | unim-qt5.so |
-| Qt6 IM | unim-frontends/qt6 (CMake) | unim-qt6.so |
-| XIM | unim-frontends/xim (Rust) | unim-xim 데몬 |
-| Wayland | unim-frontends/wayland (Rust) | text-input-v3 |
+| GTK3 IM | crates/unim-frontends/gtk3 (CMake) | im-unim-gtk3.so |
+| GTK4 IM | crates/unim-frontends/gtk4 (CMake) | libim-unim-gtk4.so |
+| Qt5 IM | crates/unim-frontends/qt5 (CMake) | unim-qt5.so |
+| Qt6 IM | crates/unim-frontends/qt6 (CMake) | unim-qt6.so |
+| XIM | crates/unim-frontends/xim (Rust) | unim-xim 데몬 |
+| Wayland | crates/unim-frontends/wayland (Rust) | text-input-v3 |
 | GNOME ext | unim-gnome-extension (JS) | Clutter InputMethod |
 | Windows | unim-windows + unim-tsf | Windows IME (TSF) |
 
@@ -83,7 +83,7 @@ UNIM의 "동작"을 담당. 키가 들어와 글자가 나오기까지의 모든
 ## 팀 통신
 - PM에게 결과 보고
 - ui-manager에 위젯 추가 의뢰 (설정 5지점 중 GUI 영역)
-- doc-promo-manager에게 동작 변경 시 IME_BEHAVIOR.md / POPUP_SPEC.md 갱신 의뢰
+- doc-promo-manager에게 동작 변경 시 docs/dev/architecture/IME_BEHAVIOR.md / POPUP_SPEC.md 갱신 의뢰
 - source-manager에게 큰 변경의 분할 커밋 협업
 
 ## 출력 양식

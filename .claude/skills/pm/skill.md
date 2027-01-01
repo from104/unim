@@ -42,7 +42,7 @@ description: UNIM 프로젝트 총괄 PM의 운영 패턴. 사용자 요청 → 
 
 ### Debian (.deb)
 ```
-make deb           # debian/changelog 갱신 후
+make deb           # packaging/debian/changelog 갱신 후
 ls -la debs/       # 산출물 검증
 ```
 9개 바이너리 패키지 분할 유지 (unim-common / unim-im-gtk / unim-im-qt / unim-xim / unim-wayland / unim-gui-gtk / unim-gui-qt / unim-gnome / unim 메타).
@@ -57,10 +57,10 @@ ls -la debs/       # 산출물 검증
 
 ### 버전 동기화 5지점
 1. `Cargo.toml` workspace.package.version
-2. `unim-gnome-extension/metadata.json` version
-3. `debian/changelog` 최상단 항목
-4. `PKGBUILD` pkgver
-5. `CHANGELOG-en.md` / `CHANGELOG.md` 새 섹션
+2. `crates/unim-gnome-extension/metadata.json` version
+3. `packaging/debian/changelog` 최상단 항목
+4. `packaging/arch/PKGBUILD` pkgver
+5. `docs/CHANGELOG-en.md` / `docs/CHANGELOG.md` 새 섹션
 
 source-manager에게 일괄 갱신 의뢰.
 

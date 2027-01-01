@@ -7,7 +7,7 @@
 > 빌드해 32-bit TSF로 등록하니 카톡 한글 입력이 됐다. **(B) IMM32 `.ime` 우회는 불필요 — 폐기.**
 > 최종 진실: **[imm32-win11-SOLUTION.md](imm32-win11-SOLUTION.md)**. (G1/②행·팝업·ATF 결론은 유효.)
 
-> 작성일 2026-06-19 · 입력: `_RESEARCH_FINDINGS.md`(G1~G6 확정) + `_KNOWLEDGE_STATE.md` 앱×기능 매트릭스 + 라이브 코드(unim-tsf/src, unim-imm32/src, installer/wix).
+> 작성일 2026-06-19 · 입력: `_RESEARCH_FINDINGS.md`(G1~G6 확정) + `_KNOWLEDGE_STATE.md` 앱×기능 매트릭스 + 라이브 코드(crates/unim-tsf/src, crates/unim-imm32/src, packaging/windows/wix).
 > 목표: "모든 앱·경우를 커버하는 TSF+IMM32 한글 입력기(기본 + 한자/특수문자/이모지 3팝업 + 자동교정)".
 
 ---

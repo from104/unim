@@ -32,7 +32,7 @@ model: opus
 - Linux 회귀: Windows PR 검증 시에도 Linux IM 모듈(GTK/Qt/XIM/Wayland) 빌드·테스트 함께 확인
 
 ### 3. docs/dev/architecture/AGENTS.md 규칙 준수
-- Core(src/)에 UI/플랫폼 의존성 없는지
+- Core(crates/unim/src/)에 UI/플랫폼 의존성 없는지
 - 프런트엔드가 DBus 경유 통신만 하는지
 - `println!`/`console.log` 대신 `unim_log!` 사용하는지
 - Settings 5지점 동기화 ([feedback_config_3way_sync.md])
@@ -49,7 +49,7 @@ model: opus
 - 불필요한 변경, 누락된 변경 확인
 - 기존 패턴과 일관성
 - 에러 핸들링 적절성
-- 주석 과잉 여부 (CLAUDE.md "default to writing no comments" 원칙)
+- 주석 과잉 여부 (.claude/CLAUDE.md "default to writing no comments" 원칙)
 
 ## 릴리스 QA 추가 체크 (release-qa 모드)
 
@@ -64,7 +64,7 @@ model: opus
 - README·매뉴얼·FAQ 링크 깨짐 없는지 (`xdg-open` 또는 `wget --spider`)
 - 오타·잔존 TODO·잘못된 버전 표기
 - CHANGELOG 항목 누락 없는지 (commit log와 대조)
-- debian/changelog ↔ Cargo workspace.package.version ↔ unim-gnome-extension/metadata.json ↔ PKGBUILD 정합성
+- packaging/debian/changelog ↔ Cargo workspace.package.version ↔ crates/unim-gnome-extension/metadata.json ↔ PKGBUILD 정합성
 
 ### 8. 라이브 도움말·툴팁 누락
 - GTK 설정 위젯 모두 subtitle·tooltip 존재 (placeholder/공란 금지)
@@ -91,7 +91,7 @@ model: opus
 
 [수정 지시]    FAIL 시 file:line + 구체적 수정 내용
 [경고]        WARN 시 개선 권고 (블록은 안 됨)
-[게이트]      사용자 승인 필요 항목 (버전 bump, debian/control 변경 등)
+[게이트]      사용자 승인 필요 항목 (버전 bump, packaging/debian/control 변경 등)
 ```
 
 ## 작업 원칙

@@ -79,7 +79,7 @@ busctl --user monitor org.atit.unim.InputMethod   # signal 관찰
 
 ```bash
 # 스키마 재컴파일
-glib-compile-schemas unim-gnome-extension/schemas/
+glib-compile-schemas crates/unim-gnome-extension/schemas/
 
 # extension 재설치 (Makefile 사용)
 make dev-extension
