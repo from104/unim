@@ -1345,7 +1345,7 @@ export component SettingsWindow inherits Window {
                     // ── 페이지 9: 상용구 ──
                     // 설정 카드(검색 대상) → 앱 제외 → 파일 상태 → 폼 → 목록 → 가져오기·내보내기.
                     // 폼·목록·가져오기는 한 레이아웃에 둬 목록에서 Enter 로 내용 칸으로 포커스를 옮긴다.
-                    // 규칙: 약어 2~32자(공백·'.' 불가), 내용 1~10000자. 변경 즉시 저장.
+                    // 규칙(코어 `snippet`): 약어 2~32자, 내용 1~255자(줄바꿈 불가). 변경 즉시 저장.
                     if (root.current-page == 9 || Search.query != ""): Card {
                         page: @tr("상용구");
                         SettingRow {
@@ -1359,7 +1359,7 @@ export component SettingsWindow inherits Window {
                         }
                         SettingRow {
                             title: @tr("상용구 트리거");
-                            description: @tr("약어 바로 뒤에 치면 상용구로 바꾸는 1~4자 기호입니다(기본 ..). 글자·숫자·공백은 쓸 수 없습니다.");
+                            description: @tr("약어 바로 뒤에 치면 상용구로 바꾸는 ASCII 기호 1~4자입니다(기본 ..). 한글·영문·숫자·공백은 쓸 수 없습니다.");
                             UnimField {
                                 min-width: 120px;
                                 text <=> root.snippet-trigger;
@@ -1461,16 +1461,19 @@ export component SettingsWindow inherits Window {
                     if root.current-page == 9 && Search.query == "": VerticalLayout {
                         spacing: 14px;
                         // ── 추가·수정 폼 ──
-                        // 약어 칸 Enter → 내용 칸, Ctrl+Enter → 저장(추가 또는 고친 내용 저장).
+                        // 약어 칸 Enter → 내용 칸, 내용 칸 Enter(어디서나 Ctrl+Enter) → 저장(추가 또는 고친 내용 저장).
                         Card {
                             page: @tr("상용구");
                             title: root.snippet-editing ? @tr("상용구 수정") : @tr("상용구 추가");
                             snippet-form := FocusScope {
                                 height: snippet-form-vl.preferred-height;
-                                // Ctrl+Enter 는 내용 칸(여러 줄)이 먼저 삼키지 못하게 가로챈다.
+                                // 내용에는 줄바꿈을 쓸 수 없으므로 내용 칸의 Enter 도 저장이다. 약어 칸의 Enter 를
+                                // 누르고 있어 내용 칸으로 넘어온 반복 입력과, 조합 중이라 끝 글자가 빠질 입력은 버린다.
                                 capture-key-pressed(event) => {
-                                    if (event.text == Key.Return && event.modifiers.control) {
-                                        if (root.snippet-editing && root.snippet-can-save) {
+                                    if (event.text == Key.Return && (event.modifiers.control || snippet-text-edit.has-focus)) {
+                                        if (event.repeat || snippet-text-edit.composing) {
+                                            // 버린다.
+                                        } else if (root.snippet-editing && root.snippet-can-save) {
                                             root.snippet-save-edit();
                                         } else if (!root.snippet-editing && root.snippet-can-add) {
                                             root.snippet-add();
@@ -1500,7 +1503,7 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                         FormField {
-                                            label: @tr("내용 (1~10000자, 줄바꿈 가능)");
+                                            label: @tr("내용 (1~255자, 줄바꿈 불가)");
                                             snippet-text-edit := UnimTextArea {
                                                 height: 120px;
                                                 text <=> root.snippet-text;
@@ -1511,7 +1514,7 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
                                     CardNote {
-                                        text: @tr("약어는 2~32자이며 공백과 '.' 은 쓸 수 없습니다(예: 주소). Ctrl+Enter 로 추가·저장합니다.");
+                                        text: @tr("약어는 2~32자이며 한글·영문·숫자와 일부 기호만 쓸 수 있습니다(예: 주소). 내용 칸에서 Enter 로 추가·저장합니다.");
                                     }
                                     // 실시간 검증 메시지 — 높이를 예약해 입력 중 레이아웃이 흔들리지 않게 한다.
                                     VerticalLayout {
@@ -1616,7 +1619,7 @@ export component SettingsWindow inherits Window {
                             page: @tr("상용구");
                             title: @tr("가져오기·내보내기");
                             CardNote {
-                                text: @tr("탭으로 나눈 텍스트(TSV) 파일입니다. 한 줄에 `약어`, 탭, `내용` 이고 내용의 \\ · 탭 · 줄바꿈은 \\\\ · \\t · \\n 으로 적습니다.");
+                                text: @tr("탭으로 나눈 텍스트(TSV) 파일입니다. 한 줄에 `약어`, 탭, `내용` 이고 내용의 \\ · 탭은 \\\\ · \\t 로 적습니다. 줄바꿈(\\n)이 든 줄은 가져오지 않습니다.");
                             }
                             SettingRow {
                                 title: @tr("파일 경로");

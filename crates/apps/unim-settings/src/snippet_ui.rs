@@ -130,7 +130,9 @@ fn err_text(tr: &Tr, e: &SnippetError) -> SharedString {
         SnippetError::AbbrTooLong => tr.get_sn_err_abbr_long(),
         SnippetError::AbbrHasDot => tr.get_sn_err_abbr_dot(),
         SnippetError::AbbrHasSpace => tr.get_sn_err_abbr_space(),
+        SnippetError::AbbrBadChar => tr.get_sn_err_abbr_char(),
         SnippetError::TextEmpty => tr.get_sn_err_text_empty(),
+        SnippetError::TextHasNewline => tr.get_sn_err_text_newline(),
         SnippetError::TextTooLong => tr.get_sn_err_text_long(),
         SnippetError::Duplicate => tr.get_sn_err_dup(),
         SnippetError::NotFound => tr.get_sn_err_notfound(),
@@ -163,10 +165,12 @@ fn sync_rows(model: &VecModel<SnippetRow>, rows: Vec<SnippetRow>) {
 // ───────────────────────── 설정 페이지 상태 ─────────────────────────
 
 /// 되돌리기용 삭제 기록. 삭제 직후 파일이 그대로면 삭제 전 목록 통째로(등록·수정 시각
-/// 보존), 그 사이 바뀌었으면 지운 항목만 다시 넣는다(시각은 새로 찍힌다).
+/// 보존), 그 사이 바뀌었으면 지운 항목만 그대로 다시 넣는다.
 pub(crate) struct SnippetUndo {
     before: SnippetStore,
-    entry: Snippet,
+    abbr: String,
+    /// 지운 항목 전부. 손으로 고친 파일이면 같은 약어가 여럿일 수 있다.
+    entries: Vec<Snippet>,
     sig_after: Sig,
 }
 
@@ -351,11 +355,11 @@ pub(crate) fn undo_delete(ui: &SettingsWindow, st: &SnippetState, undo: &Snippet
     let Some(mut fresh) = load_for_write(ui, st) else {
         return false;
     };
-    if fresh.get(&undo.entry.abbr).is_none() {
+    if fresh.get(&undo.abbr).is_none() {
         let ok = if file_sig() == undo.sig_after {
             commit(ui, st, &mut undo.before.clone())
         } else {
-            match fresh.add(&undo.entry.abbr, &undo.entry.text) {
+            match fresh.restore(&undo.entries) {
                 Ok(()) => commit(ui, st, &mut fresh),
                 Err(e) => {
                     ui.set_status_text(err_text(&tr, &e));
@@ -366,7 +370,7 @@ pub(crate) fn undo_delete(ui: &SettingsWindow, st: &SnippetState, undo: &Snippet
         if !ok {
             return false;
         }
-        st.borrow_mut().selected = Some(undo.entry.abbr.clone());
+        st.borrow_mut().selected = Some(undo.abbr.clone());
     }
     refresh(ui, st);
     ui.set_status_text(tr.get_delete_undone());
@@ -389,9 +393,18 @@ pub(crate) fn push_config_to_ui(ui: &SettingsWindow, s: &SnippetConfig) {
     ui.set_snippet_trigger(s.trigger.as_str().into());
     ui.set_snippet_register_keys(s.register_keys.join(", ").into());
     ui.set_snippet_undo_keys(s.undo_keys.join(", ").into());
-    ui.set_snippet_trigger_error("".into());
+    ui.set_snippet_trigger_error(saved_trigger_note(ui, &s.trigger));
     ui.set_snippet_register_error("".into());
     ui.set_snippet_undo_error("".into());
+}
+
+/// 저장된 트리거가 규칙에 어긋나면 엔진은 기본값으로 동작한다 — 칸 아래에 보일 안내. 맞으면 빈 글.
+fn saved_trigger_note(ui: &SettingsWindow, saved: &str) -> SharedString {
+    if snippet::validate_trigger(saved).is_ok() {
+        SharedString::default()
+    } else {
+        ui.global::<Tr>().get_sn_trigger_fallback()
+    }
 }
 
 /// 저장하고 결과를 상태줄에 보인다. 성공하면 `true`.
@@ -455,11 +468,13 @@ pub(crate) fn commit_trigger(ui: &SettingsWindow, config: &Rc<RefCell<Config>>, 
             next.engine.snippet.trigger = text.to_string();
             if save_config(ui, &next, tr.get_applied()) {
                 *cfg = next;
+            } else {
+                ui.set_snippet_trigger_error(saved_trigger_note(ui, &cfg.engine.snippet.trigger));
             }
         }
         TriggerCommit::Revert => {
             ui.set_snippet_trigger(cfg.engine.snippet.trigger.as_str().into());
-            ui.set_snippet_trigger_error("".into());
+            ui.set_snippet_trigger_error(saved_trigger_note(ui, &cfg.engine.snippet.trigger));
         }
         TriggerCommit::Invalid(e) => ui.set_snippet_trigger_error(err_text(&tr, &e)),
     }
@@ -738,18 +753,20 @@ fn wire_remove(
         let Some(mut fresh) = load_for_write(&ui, &st) else {
             return;
         };
-        let Some(entry) = fresh.get(&abbr).cloned() else {
+        let entries: Vec<Snippet> = fresh.snippets().iter().filter(|s| s.abbr == abbr).cloned().collect();
+        if entries.is_empty() {
             refresh(&ui, &st);
             ui.set_status_text(tr.get_sn_gone());
             return;
-        };
+        }
         let before = fresh.clone();
         if fresh.remove(&abbr).is_err() || !commit(&ui, &st, &mut fresh) {
             return;
         }
         *snapshot.borrow_mut() = Some(DeleteSnapshot::Snippet(SnippetUndo {
             before,
-            entry,
+            abbr: abbr.clone(),
+            entries,
             sig_after: file_sig(),
         }));
         {

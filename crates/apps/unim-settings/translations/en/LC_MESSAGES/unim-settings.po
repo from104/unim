@@ -1541,8 +1541,14 @@ msgstr "An abbreviation cannot contain spaces or control characters."
 msgid "내용을 입력하세요."
 msgstr "Enter the text."
 
-msgid "내용은 10000자 이하여야 합니다."
-msgstr "The text can have at most 10000 characters."
+msgid "내용은 255자 이하여야 합니다."
+msgstr "The text can have at most 255 characters."
+
+msgid "내용에 줄바꿈을 쓸 수 없습니다."
+msgstr "The text cannot contain line breaks."
+
+msgid "약어에는 한글·영문·숫자와 기호 - _ + = / : ; , ! ? @ # $ % ^ & * ~ | 만 쓸 수 있습니다."
+msgstr "Abbreviations can only use Hangul, English letters, digits and the symbols - _ + = / : ; , ! ? @ # $ % ^ & * ~ |."
 
 msgid "같은 약어가 이미 있습니다."
 msgstr "That abbreviation already exists."
@@ -1550,8 +1556,11 @@ msgstr "That abbreviation already exists."
 msgid "약어를 찾을 수 없습니다."
 msgstr "Abbreviation not found."
 
-msgid "트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다. 예: .."
-msgstr "The trigger must be 1 to 4 characters that are not spaces, letters or digits. Example: .."
+msgid "트리거는 ASCII 기호 1~4자여야 합니다. 예: .."
+msgstr "The trigger must be 1 to 4 ASCII symbols. Example: .."
+
+msgid "저장된 트리거가 규칙(ASCII 기호 1~4자)에 맞지 않아 지금은 .. 으로 동작합니다."
+msgstr "The saved trigger is not 1 to 4 ASCII symbols, so .. is used for now."
 
 msgid "제외할 앱을 추가했습니다."
 msgstr "App added to the exclusion list."
@@ -1592,8 +1601,8 @@ msgstr "{} snippets"
 msgid "상용구 {}개 중 {}개 표시"
 msgstr "Showing {1} of {0} snippets"
 
-msgid "규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 표시를 확인하세요."
-msgstr "{} entries are unused because they break the rules or share an abbreviation. Look for ⚠ in the list."
+msgid "규칙에 맞지 않거나(줄바꿈, 255자 초과 등) 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 항목을 골라 고치세요."
+msgstr "{} entries are unused because they break the rules (line breaks, over 255 characters, etc.) or share an abbreviation. Select the ⚠ entries in the list to fix them."
 
 msgid "파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}"
 msgstr "The file is damaged or uses a newer format. Saving is blocked so snippets are not lost.\n{}"
@@ -1622,8 +1631,8 @@ msgstr "When off, snippet expansion, undo and the register shortcut all pass thr
 msgid "상용구 트리거"
 msgstr "Snippet trigger"
 
-msgid "약어 바로 뒤에 치면 상용구로 바꾸는 1~4자 기호입니다(기본 ..). 글자·숫자·공백은 쓸 수 없습니다."
-msgstr "A 1 to 4 character symbol typed right after an abbreviation to expand it (default ..). Letters, digits and spaces are not allowed."
+msgid "약어 바로 뒤에 치면 상용구로 바꾸는 ASCII 기호 1~4자입니다(기본 ..). 한글·영문·숫자·공백은 쓸 수 없습니다."
+msgstr "1 to 4 ASCII symbols typed right after an abbreviation to expand it (default ..). Hangul, letters, digits and spaces are not allowed."
 
 msgid "상용구 등록 단축키"
 msgstr "Snippet register shortcut"
@@ -1664,11 +1673,8 @@ msgstr "Edit snippet"
 msgid "상용구 추가"
 msgstr "Add snippet"
 
-msgid "2~32자. 공백과 '.' 은 쓸 수 없습니다. 예: 주소"
-msgstr "2 to 32 characters. Spaces and '.' are not allowed. Example: addr"
-
-msgid "내용 (1~10000자, 줄바꿈 가능)"
-msgstr "Text (1 to 10000 characters, line breaks allowed)"
+msgid "내용 (1~255자, 줄바꿈 불가)"
+msgstr "Text (1 to 255 characters, no line breaks)"
 
 msgid "상용구 내용"
 msgstr "Snippet text"
@@ -1697,8 +1703,8 @@ msgstr "Delete selected snippet"
 msgid "가져오기·내보내기"
 msgstr "Import and export"
 
-msgid "탭으로 나눈 텍스트(TSV) 파일입니다. 한 줄에 `약어`, 탭, `내용` 이고 내용의 \\ · 탭 · 줄바꿈은 \\\\ · \\t · \\n 으로 적습니다."
-msgstr "A tab-separated text (TSV) file: one line per snippet, `abbreviation`, a tab, then `text`. In the text, write backslash, tab and line break as \\\\ , \\t and \\n."
+msgid "탭으로 나눈 텍스트(TSV) 파일입니다. 한 줄에 `약어`, 탭, `내용` 이고 내용의 \\ · 탭은 \\\\ · \\t 로 적습니다. 줄바꿈(\\n)이 든 줄은 가져오지 않습니다."
+msgstr "A tab-separated text (TSV) file: one line per snippet, `abbreviation`, a tab, then `text`. In the text, write backslash and tab as \\\\ and \\t. Lines whose text has a line break (\\n) are not imported."
 
 msgid "파일 경로"
 msgstr "File path"
@@ -1727,8 +1733,8 @@ msgstr "Register snippet"
 msgid "약어를 치고 트리거(기본 ..)를 이어 치면 아래 내용으로 바뀝니다."
 msgstr "Type the abbreviation followed by the trigger (default ..) and it is replaced with the text below."
 
-msgid "약어 (2~32자, 공백·'.' 불가)"
-msgstr "Abbreviation (2 to 32 characters, no spaces or '.')"
+msgid "약어 (2~32자, 한글·영문·숫자·일부 기호)"
+msgstr "Abbreviation (2 to 32 characters: Hangul, letters, digits, some symbols)"
 
 msgid "저장"
 msgstr "Save"
@@ -1736,11 +1742,14 @@ msgstr "Save"
 msgid "바꾸기"
 msgstr "Replace"
 
-msgid "Ctrl+Enter 저장 · Esc 닫기"
-msgstr "Ctrl+Enter saves · Esc closes"
+msgid "Enter 저장 · Esc 닫기"
+msgstr "Enter saves · Esc closes"
 
-msgid "약어는 2~32자이며 공백과 '.' 은 쓸 수 없습니다(예: 주소). Ctrl+Enter 로 추가·저장합니다."
-msgstr "Abbreviations are 2 to 32 characters; spaces and '.' are not allowed (e.g. addr). Press Ctrl+Enter to add or save."
+msgid "Ctrl+Enter 바꾸기 · Esc 취소"
+msgstr "Ctrl+Enter replaces · Esc cancels"
+
+msgid "약어는 2~32자이며 한글·영문·숫자와 일부 기호만 쓸 수 있습니다(예: 주소). 내용 칸에서 Enter 로 추가·저장합니다."
+msgstr "Abbreviations are 2 to 32 characters: Hangul, letters, digits and some symbols (e.g. addr). Press Enter in the text field to add or save."
 
 msgid "약어를 등록해 두고, 약어 뒤에 트리거(기본 ..)를 치면 등록한 내용으로 바꿉니다"
 msgstr "Register abbreviations; typing the trigger (default ..) after one replaces it with the saved text"

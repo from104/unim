@@ -200,11 +200,14 @@ export global Tr {
     out property <string> sn-err-abbr-long: @tr("약어는 32자 이하여야 합니다.");
     out property <string> sn-err-abbr-dot: @tr("약어에 '.' 을 쓸 수 없습니다.");
     out property <string> sn-err-abbr-space: @tr("약어에 공백·제어 문자를 쓸 수 없습니다.");
+    out property <string> sn-err-abbr-char: @tr("약어에는 한글·영문·숫자와 기호 - _ + = / : ; , ! ? @ # $ % ^ & * ~ | 만 쓸 수 있습니다.");
     out property <string> sn-err-text-empty: @tr("내용을 입력하세요.");
-    out property <string> sn-err-text-long: @tr("내용은 10000자 이하여야 합니다.");
+    out property <string> sn-err-text-long: @tr("내용은 255자 이하여야 합니다.");
+    out property <string> sn-err-text-newline: @tr("내용에 줄바꿈을 쓸 수 없습니다.");
     out property <string> sn-err-dup: @tr("같은 약어가 이미 있습니다.");
     out property <string> sn-err-notfound: @tr("약어를 찾을 수 없습니다.");
-    out property <string> sn-err-trigger: @tr("트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다. 예: ..");
+    out property <string> sn-err-trigger: @tr("트리거는 ASCII 기호 1~4자여야 합니다. 예: ..");
+    out property <string> sn-trigger-fallback: @tr("저장된 트리거가 규칙(ASCII 기호 1~4자)에 맞지 않아 지금은 .. 으로 동작합니다.");
     out property <string> sn-exclude-added: @tr("제외할 앱을 추가했습니다.");
     out property <string> sn-exclude-removed: @tr("제외 목록에서 뺐습니다.");
     out property <string> sn-exclude-dup: @tr("이미 제외 목록에 있는 앱입니다.");
@@ -218,7 +221,7 @@ export global Tr {
     out property <string> sn-reg-saved: @tr("등록했습니다.");
     public pure function sn-count(n: int) -> string { @tr("상용구 {}개", n) }
     public pure function sn-count-shown(shown: int, total: int) -> string { @tr("상용구 {}개 중 {}개 표시", total, shown) }
-    public pure function sn-warn-rejected(n: int) -> string { @tr("규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 표시를 확인하세요.", n) }
+    public pure function sn-warn-rejected(n: int) -> string { @tr("규칙에 맞지 않거나(줄바꿈, 255자 초과 등) 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 항목을 골라 고치세요.", n) }
     public pure function sn-corrupt-text(path: string) -> string { @tr("파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}", path) }
     public pure function sn-keys-invalid(keys: string) -> string { @tr("잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Shift+F8, Shift+Backspace", keys) }
     public pure function sn-import-result(added: int, updated: int, skipped: int, unchanged: int, invalid: int, bad-lines: int) -> string {

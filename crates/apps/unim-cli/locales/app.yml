@@ -179,8 +179,8 @@ shortcut_warn_duplicate:
   ko: "'%{key}' 는 다른 기능에도 지정돼 있어 한쪽만 동작할 수 있습니다."
   en: "'%{key}' is also assigned to another function, so only one of them may work."
 snippet_trigger_invalid:
-  ko: "트리거는 공백·글자·숫자가 아닌 1~%{max}자여야 합니다."
-  en: "The trigger must be 1-%{max} characters that are not spaces, letters or digits."
+  ko: "트리거는 ASCII 기호 1~%{max}자여야 합니다."
+  en: "The trigger must be 1-%{max} ASCII symbols."
 notify_show_text_warning:
   ko: "비밀번호 칸을 감지하지 못하는 환경에서는 입력 일부가 알림에 보일 수 있습니다."
   en: "in environments that cannot detect password fields, part of what you type may appear in notifications."
@@ -360,8 +360,8 @@ key.snippet-enabled:
   ko: "상용구 기능"
   en: "Snippets"
 key.snippet-trigger:
-  ko: "약어 뒤에 치면 상용구로 바뀌는 글자 (공백·글자·숫자가 아닌 1~4자)"
-  en: "Characters that expand an abbreviation (1-4, no spaces, letters or digits)"
+  ko: "약어 뒤에 치면 상용구로 바뀌는 글자 (ASCII 기호 1~4자)"
+  en: "Characters that expand an abbreviation (1-4 ASCII symbols)"
 key.snippet-exclude-apps:
   ko: "상용구를 쓰지 않을 앱 (쉼표 구분, 앱 ID 나 실행 파일 이름)"
   en: "Apps without snippets (comma-separated app IDs or executable names)"
@@ -584,12 +584,18 @@ snippet_err_abbr_has_dot:
 snippet_err_abbr_has_space:
   ko: "약어에는 공백·제어 문자를 쓸 수 없습니다"
   en: "the abbreviation cannot contain whitespace or control characters"
+snippet_err_abbr_bad_char:
+  ko: "약어에는 한글·영문·숫자와 기호 - _ + = / : ; , ! ? @ # $ % ^ & * ~ | 만 쓸 수 있습니다"
+  en: "the abbreviation can only use Hangul, English letters, digits and the symbols - _ + = / : ; , ! ? @ # $ % ^ & * ~ |"
+snippet_err_text_has_newline:
+  ko: "내용에 줄바꿈을 쓸 수 없습니다"
+  en: "the text cannot contain line breaks"
 snippet_err_text_empty:
   ko: "내용이 비었습니다"
   en: "the text is empty"
 snippet_err_text_too_long:
-  ko: "내용은 10000자 이하여야 합니다"
-  en: "the text must be at most 10000 characters"
+  ko: "내용은 255자 이하여야 합니다"
+  en: "the text must be at most 255 characters"
 snippet_err_duplicate:
   ko: "같은 약어가 이미 있습니다"
   en: "that abbreviation already exists"
@@ -597,8 +603,8 @@ snippet_err_not_found:
   ko: "없는 약어입니다"
   en: "no such abbreviation"
 snippet_err_trigger_invalid:
-  ko: "트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다"
-  en: "the trigger must be 1-4 characters that are not whitespace, letters or digits"
+  ko: "트리거는 ASCII 기호 1~4자여야 합니다"
+  en: "the trigger must be 1-4 ASCII symbols"
 snippet_force_hint:
   ko: "내용을 바꾸려면 --force 를 붙이세요."
   en: "Add --force to replace its text."
@@ -608,9 +614,6 @@ snippet_stdin_hint:
 snippet_no_match:
   ko: "맞는 상용구가 없습니다."
   en: "No snippet matches."
-snippet_mark_invalid:
-  ko: "[규칙에 안 맞음]"
-  en: "[breaks the rules]"
 snippet_mark_duplicate:
   ko: "[약어 겹침]"
   en: "[duplicate abbreviation]"
@@ -1094,13 +1097,13 @@ help.snippet.add:
   en: "Add a snippet"
 help.snippet.add.more:
   ko: |-
-    내용을 빼거나 - 로 적으면 표준 입력에서 읽습니다(여러 줄 가능).
+    내용을 빼거나 - 로 적으면 표준 입력에서 읽습니다. 내용은 줄바꿈 없이 255자까지입니다.
 
     예:
       unim-cli snippet add mail me@example.com
       unim-cli snippet add addr < 주소.txt
   en: |-
-    Leave the text out, or give -, to read it from standard input (may span lines).
+    Leave the text out, or give -, to read it from standard input. The text can have up to 255 characters and no line breaks.
 
     Examples:
       unim-cli snippet add mail me@example.com

@@ -43,7 +43,9 @@ fn rule_text(e: &SnippetError) -> String {
         SnippetError::AbbrTooLong => "snippet_err_abbr_too_long",
         SnippetError::AbbrHasDot => "snippet_err_abbr_has_dot",
         SnippetError::AbbrHasSpace => "snippet_err_abbr_has_space",
+        SnippetError::AbbrBadChar => "snippet_err_abbr_bad_char",
         SnippetError::TextEmpty => "snippet_err_text_empty",
+        SnippetError::TextHasNewline => "snippet_err_text_has_newline",
         SnippetError::TextTooLong => "snippet_err_text_too_long",
         SnippetError::Duplicate => "snippet_err_duplicate",
         SnippetError::NotFound => "snippet_err_not_found",
@@ -102,11 +104,11 @@ fn without_last_newline(mut s: String) -> String {
     s
 }
 
-/// 입력기가 쓰지 않는 항목(규칙에 안 맞거나 약어가 겹침)의 까닭.
-fn problem_of(snippet: &Snippet, rejected: bool) -> Option<&'static str> {
-    rejected.then(|| {
-        let valid = validate_abbr(&snippet.abbr).is_ok() && validate_text(&snippet.text).is_ok();
-        if valid { "duplicate" } else { "invalid" }
+/// 입력기가 쓰지 않는 항목(규칙에 안 맞거나 약어가 겹침)의 까닭: JSON 에 담을 이름과 화면에 보일 글.
+fn problem_of(snippet: &Snippet, rejected: bool) -> Option<(&'static str, String)> {
+    rejected.then(|| match validate_abbr(&snippet.abbr).and_then(|()| validate_text(&snippet.text)) {
+        Ok(()) => ("duplicate", t!("snippet_mark_duplicate").to_string()),
+        Err(e) => ("invalid", format!("[{}]", rule_text(&e))),
     })
 }
 
@@ -134,7 +136,7 @@ fn list(sort: SnippetSort, desc: bool, search: Option<&str>, full: bool) -> CliR
         }
         let problem = problem_of(s, rejected.contains(&address(s)));
         ignored += usize::from(problem.is_some());
-        let mark = problem.map(|p| t!(format!("snippet_mark_{p}")).to_string()).unwrap_or_default();
+        let (problem, mark) = problem.map_or((None, String::new()), |(name, mark)| (Some(name), mark));
         let abbr = text::sanitize(&s.abbr, false);
         if full {
             let lines = s.text.lines().map(|l| format!("    {}", text::sanitize(l, true)));

@@ -30,6 +30,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - On Linux the daemon, `unim-cli`, the XIM server and the Wayland frontend share one copy of the input engine, and the tray and popup share one copy of their code. The Hanja dictionary is also a single shared file. Together with the compression above, everything except the graphical apps went from 56 MB to 26 MB
 - On Windows the Hanja dictionary is installed as one file (`hanja-1.dat`) and every application shares one copy of it in memory. Applications no longer unpack their own
 - Release packages are built with a profile that favors size and speed (`dist`). To build it yourself: `make build PROFILE=dist`
+- Snippets: the text is limited to 255 characters with no line breaks (previously several lines, up to 10,000 characters). This also settles the line breaks that went missing in Chrome on Windows
+- Snippets: abbreviations accept only Hangul, English letters, digits and the symbols `- _ + = / : ; , ! ? @ # $ % ^ & * ~ |`; the trigger accepts only 1 to 4 ASCII symbols
+- Snippets: existing entries that break the new rules are kept but do not expand. Select the ⚠ entries in the snippet list in Settings and fix them to use them again. A trigger that breaks the rules works as `..`
+- Snippets: Enter in the text field saves, in both the add window and Settings
 
 ### Fixed
 

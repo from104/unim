@@ -1122,10 +1122,11 @@ Register text you use often under a short abbreviation, then type the abbreviati
 
 - With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.
 - They are off in password fields. Abbreviations and texts are never logged.
-- An abbreviation is 2 to 32 characters and cannot contain `.` or spaces. The text can be up to 10,000 characters and span several lines.
+- An abbreviation is 2 to 32 characters: Hangul, English letters, digits and the symbols `- _ + = / : ; , ! ? @ # $ % ^ & * ~ |`. The text can have up to 255 characters and no line breaks. The trigger is 1 to 4 ASCII symbols.
+- Older entries that break these rules are kept but do not expand. Select an entry marked ⚠ in the snippet list in Settings and fix it to use it again.
 - Command line: `unim-cli snippet add mail "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export file.tsv`.
 <!-- @platform:windows -->
-- IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) never show committed text to the input method, so UNIM remembers what you just typed. In these apps type the two dots of `..` within 0.25 seconds of each other, and do not move or press the mouse while typing the abbreviation. Texts with line breaks or tabs, or longer than 500 characters, do not expand.
+- IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) never show committed text to the input method, so UNIM remembers what you just typed. In these apps type the two dots of `..` within 0.25 seconds of each other, and do not move or press the mouse while typing the abbreviation. Texts with tabs do not expand.
 - Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.
 <!-- @endplatform -->
 

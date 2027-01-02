@@ -224,8 +224,11 @@ fn reading_creates_nothing_and_a_broken_file_is_never_overwritten() {
 fn snippets_go_through_their_whole_life() {
     let home = Home::new("snippet");
     assert!(home.run(&["snippet", "add", "mail", "me@example.com"]).status.success());
-    assert!(home.feed(&["snippet", "add", "addr"], "첫 줄\n둘째 줄\n").status.success());
-    assert_eq!(stdout(&home.run(&["snippet", "get", "addr"])), "첫 줄\n둘째 줄");
+    assert!(home.feed(&["snippet", "add", "addr"], "서울시\n").status.success());
+    assert_eq!(stdout(&home.run(&["snippet", "get", "addr"])), "서울시");
+    assert!(!home.feed(&["snippet", "add", "multi"], "첫 줄\n둘째 줄\n").status.success());
+    assert_eq!(home.json(&["snippet", "add", "long", &"가".repeat(256)])["error"]["code"], "invalid_value");
+    assert_eq!(home.json(&["snippet", "add", "住所", "x"])["error"]["code"], "invalid_value");
     assert_eq!(home.json(&["snippet", "add", "mail", "x"])["error"]["code"], "already_exists");
     assert_eq!(home.json(&["snippet", "add", "mail", "x", "--force"])["data"]["replaced"], true);
     assert!(home.run(&["snippet", "edit", "mail", "--abbr", "ml"]).status.success());

@@ -260,7 +260,8 @@ pub fn trailing_match_len(doc_before: &str, expected: &str) -> usize {
 /// 문서 읽기 창 크기(UTF-16 유닛, `composition::HANJA_SURROUNDING_WINDOW` 와 같다).
 const READ_WINDOW_UNITS: usize = 4096;
 
-/// 등록 창에 넘길 선택 글 상한(글자). 코어 `snippet::MAX_TEXT_CHARS` 와 같다.
+/// 등록 창에 넘길 선택 글 상한(글자). 코어 `snippet::MAX_TEXT_CHARS` 와 같다. 이보다 길면 넘기지
+/// 않는다. 약어 한도(32자)를 넘는 글은 등록 창이 약어 칸에 보이고 거절한다.
 pub const MAX_SELECTION_CHARS: usize = unim::snippet::MAX_TEXT_CHARS;
 
 /// `read_selection_text` 결과(`surrounding_text` = 선택 끝까지, `cursor` = 끝, `anchor` = 시작)에서

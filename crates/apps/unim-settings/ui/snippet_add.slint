@@ -5,7 +5,8 @@ import { Tr } from "strings.slint";
 
 // ── 상용구 등록 창(`unim-settings --snippet-add`) ──
 // 입력기가 등록 단축키에서 띄우는 작은 창. 선택 글이 있으면 Rust 가 약어 칸에 채우고
-// 내용 칸으로 포커스를 옮긴다. Enter(약어 칸) → 내용 칸, Ctrl+Enter → 저장, Esc → 닫기.
+// 내용 칸으로 포커스를 옮긴다. Enter(약어 칸) → 내용 칸, Enter(내용 칸) → 저장, Esc → 닫기.
+// 덮어쓸지 물을 때는 무심코 바꾸지 않게 Ctrl+Enter 나 단추만 받는다.
 // 저장·검사·덮어쓰기 확인은 전부 Rust(snippet_ui)가 한다.
 export component SnippetAddWindow inherits Window {
     title: @tr("상용구 등록");
@@ -36,10 +37,13 @@ export component SnippetAddWindow inherits Window {
     public function focus-text() { text-edit.focus(); }
 
     FocusScope {
-        // Ctrl+Enter(여러 줄 내용 칸이 먼저 삼키지 못하게)와 Esc(입력 칸이 먼저 쓰지 못하게)는 가로챈다.
+        // 내용 칸의 Enter(줄바꿈을 넣지 못하게)와 Esc(입력 칸이 먼저 쓰지 못하게)는 가로챈다.
+        // 누르고 있는 Enter 의 반복 입력과, 조합 중이라 끝 글자가 빠질 입력은 버린다.
         capture-key-pressed(event) => {
-            if (event.text == Key.Return && event.modifiers.control) {
-                if (root.confirm-overwrite) {
+            if (event.text == Key.Return && (event.modifiers.control || (text-edit.has-focus && !root.confirm-overwrite))) {
+                if (event.repeat || text-edit.composing) {
+                    // 버린다.
+                } else if (root.confirm-overwrite) {
                     root.overwrite();
                 } else {
                     root.save();
@@ -66,7 +70,7 @@ export component SnippetAddWindow inherits Window {
                 color: Theme.text-dim;
             }
             FormField {
-                label: @tr("약어 (2~32자, 공백·'.' 불가)");
+                label: @tr("약어 (2~32자, 한글·영문·숫자·일부 기호)");
                 abbr-edit := UnimField {
                     text <=> root.abbr;
                     placeholder-text: @tr("약어");
@@ -78,7 +82,7 @@ export component SnippetAddWindow inherits Window {
             }
             FormField {
                 vertical-stretch: 1;
-                label: @tr("내용 (1~10000자, 줄바꿈 가능)");
+                label: @tr("내용 (1~255자, 줄바꿈 불가)");
                 text-edit := UnimTextArea {
                     vertical-stretch: 1;
                     min-height: 100px;
@@ -120,7 +124,7 @@ export component SnippetAddWindow inherits Window {
                 }
             }
             Text {
-                text: @tr("Ctrl+Enter 저장 · Esc 닫기");
+                text: root.confirm-overwrite ? @tr("Ctrl+Enter 바꾸기 · Esc 취소") : @tr("Enter 저장 · Esc 닫기");
                 font-size: Theme.text-caption;
                 color: Theme.text-dim;
             }

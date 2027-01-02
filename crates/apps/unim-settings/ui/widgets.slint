@@ -1211,6 +1211,9 @@ export component UnimTextArea inherits Rectangle {
     in property <bool> read-only: false;
     in property <length> font-size: Theme.text-body-sm;
     callback edited(string);
+    out property <bool> has-focus: ti.has-focus;
+    // 입력기가 조합 중인 글이 있는가. 이 글은 아직 `text` 에 없다.
+    out property <bool> composing: ti.preedit-text != "";
     forward-focus: ti;
     public function select-all() { ti.select-all(); }
     preferred-width: 200px;

@@ -27,7 +27,10 @@ pub const MIN_ABBR_CHARS: usize = 2;
 /// 약어 최대 글자 수. 엔진의 확정 글 꼬리 버퍼 크기가 이 값에 맞춰져 있다.
 pub const MAX_ABBR_CHARS: usize = 32;
 /// 내용 최대 글자 수.
-pub const MAX_TEXT_CHARS: usize = 10_000;
+pub const MAX_TEXT_CHARS: usize = 255;
+/// 약어에 쓸 수 있는 기호. 편집기가 짝을 자동으로 넣는 따옴표·괄호, 이스케이프 글자 `\`,
+/// 기본 트리거의 `.` 은 뺀다.
+pub const ABBR_SYMBOLS: &str = "-_+=/:;,!?@#$%^&*~|";
 /// 트리거 최대 글자 수.
 pub const MAX_TRIGGER_CHARS: usize = 4;
 /// 파일 이름.
@@ -50,10 +53,14 @@ pub enum SnippetError {
     AbbrHasDot,
     /// 약어에 공백·제어 문자가 들어 있다.
     AbbrHasSpace,
+    /// 약어에 한글·영문·숫자·[`ABBR_SYMBOLS`] 가 아닌 글자가 들어 있다.
+    AbbrBadChar,
     /// 내용이 비었다.
     TextEmpty,
     /// 내용이 [`MAX_TEXT_CHARS`] 보다 길다.
     TextTooLong,
+    /// 내용에 줄바꿈이 들어 있다.
+    TextHasNewline,
     /// 같은 약어가 이미 있다.
     Duplicate,
     /// 약어가 없다.
@@ -69,17 +76,24 @@ impl fmt::Display for SnippetError {
             Self::AbbrTooLong => "약어는 32자 이하여야 한다",
             Self::AbbrHasDot => "약어에 '.' 을 쓸 수 없다",
             Self::AbbrHasSpace => "약어에 공백·제어 문자를 쓸 수 없다",
+            Self::AbbrBadChar => "약어에는 한글·영문·숫자와 기호 - _ + = / : ; , ! ? @ # $ % ^ & * ~ | 만 쓸 수 있다",
             Self::TextEmpty => "내용이 비었다",
-            Self::TextTooLong => "내용은 10000자 이하여야 한다",
+            Self::TextTooLong => "내용은 255자 이하여야 한다",
+            Self::TextHasNewline => "내용에 줄바꿈을 쓸 수 없다",
             Self::Duplicate => "같은 약어가 이미 있다",
             Self::NotFound => "약어가 없다",
-            Self::TriggerInvalid => "트리거는 공백·글자·숫자가 아닌 1~4자여야 한다",
+            Self::TriggerInvalid => "트리거는 ASCII 기호 1~4자여야 한다",
         };
         f.write_str(s)
     }
 }
 
 impl std::error::Error for SnippetError {}
+
+/// 약어에 쓸 수 있는 글자인가: 한글(음절·호환 자모), 영문, 숫자, [`ABBR_SYMBOLS`].
+fn is_abbr_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '가'..='힣' | 'ㄱ'..='ㅣ') || ABBR_SYMBOLS.contains(c)
+}
 
 /// 약어 검사. 앞뒤 공백은 호출자가 다듬는다(여기서는 공백 자체를 거부).
 ///
@@ -94,6 +108,9 @@ pub fn validate_abbr(abbr: &str) -> Result<(), SnippetError> {
     if abbr.contains('.') {
         return Err(SnippetError::AbbrHasDot);
     }
+    if !abbr.chars().all(is_abbr_char) {
+        return Err(SnippetError::AbbrBadChar);
+    }
     if n < MIN_ABBR_CHARS {
         return Err(SnippetError::AbbrTooShort);
     }
@@ -103,7 +120,12 @@ pub fn validate_abbr(abbr: &str) -> Result<(), SnippetError> {
     Ok(())
 }
 
-/// 내용 검사. 줄바꿈·탭은 허용한다.
+/// 줄을 바꾸는 문자인가(유니코드 줄·문단 구분자 포함).
+fn is_line_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// 내용 검사: 1~[`MAX_TEXT_CHARS`]자, 줄바꿈 없음. 탭은 허용한다.
 ///
 /// # Errors
 ///
@@ -112,13 +134,16 @@ pub fn validate_text(text: &str) -> Result<(), SnippetError> {
     if text.is_empty() {
         return Err(SnippetError::TextEmpty);
     }
+    if text.chars().any(is_line_break) {
+        return Err(SnippetError::TextHasNewline);
+    }
     if text.chars().count() > MAX_TEXT_CHARS {
         return Err(SnippetError::TextTooLong);
     }
     Ok(())
 }
 
-/// 트리거 검사: 1~[`MAX_TRIGGER_CHARS`]자, 공백·제어·글자·숫자 없음.
+/// 트리거 검사: 1~[`MAX_TRIGGER_CHARS`]자, ASCII 기호만.
 ///
 /// 글자·숫자를 막는 이유: 한글 자모나 영문자는 조합 중 preedit 에 남아 확정 글로 오지
 /// 않고, 낱말 안에서 우연히 맞을 수 있다.
@@ -131,10 +156,7 @@ pub fn validate_trigger(trigger: &str) -> Result<(), SnippetError> {
     if n == 0 || n > MAX_TRIGGER_CHARS {
         return Err(SnippetError::TriggerInvalid);
     }
-    if trigger
-        .chars()
-        .any(|c| c.is_whitespace() || c.is_control() || c.is_alphanumeric())
-    {
+    if !trigger.chars().all(|c| c.is_ascii_punctuation()) {
         return Err(SnippetError::TriggerInvalid);
     }
     Ok(())
@@ -404,6 +426,20 @@ impl SnippetStore {
             created_at: now,
             updated_at: now,
         });
+        Ok(())
+    }
+
+    /// 지운 항목들을 규칙 검사 없이 그대로(시각 포함) 되넣는다. 삭제 되돌리기 전용 — 지금 규칙에
+    /// 맞지 않는 옛 항목도 잃지 않게 한다.
+    ///
+    /// # Errors
+    ///
+    /// 같은 약어가 있으면 [`SnippetError::Duplicate`].
+    pub fn restore(&mut self, entries: &[Snippet]) -> Result<(), SnippetError> {
+        if entries.iter().any(|e| self.get(&e.abbr).is_some()) {
+            return Err(SnippetError::Duplicate);
+        }
+        self.snippets.extend_from_slice(entries);
         Ok(())
     }
 

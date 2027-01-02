@@ -24,6 +24,10 @@ fn abbr_rules() {
     assert_eq!(validate_abbr("a.b"), Err(SnippetError::AbbrHasDot));
     assert_eq!(validate_abbr("a b"), Err(SnippetError::AbbrHasSpace));
     assert_eq!(validate_abbr("ab\n"), Err(SnippetError::AbbrHasSpace));
+    assert!(validate_abbr(ABBR_SYMBOLS).is_ok());
+    for bad in ["住所", "a😀", "café", "a\"b", "a(b", "a\\b", "ａｂ", "a\u{3164}", "a\u{200b}", "\u{1100}\u{1161}"] {
+        assert_eq!(validate_abbr(bad), Err(SnippetError::AbbrBadChar), "{bad:?}");
+    }
     assert!(validate_abbr(&"x".repeat(MAX_ABBR_CHARS)).is_ok());
     assert_eq!(
         validate_abbr(&"x".repeat(MAX_ABBR_CHARS + 1)),
@@ -34,7 +38,12 @@ fn abbr_rules() {
 #[test]
 fn text_rules() {
     assert_eq!(validate_text(""), Err(SnippetError::TextEmpty));
-    assert!(validate_text("여러\n줄\t내용").is_ok());
+    assert!(validate_text("한 줄\t내용").is_ok());
+    for nl in ["\n", "\r", "\r\n", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"] {
+        assert_eq!(validate_text(&format!("가{nl}나")), Err(SnippetError::TextHasNewline), "{nl:?}");
+    }
+    assert_eq!(MAX_TEXT_CHARS, 255);
+    assert!(validate_text(&"가".repeat(MAX_TEXT_CHARS)).is_ok());
     assert_eq!(
         validate_text(&"가".repeat(MAX_TEXT_CHARS + 1)),
         Err(SnippetError::TextTooLong)
@@ -45,6 +54,10 @@ fn text_rules() {
 fn trigger_rules() {
     assert!(validate_trigger("..").is_ok());
     assert!(validate_trigger(";;").is_ok());
+    assert!(validate_trigger(",.").is_ok());
+    for bad in ["……", "·", "。", "가", "\t"] {
+        assert_eq!(validate_trigger(bad), Err(SnippetError::TriggerInvalid), "{bad:?}");
+    }
     assert!(validate_trigger(".").is_ok());
     assert_eq!(validate_trigger(""), Err(SnippetError::TriggerInvalid));
     assert_eq!(validate_trigger("....."), Err(SnippetError::TriggerInvalid));
@@ -131,6 +144,43 @@ fn hand_written_file_loads_and_drops_bad_entries() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// 예전 규칙으로 저장한 여러 줄·긴 내용과 기호 약어는 쓰지 않되 파일에서 지우지 않는다.
+#[test]
+fn entries_from_older_rules_are_kept_but_not_used() {
+    let d = tmp_dir("older");
+    let p = d.join(FILE_NAME);
+    let long = "가".repeat(256);
+    std::fs::write(
+        &p,
+        format!(
+            "[[snippet]]\nabbr = \"multi\"\ntext = \"첫 줄\\n둘째 줄\"\ncreated_at = 7\n\n\
+             [[snippet]]\nabbr = \"long\"\ntext = \"{long}\"\n\n\
+             [[snippet]]\nabbr = \"住所\"\ntext = \"서울\"\n"
+        ),
+    )
+    .unwrap();
+    let mut s = SnippetStore::load_from_path(&p);
+    assert_eq!(s.rejected_count(), 3);
+    assert!(s.index().is_empty());
+    s.add("new", "추가").unwrap();
+    s.save_to_path(&p).unwrap();
+    let mut s = SnippetStore::load_from_path(&p);
+    assert_eq!(s.get("multi").unwrap().text, "첫 줄\n둘째 줄");
+    assert_eq!(s.get("long").unwrap().text, long);
+    assert_eq!(s.get("住所").unwrap().text, "서울");
+    // 지웠다가 되돌려도 내용과 시각이 남는다.
+    let entry = s.get("multi").unwrap().clone();
+    s.remove("multi").unwrap();
+    s.restore(&[entry.clone(), entry.clone()]).unwrap();
+    assert_eq!(s.get("multi"), Some(&entry));
+    assert_eq!(s.len(), 5, "같은 약어가 여럿이어도 모두 되살린다");
+    assert_eq!(s.restore(&[entry]), Err(SnippetError::Duplicate));
+    // 줄바꿈을 없애면 다시 쓴다.
+    s.edit("multi", None, Some("첫 줄 둘째 줄")).unwrap();
+    assert_eq!(s.index().get("multi"), Some("첫 줄 둘째 줄"));
+    std::fs::remove_dir_all(&d).ok();
+}
+
 #[test]
 fn unreadable_file_refuses_save() {
     let d = tmp_dir("bad");
@@ -171,19 +221,19 @@ fn snippets_file_is_private() {
 #[test]
 fn tsv_round_trip() {
     let mut s = SnippetStore::default();
-    s.add("sig", "줄1\n줄2\t탭\\역슬래시\r").unwrap();
+    s.add("sig", "앞\t탭\\역슬래시").unwrap();
     s.add("ab", "plain").unwrap();
     let out = export_tsv(s.snippets());
     assert_eq!(out.lines().count(), 2, "한 항목 한 줄: {out:?}");
     let (ok, errs) = parse_tsv(&out);
     assert_eq!(errs, [] as [crate::snippet::TsvLineError; 0]);
-    assert_eq!(ok[0], ("sig".into(), "줄1\n줄2\t탭\\역슬래시\r".into()));
+    assert_eq!(ok[0], ("sig".into(), "앞\t탭\\역슬래시".into()));
     assert_eq!(ok[1], ("ab".into(), "plain".into()));
 }
 
 #[test]
 fn tsv_parse_errors_and_skips() {
-    let input = "\u{feff}# 주석\r\n\r\nab\t내용\r\nnotab\nx\t짧은 약어\na.b\t점\nok\t\nunk\t\\q그대로\n";
+    let input = "\u{feff}# 주석\r\n\r\nab\t내용\r\nnotab\nx\t짧은 약어\na.b\t점\nok\t\nunk\t\\q그대로\nml\t첫\\n둘\n";
     let (ok, errs) = parse_tsv(input);
     assert_eq!(
         ok,
@@ -197,6 +247,7 @@ fn tsv_parse_errors_and_skips() {
             (5, TsvError::Invalid(SnippetError::AbbrTooShort)),
             (6, TsvError::Invalid(SnippetError::AbbrHasDot)),
             (7, TsvError::Invalid(SnippetError::TextEmpty)),
+            (9, TsvError::Invalid(SnippetError::TextHasNewline)),
         ]
     );
 }
