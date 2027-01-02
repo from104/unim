@@ -628,5 +628,21 @@ eq('vfunc_filter 로그: keyval·keycode 원시값 없음', /vfunc_filter: type=
     eq('en.po 누락 문구 없음', [...new Set([...used, ...ko])].filter((s) => !en.has(s)), []);
 }
 
+// 팝업 셀 클릭: 데몬은 전체 후보 번호를 받는다. 쪽 안의 번호를 보내면 둘째 쪽에서 첫 쪽 글자가 들어간다.
+{
+    const src = read('popup_view.js');
+    const method = src.match(/^    (_candidateIndex\(row, col\) \{\n[\s\S]*?^    \})/m)?.[1];
+    const view = (compact, page) => Object.assign(
+        new Function(`return { ${method} };`)(), { _hanjaCompact: compact, _page: page });
+    eq('한자 첫 쪽', view(true, 0)._candidateIndex(3, 0), 3);
+    eq('한자 둘째 쪽', view(true, 1)._candidateIndex(3, 0), 12);
+    eq('한자 펼침·특수문자 둘째 쪽', view(false, 1)._candidateIndex(2, 3), 110);
+    eq('한자 펼침 마지막 쪽이 한 열이어도 쪽 크기는 81', view(false, 1)._candidateIndex(0, 0), 81);
+    eq('접힘·펼침은 열 수가 아니라 열 머리로 가른다',
+        src.includes('this._hanjaCompact = payload.kind === KIND_HANJA && payload.colHeaders.length === 0;'), true);
+    eq('클릭이 쪽 안의 번호를 그대로 보내지 않는다',
+        (src.match(/(selectHanja|selectSpecial|toggleHanjaBookmark)\(this\._candidateIndex\(row, col\)\)/g) ?? []).length, 3);
+}
+
 console.log(`surrounding-hints: ${pass} 통과, ${fail} 실패`);
 process.exit(fail === 0 ? 0 : 1);

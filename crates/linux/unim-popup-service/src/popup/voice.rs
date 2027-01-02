@@ -61,6 +61,8 @@ pub enum VoiceEvent {
     ModelMissing,
     /// unim-voice 가 버스에서 사라짐 — 큰 막대를 접는다(작은 막대는 설정대로)
     Vanished,
+    /// unim-voice 가 설치돼 있는지(떠 있거나 D-Bus 로 띄울 수 있는지). 없으면 작은 막대를 띄우지 않는다.
+    Installed(bool),
     /// 데몬 설정 값(`voice_bar_visible`·`voice_microphone`·`voice_beep`·`voice_backend`)
     Config { key: String, value: String },
     /// 입력 장치 목록(톱니 창을 열 때 작업 스레드가 조사)
@@ -392,6 +394,7 @@ struct Timers {
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools, reason = "서로 무관한 켬/끔 상태다")]
 struct Model {
     state: String,
     speaking: bool,
@@ -407,6 +410,8 @@ struct Model {
     timers: Timers,
     /// 작은 막대를 늘 띄울지(`voice_bar_visible`). 데몬 응답 전에는 기본 true.
     bar_visible: bool,
+    /// unim-voice 가 설치돼 있는가. 버스에 물어보기 전에는 거짓.
+    installed: bool,
     /// 막대 중심의 전체 데스크톱 좌표(논리 px). None 이면 기억한 자리·기본 자리로 정한다.
     center: Option<(i32, i32)>,
     /// 파일에서 읽었거나 마지막으로 저장한 자리
@@ -703,6 +708,18 @@ impl VoiceBar {
                 self.inner.menu.set_level(0.0);
                 self.render();
             }
+            VoiceEvent::Installed(v) => {
+                let changed = {
+                    let mut m = self.inner.model.borrow_mut();
+                    let changed = m.installed != v;
+                    m.installed = v;
+                    changed
+                };
+                if changed {
+                    unim_log!("INDICATOR", "[VoiceBar] unim-voice 설치됨={}", v);
+                    self.render();
+                }
+            }
             VoiceEvent::Config { key, value } => {
                 if key == "voice_bar_visible" {
                     let v = logic::parse_bool(&value, true);
@@ -760,7 +777,7 @@ impl VoiceBar {
         let (look, mode) = {
             let m = inner.model.borrow();
             let look = logic_look(&m);
-            (look, logic::mode_for(look, m.bar_visible))
+            (look, logic::mode_for(look, m.bar_visible && m.installed))
         };
         {
             let mut m = inner.model.borrow_mut();

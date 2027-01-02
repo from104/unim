@@ -147,9 +147,12 @@ impl InputMethodService {
         }
     }
 
-    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않고 `SetConfig` 직전에만 파일을 다시 읽는다.
-    async fn retry_failed_config_load(&self) {
-        if self.config.read().await.load_failed {
+    /// 설정 파일이 바뀌었으면(기동 때 읽지 못한 경우 포함) 다시 읽는다.
+    ///
+    /// 단축키 토글은 엔진 워커가, CLI 는 다른 프로세스가 파일에 바로 쓴다. 이 `Config` 는 폴링을
+    /// 타지 않으므로 값을 내주기 전에 부르지 않으면 옛 값이 나간다.
+    async fn refresh_config(&self) {
+        if self.config.read().await.needs_reload() {
             let _ = self.config.write().await.reload_now();
         }
     }
@@ -870,7 +873,7 @@ impl InputMethodService {
 
     /// 설정값 조회
     async fn get_config(&self, key: &str) -> zbus::fdo::Result<String> {
-        self.retry_failed_config_load().await;
+        self.refresh_config().await;
         let config = self.config.read().await;
         crate::config_kv::get(&config, key)
     }
@@ -940,7 +943,7 @@ impl InputMethodService {
     /// `ConfigChangedJson` signal payload와 동일한 직렬화. GNOME extension 등
     /// JS 클라이언트가 시작 시점의 전체 Config를 읽기 위한 메서드.
     async fn get_config_json(&self) -> zbus::fdo::Result<String> {
-        self.retry_failed_config_load().await;
+        self.refresh_config().await;
         let config = self.config.read().await;
         // 기본값을 설정인 것처럼 내주면 호출자가 고쳐서 SetConfigJson 으로 되돌려 보낼 수 있다.
         if config.load_failed {
@@ -1036,7 +1039,7 @@ impl InputMethodService {
         }
 
         // 3. 파일 저장 — 지금 파일을 읽지 못하면 받은 JSON 도 기본값에서 나왔을 수 있어 거부한다.
-        self.retry_failed_config_load().await;
+        self.refresh_config().await;
         if self.config.read().await.load_failed {
             return Err(config_unreadable_error());
         }

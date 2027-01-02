@@ -68,6 +68,7 @@ pub async fn run(conn: Connection, tx: Sender<VoiceEvent>, cmd_rx: UnboundedRece
     tokio::spawn(command_loop(conn.clone(), tx.clone(), cmd_rx));
     tokio::spawn(config_watch(conn.clone(), tx.clone()));
     tokio::spawn(target_watch(conn.clone(), tx.clone()));
+    tokio::spawn(installed_watch(conn.clone(), tx.clone()));
 
     let voice_rule = match zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -142,6 +143,47 @@ pub async fn run(conn: Connection, tx: Sender<VoiceEvent>, cmd_rx: UnboundedRece
             }
     }
     unim_log!("INDICATOR", "[VoiceBar] unim-voice 시그널 스트림 종료");
+}
+
+/// unim-voice 가 떠 있거나 D-Bus 로 띄울 수 있으면 참. 묻지 못해도 참(있는데 숨기는 쪽이 더 나쁘다). 깨우지 않는다.
+async fn voice_installed(conn: &Connection) -> bool {
+    let probe = async {
+        let dbus = zbus::fdo::DBusProxy::new(conn).await.ok()?;
+        let name = zbus::names::BusName::try_from(VOICE_NAME).ok()?;
+        if dbus.name_has_owner(name).await.ok()? {
+            return Some(true);
+        }
+        let names = dbus.list_activatable_names().await.ok()?;
+        Some(names.iter().any(|n| n.as_str() == VOICE_NAME))
+    };
+    probe.await.unwrap_or(true)
+}
+
+/// unim-voice 설치 여부를 [`VoiceEvent::Installed`] 로 넘긴다. 꾸러미를 깔거나 지울 때
+/// (`ActivatableServicesChanged`)와 서비스가 뜨고 질 때 다시 묻는다. 구독하지 못하면 한 번만 묻는다.
+async fn installed_watch(conn: Connection, tx: Sender<VoiceEvent>) {
+    let wake = async {
+        let dbus = zbus::fdo::DBusProxy::new(&conn).await?;
+        let changed = dbus.inner().receive_signal("ActivatableServicesChanged").await?;
+        let owner = dbus.receive_name_owner_changed_with_args(&[(0, VOICE_NAME)]).await?;
+        zbus::Result::Ok(futures_util::stream::select(changed.map(|_| ()), owner.map(|_| ())))
+    };
+    let mut wake = match wake.await {
+        Ok(stream) => Some(stream),
+        Err(e) => {
+            unim_log!("INDICATOR", "[VoiceBar] 설치 여부 시그널 구독 실패: {}", e);
+            None
+        }
+    };
+    loop {
+        if tx.send(VoiceEvent::Installed(voice_installed(&conn).await)).is_err() {
+            return;
+        }
+        let Some(stream) = wake.as_mut() else { return };
+        if stream.next().await.is_none() {
+            return;
+        }
+    }
 }
 
 /// unim-voice 가 이미 떠 있으면 지금 상태를 돌려준다. 없으면 None (깨우지 않는다).

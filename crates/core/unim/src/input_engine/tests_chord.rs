@@ -339,4 +339,19 @@ mod tests {
         let _ = e.press_key(KeyCode::Backspace, ModifierState::default(), &Config::default());
         assert_eq!(e.preedit_str(), "할");
     }
+    /// 함께 누른 자모의 역순 결합(ㅎ+ㄱ→ㅋ)은 양방향 결합이 꺼져 있어도 된다.
+    #[test]
+    fn chord_combines_any_order_without_bidirectional() {
+        let mut config = Config::default();
+        config.engine.korean.layout = "ko_3bul_anmatae".to_string();
+        config.engine.korean.bidirectional_combine = Some(false);
+        config.engine.korean.chord_window_ms = Some(5000);
+        let mut e = InputEngine::new(&config);
+        e.set_input_category(crate::config::InputCategory::Korean);
+        let mut out = String::new();
+        for c in "tfj".chars() {
+            tap(&mut e, &mut out, c);
+        }
+        assert_eq!(finish(&mut e, &mut out), "카");
+    }
 }
