@@ -1,15 +1,8 @@
-# AGENTS.md (redirect)
+# AGENTS.md
 
-This file moved to [`docs/dev/architecture/AGENTS.md`](docs/dev/architecture/AGENTS.md).
+에이전트가 함께 따르는 핵심 규칙의 원본이다. Claude 는 `.claude/CLAUDE.md` 가 이 파일을 불러와 읽고, agy 는 이 파일의 본문만 읽는다(`@경로` 를 펼치지 않는다). 그래서 규칙은 여기 한 벌만 두고 다른 문서에 옮겨 적지 않는다. 프로젝트 개요와 개발 규약은 [`docs/dev/architecture/AGENTS.md`](docs/dev/architecture/AGENTS.md)에 있다.
 
-`.claude/` 다수 스킬이 루트 `AGENTS.md` 경로를 하드코딩 중이라 stub로 남깁니다.
-단계적으로 .claude 측 경로가 갱신되면 본 stub은 제거됩니다.
-
-## 설계 전에 반드시 읽을 것
-
-새 기능·자판·입력 규칙을 설계하기 전에 [`docs/dev/architecture/FEATURES.md`](docs/dev/architecture/FEATURES.md)(기존 기능 지도)를 열어 겹치는 기존 기능을 확인한다. 아래 두 절은 그 문서의 사본이다. 고칠 때는 두 파일을 함께 고친다.
-
-### 핵심 불변식
+## 핵심 불변식
 
 - **AutoTypeFix 는 기본으로 켜져 있다**(순방향·역방향 모두). 새 키 해석·자판 규칙은 ATF 가 같은 키 입력을 오타로 보고 고쳐 쓸 수 있음을 전제로 설계한다.
 - **기본 설정에서 확정은 음절 단위다.** `commit_unit` 기본 `Smart` 는 `word_mode_apps` 에 든 앱만 단어 모드로 켜는데, 기본 목록이 Linux 는 비어 있고 Windows 는 `winword.exe` 하나다. 단어 단위 preedit 누적을 전제로 한 설계는 대부분의 환경에서 동작하지 않는다(FEATURES.md 「단어 모드 제약」).
@@ -17,15 +10,46 @@ This file moved to [`docs/dev/architecture/AGENTS.md`](docs/dev/architecture/AGE
 - **C ABI `InputResult` 는 5바이트로 고정이다**(`crates/core/unim-capi/src/lib.rs` 컴파일 단계 assert). 엔진에서 호스트로 새 이벤트를 보내려면 필드를 늘리지 말고 `take_atf_toggle`·`take_hanja_replacement`·`take_popup_action` 같은 별도 꺼내기 메서드을 쓴다.
 - **팝업 렌더러는 셋이다.** Linux `unim-popup-service`(GTK4), GNOME Wayland 의 확장 St 위젯(`crates/linux/unim-gnome-extension/popup_view.js`), Windows `unim-popup-win`. 키 처리·배치 규칙은 코어 `crates/core/unim/src/popup/` 과 `docs/dev/specs/POPUP_SPEC.md`(규칙 변경은 기현님 승인 필요)가 정한다.
 
-### 설계 산출물에 적을 것
+## 설계 점검
 
-설계 문서·계획에 다음을 한 줄씩 적는다.
+손대기 전에 하려는 일이 아래 **굵은 글**에 걸리는지 본다. 버그 수정도 본다. 걸린 항목의 물음에만 답하고, 하나도 걸리지 않으면 바로 고친다. 문서·문구·번역·색만 고치는 일, 이미 쓰는 의존성의 판 올림, 동작이 그대로인 정리는 걸리지 않는다. 일하다가 새로 걸리면 그때 답한다.
 
-1. 음절 단위 확정 환경(기본값)에서 어떻게 동작하는가.
-2. AutoTypeFix(기본 켜짐)와 어떻게 상호작용하는가.
-3. 비밀번호 칸에서 어떻게 되는가.
-4. 영향받는 플랫폼·프런트(FEATURES.md 「프런트엔드」 표)와 각각의 지원 여부.
-5. FEATURES.md 「설계 주제별로 먼저 볼 곳」 표에서 재사용하는 기존 기능과, 새로 만드는 이유.
+- 답은 물음마다 한 줄이다. 코드를 열어 보고 답하며, 본 경로나 잰 값을 붙인다. 맞지 않는 물음은 「해당 없음」으로 적는다.
+- (마칠 때)가 붙은 물음은 다 만든 뒤에, 나머지는 만들기 전에 확인한다.
+- 확인한 답은 설계 문서에 남긴다. 설계 문서가 없으면 결과 보고에 남긴다.
+- 「아니요」가 나오면 설계를 바꾼다. 바꿀 수 없으면 까닭을 기현 님께 알리고 정한 뒤에 진행한다.
+
+**1. 기능·자판·입력 규칙·화면을 새로 만들거나, 「없다」「안 된다」고 답하려 한다**
+- [`FEATURES.md`](docs/dev/architecture/FEATURES.md) 「설계 주제별로 먼저 볼 곳」에서 가까운 줄을 찾아 그 경로를 열어 보았는가?
+- 이미 있는 것을 쓰거나, 그것으로 안 되는 까닭을 적었는가?
+
+**2. 배포하는 파일에 실행 파일, 라이브러리, 새 의존성, 박아 넣는 자료(`include_str!`·`include_bytes!`·`build.rs`)를 더한다**
+- 다른 배포 파일에 이미 든 라이브러리나 자료라면 한 벌을 함께 쓰는가? 지금 나눠 쓰는 방식은 FEATURES.md 에서 「배포 크기」로 찾는다.
+- 남의 프로세스에 올라가는 것(TSF DLL, GTK·Qt 모듈)에는 그 기능에 꼭 필요한 것만 넣는가?
+- 필요한 런타임을 꾸러미에 넣거나 의존성으로 적어, 아무것도 깔지 않은 기기에서도 뜨는가?
+- (마칠 때) 배포 크기와 늘 떠 있는 프로세스의 메모리가 얼마나 늘었는지 재어 적었는가?
+
+**3. 사용자 파일(설정·사전·즐겨찾기·상용구·자판)을 쓰는 코드를 더하거나 고친다**
+- 그 파일을 쓰는 프로세스를 Linux 와 Windows 모두에서 찾아 적었는가?
+- 파일을 잠근 뒤 다시 읽고 바뀐 항목만 얹어 저장하는가? 설정은 `Config::save_changes_since` 나 `lock_default_file`, 나머지는 `atomic_io::lock_for_update` 와 `atomic_write` 를 쓴다.
+- 읽지 못한 파일을 기본값이나 빈 목록으로 덮어쓰지 않는가? 깨진 파일은 따로 보관한 뒤에만 새로 쓴다.
+
+**4. 한 플랫폼이나 프런트의 동작을 고치거나, 부르는 쪽도 함께 바꿔야 하는 코어 함수를 만들거나 바꾼다**
+- FEATURES.md 「프런트엔드」 표에서 같은 일을 하는 곳을 모두 열어 보았는가? 데몬 `engine_worker` 의 짝은 `unim-tsf` 다.
+- 같은 결함이나 바꿀 곳이 있으면 이번에 모두 고치는가?
+- 판단을 코어에 한 번만 두고, 프런트마다 따로 계산하지 않는가?
+
+**5. 프로세스나 렌더러 사이로 주고받는 번호·길이·자리를 더하거나 고친다**
+- 보내는 쪽과 받는 쪽의 단위가 같은가? 번호는 쪽 안 번호와 전체 번호, 길이는 바이트·글자·UTF-16 을 가른다.
+- (마칠 때) 첫 쪽이 아닌 곳과 한글이 섞인 글로 시험했는가? 팝업은 렌더러 셋을 모두 본다.
+
+**6. 글쇠 해석, 조합, 확정된 글을 바꾸는 코드나 자판 규칙을 고친다**
+- 음절 단위 확정(기본값)에서 동작하는가?
+- AutoTypeFix(기본 켜짐)가 같은 글쇠를 오타로 보고 고쳐도 맞게 동작하는가?
+- 비밀번호 칸에서 「핵심 불변식」을 지키는가?
+- 커서 앞 글을 읽거나 바꿀 수 없는 앱(터미널, Windows 의 CUAS 앱)에서 글을 지우거나 겹치게 하지 않는가?
+
+항목마다 어떤 실수에서 나왔는지는 [`design-check.md`](docs/dev/architecture/design-check.md)에 있다.
 
 ## 빌드는 늘 이어서, 시험은 걸리는 것만
 
