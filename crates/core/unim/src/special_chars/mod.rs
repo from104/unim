@@ -59,6 +59,31 @@ mod tests {
         }
     }
 
+    /// 쌍자음 표는 한글 윈도우와 같은 자리다. ㅉ 은 정해진 표가 없다.
+    #[test]
+    fn double_consonants_open_foreign_letters() {
+        for (ch, first, last, count) in [
+            ('ㄲ', 'Æ', 'ŉ', 27),
+            ('ㄸ', 'ぁ', 'ん', 83),
+            ('ㅃ', 'ァ', 'ヶ', 86),
+            ('ㅆ', 'А', 'я', 66),
+        ] {
+            let chars = search_by_choseong(ch).unwrap().characters;
+            assert_eq!(chars.first(), Some(&first), "{ch}");
+            assert_eq!(chars.last(), Some(&last), "{ch}");
+            assert_eq!(chars.len(), count, "{ch}");
+        }
+        assert!(search_by_choseong('ㅉ').is_none());
+    }
+
+    #[test]
+    fn no_symbol_is_listed_twice_in_one_table() {
+        for entry in SPECIAL_CHAR_TABLE {
+            let unique: std::collections::HashSet<_> = entry.characters.iter().collect();
+            assert_eq!(unique.len(), entry.characters.len(), "{}", entry.choseong);
+        }
+    }
+
     #[test]
     fn test_is_choseong() {
         // 기본 자음
