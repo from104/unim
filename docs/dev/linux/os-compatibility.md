@@ -157,7 +157,7 @@ apt·dnf 저장소(`unim.atit.dev/linux`)도 같은 기준선으로 나뉜다. `
   "24.04 수준(glibc 2.39)" 요구는 el10 레그가 정확히 충족한다.
 - el10 은 CRB(qt6 private·libadwaita devel)와 EPEL(Qt5 — RHEL 10 본체가
   제거했으나 EPEL 이 패키징)을 쓴다. 그래서 spec 조건 분기 없이 여섯 레그
-  전부 같은 11개 패키지 구성이다. 사용자 기계에도 EPEL 이 필요하다
+  전부 같은 14개 패키지 구성이다. 사용자 기계에도 EPEL 이 필요하다
   (install.sh 가 안내).
 
 ### 어디를 고치나
@@ -165,11 +165,11 @@ apt·dnf 저장소(`unim.atit.dev/linux`)도 같은 기준선으로 나뉜다. `
 로직은 전부 `tools/ci/` 에 있고 워크플로 YAML 은 얇은 호출자다:
 
 - `tools/ci/bootstrap-{deb,rpm}.sh` — 컨테이너 의존성 (+rustup/CRB·EPEL 분기)
-- `tools/ci/build-{deb,rpm}.sh` — 빌드 + 게이트(개수 11·경로·번역) + 매니페스트
+- `tools/ci/build-{deb,rpm}.sh` — 빌드 + 게이트(개수 14·경로·번역) + 매니페스트
 - `tools/build-linux-matrix.sh` — 로컬에서 같은 스크립트를 6개 컨테이너로 순회
 
-레그를 추가/제거할 때 함께 갱신할 곳: 두 워크플로의 matrix + publish 팬인
-검증 수(33), `tools/build-linux-matrix.sh` 의 표, install.sh 의
+레그를 추가/제거할 때 함께 갱신할 곳: 두 워크플로의 matrix,
+`tools/ci/assemble-release.sh` 의 목록, `tools/build-linux-matrix.sh` 의 표, install.sh 의
 `*_BASELINES`, README 지원표.
 
 ### 설치 후 검증은 두 층이다 — 개수·경로 vs 실제 로드
@@ -179,7 +179,7 @@ apt·dnf 저장소(`unim.atit.dev/linux`)도 같은 기준선으로 나뉜다. `
 
 | 층 | 확인하는 것 | 못 잡는 것 |
 |---|---|---|
-| 스모크(패키지) | 개수(11) 딱 맞는지, `%{_libdir}` 경로, dpkg/rpm 등록, 제거(`purge`/`%preun`) 후 잔존 0 | 그 안의 `.so` 를 GTK/Qt 가 **실제로 로드하는지**는 무관 — 파일만 제자리에 있으면 통과한다 |
+| 스모크(패키지) | 개수(14) 딱 맞는지, `%{_libdir}` 경로, dpkg/rpm 등록, 제거(`purge`/`%preun`) 후 잔존 0 | 그 안의 `.so` 를 GTK/Qt 가 **실제로 로드하는지**는 무관 — 파일만 제자리에 있으면 통과한다 |
 | 런타임(verify-installed.sh) | GTK3 immodules.cache 트리거 등록 + 모듈 자체 로드, GTK4/Qt5/Qt6 를 `RTLD_NOW` 로 dlopen 해 심볼 존재 확인, 데몬 직접 기동·auto-activation 둘 다 D-Bus 응답 | 패키지 메타데이터는 안 본다 — 그건 위층 몫 |
 
 `RTLD_NOW` 가 핵심이다. `RTLD_LAZY`(기본 동작)는 실제로 쓰일 때까지 심볼

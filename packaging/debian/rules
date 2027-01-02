@@ -90,15 +90,16 @@ override_dh_shlibdeps:
 	dh_shlibdeps -l$(CURDIR)/debian/unim-voice/usr/lib/unim-voice
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Strip — 자동 dbgsym 패키지를 만들지 않는다
+# Strip — 기호는 dbgsym 패키지로 떼어 낸다
 # ─────────────────────────────────────────────────────────────────────────────
-# 디버그 패키지는 게시하지 않는 것이 정책이다 (rpm 의
-# `%global debug_package %{nil}` 과 동일). Ubuntu 는 dbgsym 을 .ddeb 로 내서
-# `debs/*.deb` 글롭에 안 걸리지만, **Debian 은 .deb 로 낸다** — debian:13
-# 컨테이너 빌드에서 .deb 가 11개가 아니라 20개가 나와 개수 게이트가 잡았다
-# (2026-08-24). 여기서 끄면 두 배포판 모두에서 산출물이 11개로 같아진다.
+# Ubuntu 는 dbgsym 을 .ddeb 로, Debian 은 .deb 로 낸다. tools/ci/build-deb.sh 가 둘 다
+# debs/ 에서 꺼내 symbols/ 로 묶는다. 이어 쓰기 빌드(release)에는 기호가 없어 만들지 않는다.
 override_dh_strip:
-	dh_strip --no-automatic-dbgsym
+	dh_strip $(if $(UNIM_BUILD_CACHE),--no-automatic-dbgsym)
+
+# dh_dwz 가 겹치는 기호를 모아 만든 파일(.dwz/)은 .debug_str 이 너무 크게 압축돼 binutils·gdb 가
+# 읽지 못한다("is too large"). 사용자 꾸러미에 남는 파일은 이 단계와 상관없이 같다.
+override_dh_dwz:
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Skip tests (speed up packaging)

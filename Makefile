@@ -52,6 +52,8 @@ OUT = target/$(PROFILE)
 ifeq ($(PROFILE),dist)
 # 패닉은 바로 끝나므로(panic = "abort") 되감기 표가 필요 없고, 재배치 표는 줄인 꼴(RELR, glibc 2.36 이상)로 적는다.
 DIST_ENV = RUSTFLAGS="$(strip $(RUSTFLAGS) -Cforce-unwind-tables=no -Clink-arg=-Wl,-z,pack-relative-relocs)"
+# TinyASR 엔진은 워크스페이스 밖이라 [profile.dist] 를 쓰지 못한다. 배포본이면 기호를 남겨 꾸러미 도구가 떼게 한다.
+DIST_TINYASR_ENV = CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=false
 endif
 # 창을 가진 앱 넷은 본체와 그리는 엔진을 공유 라이브러리 하나(unim-gui)에 담고, 실행 파일은 그것을 여는 작은 파일로 만든다.
 GUI_SHARED = --features unim-settings/shared-gui,unim-keymap-studio/shared-gui,unim-typing-practice/shared-gui,unim-osk/shared-gui
@@ -224,7 +226,7 @@ build-voice:
 	 if [ -z "$$out" ] || [ ! -e "$$dir/libtranscribe.so" ]; then echo "❌ transcribe.cpp 라이브러리를 찾지 못했습니다: $$out"; exit 1; fi; \
 	 ln -sfnT "$$dir" target/lib/unim-voice
 	@echo "🔨 Building unim-voice-engine-tinyasr..."
-	@cd crates/voice/unim-voice-engines/tinyasr && MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../../../target/tinyasr
+	@cd crates/voice/unim-voice-engines/tinyasr && $(DIST_TINYASR_ENV) MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../../../target/tinyasr
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
@@ -342,7 +344,8 @@ VOICE_LIB_DIR = $(dir $(patsubst %/,%,$(BINDIR)))lib/unim-voice
 
 install-voice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR) $(DESTDIR)$(VOICE_LIB_DIR)
-	cd target/lib/unim-voice && install -m 644 libtranscribe.so.?.? libggml.so.? libggml-base.so.? \
+	# 실행 권한이 없으면 rpm 이 기호를 떼지 않는다.
+	cd target/lib/unim-voice && install -m 755 libtranscribe.so.?.? libggml.so.? libggml-base.so.? \
 	   libggml-cpu*.so libggml-vulkan.so $(abspath $(DESTDIR)$(VOICE_LIB_DIR))/
 	install -m 755 $(OUT)/unim-voice $(DESTDIR)$(BINDIR)/
 	install -m 755 target/tinyasr/release/unim-voice-engine-tinyasr $(DESTDIR)$(BINDIR)/

@@ -1,9 +1,7 @@
 name: Linux deb Release
 
-# 릴리스는 태그에서만. develop/main push 로는 트리거되지 않는다.
-#  - v* 태그 push → 릴리스 생성 + 자산 첨부
-#  - workflow_dispatch(tag 입력) → 해당 태그로 릴리스
-#  - workflow_dispatch(tag 미입력) → 빌드/검증 리허설만 (아티팩트만, GitHub Release 생성 안 함)
+# .deb 를 빌드하고 검증해 아티팩트로 올린다. 태그를 올리면 release.yml 이 불러 릴리스에 붙인다.
+# 손으로 돌리면 빌드와 검증만 한다.
 #
 # 배포판 매트릭스: 같은 소스를 배포판별 컨테이너에서 다시 빌드한다.
 # glibc 는 하위호환만 보장하고 Qt IM 플러그인은 GuiPrivate ABI 에 묶여 있어
@@ -12,14 +10,8 @@ name: Linux deb Release
 # (tools/build-linux-matrix.sh)와 같은 스크립트를 쓰므로 여기 YAML 은
 # 얇은 호출자다. 로직 수정은 스크립트에서 할 것.
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: '릴리스할 태그 (예: v0.4.0). 비우면 현재 ref 를 빌드+검증만 하고 릴리스는 만들지 않습니다.'
-        required: false
-        type: string
 
 # 같은 ref 의 중복 실행은 취소하지 않는다 (릴리스 파이프라인은 끝까지 완주).
 concurrency:
@@ -44,7 +36,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       # 한 배포판의 실패가 다른 배포판 빌드를 중단시키지 않는다.
-      # 단 publish-deb 는 전 레그 성공을 요구한다 — 부분 릴리스 금지.
+      # 단 release.yml 은 전 레그 성공을 요구한다 — 부분 릴리스 금지.
       fail-fast: false
       matrix:
         include:
@@ -66,17 +58,10 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-          # 릴리스 본문의 compare 링크가 '바로 앞 태그'를 알아야 해서 전체 이력을 받는다.
-          fetch-depth: 0
 
       - name: Verify version sync (Cargo.toml / packaging/debian/changelog / tag)
         id: guard
         shell: bash
-        # dispatch 입력값은 셸 보간 대신 env 간접 전달 (GitHub 보안 하드닝 가이드).
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
           # 컨테이너 uid 불일치로 git 이 워크스페이스를 거부하지 않도록.
@@ -91,12 +76,9 @@ jobs:
             exit 1
           fi
 
-          # 릴리스 태그 결정: push=태그, dispatch=입력값, 그 외=없음(리허설).
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="$INPUT_TAG"
-          fi
+          # 태그가 아니면 비워 둔다(리허설).
+          TAG=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; fi
           if [[ -n "$TAG" ]]; then
             if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "::error::태그 형식이 올바르지 않습니다: '$TAG' (예: v0.4.0)"
@@ -148,93 +130,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # 릴리스 생성은 이 잡 하나만 한다. 매트릭스 레그가 각자 릴리스를 upsert 하면
-  # softprops 동시 쓰기 경합으로 본문·자산이 유실될 수 있어, 레그는 아티팩트만
-  # 올리고 여기서 팬인한다. 전 레그 성공(needs)이 조건 — 부분 릴리스 금지.
-  publish-deb:
-    name: Publish release (fan-in)
-    runs-on: ubuntu-24.04
-    needs: build-deb
-    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != ''
-    timeout-minutes: 15
-    permissions:
-      contents: write  # softprops/action-gh-release 가 릴리스 생성에 필요
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-          fetch-depth: 0   # release-body.sh 의 compare 링크용 전체 이력
-
-      - name: Read version
-        id: ver
-        shell: bash
-        run: |
-          set -euo pipefail
-          CARGO_VER=$(grep -E '^version *= *"' Cargo.toml | head -1 | sed -E 's/.*"([0-9.]+)".*/\1/')
-          echo "version=$CARGO_VER" >> "$GITHUB_OUTPUT"
-
-      - name: Download all distro artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: unim-deb-${{ steps.ver.outputs.version }}-*
-          path: debs
-          merge-multiple: true   # 파일명이 ~<tag> 접미사로 갈려 충돌 없음
-
-      - name: Verify fan-in completeness + legacy manifest alias
-        shell: bash
-        run: |
-          set -euo pipefail
-          ls -la debs/
-          # 레그당 14개 × 3 레그 = 42. 매트릭스 구성 변경 시 이 수와
-          # tools/build-linux-matrix.sh 의 표를 함께 갱신할 것.
-          count=$(ls debs/*.deb | wc -l)
-          if [[ "$count" -ne 42 ]]; then
-            echo "::error::팬인된 .deb 가 42개가 아닙니다 (실제 $count) — 누락 레그 의심"
-            exit 1
-          fi
-          for t in ubuntu24.04 ubuntu26.04 debian13; do
-            [[ -f "debs/SHA256SUMS-$t" ]] || { echo "::error::SHA256SUMS-$t 누락"; exit 1; }
-          done
-          # 구버전 install.sh(UNIM_VERSION 핀)와 외부 스크립트 보호용 별칭.
-          # 새 install.sh 가 충분히 보급된 뒤(2~3 릴리스) 제거를 검토한다.
-          cp debs/SHA256SUMS-ubuntu24.04 debs/SHA256SUMS
-
-      - name: Build release body from CHANGELOG
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: tools/release-body.sh "$RELEASE_TAG" > /tmp/release-body.md
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: UNIM ${{ steps.ver.outputs.version }}
-          # 42개 .deb + 배포판별 매니페스트 3종 + 레거시 별칭 1종.
-          # ddeb/buildinfo/changes 는 첨부하지 않음.
-          files: |
-            debs/*.deb
-            debs/SHA256SUMS-ubuntu24.04
-            debs/SHA256SUMS-ubuntu26.04
-            debs/SHA256SUMS-debian13
-            debs/SHA256SUMS
-          body_path: /tmp/release-body.md
-          draft: false
-          make_latest: true
-
-      - name: Verify release asset names match manifests
-        # 릴리스 생성 직후 대조 — 빌드·업로드가 그린이어도 "올라간 이름"이
-        # 매니페스트와 다르면 install.sh 가 404 를 맞는다 (v0.4.2 실측).
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: |
-          tools/ci/verify-release-assets.sh "$RELEASE_TAG" \
-            debs/SHA256SUMS-ubuntu24.04 \
-            debs/SHA256SUMS-ubuntu26.04 \
-            debs/SHA256SUMS-debian13 \
-            debs/SHA256SUMS
-
+          name: unim-symbols-${{ matrix.tag }}
+          path: symbols/unim-symbols-${{ matrix.tag }}.tar.xz
+          if-no-files-found: error
+          retention-days: 30
