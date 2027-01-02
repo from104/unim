@@ -78,7 +78,7 @@ fn parse_address_file_pid(content: &str) -> Option<u32> {
 /// 대기하는 사이 새 인스턴스가 먼저 [`write_address_file`] 로 자신의 주소 파일을
 /// 써버릴 수 있다. 이 상태에서 구 인스턴스가 조건 없이 파일을 지우면 방금 시작된
 /// 새 인스턴스를 ibus 호환 클라이언트가 찾지 못하게 된다. [`remove_own_pid_file`]
-/// (unim-daemon/src/main.rs) 과 동일하게, 파일에 기록된 `IBUS_DAEMON_PID` 가
+/// (unim-daemon/src/lib.rs) 과 동일하게, 파일에 기록된 `IBUS_DAEMON_PID` 가
 /// 자신의 PID 와 일치할 때만 삭제한다.
 pub fn remove_address_file() {
     match ibus_address_file_path() {

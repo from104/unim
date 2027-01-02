@@ -13,6 +13,7 @@ name = "unim-popup-service"
 path = "src/main.rs"
 
 [dependencies]
+unim-launch = { path = "../../core/unim-launch", optional = true }
 unim-num.workspace = true
 # Core
 unim = { path = "../../core/unim" }
@@ -48,6 +49,8 @@ libc.workspace = true
 serde_json.workspace = true
 
 [features]
+# 실행 파일을 공유 라이브러리(unim-desktop)를 여는 작은 파일로 만든다. 배포 빌드(Makefile `SHARED`)가 켠다.
+shared = ["dep:unim-launch"]
 default = ["x11-backend"]
 # wayland-backend은 시스템에 libgtk4-layer-shell-dev 가 있을 때만 enable (Phase 4).
 x11-backend = ["dep:xcb", "dep:gdk4-x11"]

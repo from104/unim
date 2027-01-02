@@ -124,7 +124,7 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 
 ### 할당자
 
-- [crates/linux/unim-daemon/src/main.rs](../../../crates/linux/unim-daemon/src/main.rs) 의 `#[global_allocator] tikv_jemallocator::Jemalloc` 지정은 **제거·교체 금지**
+- [crates/linux/unim-daemon/src/lib.rs](../../../crates/linux/unim-daemon/src/lib.rs) 의 `#[global_allocator] tikv_jemallocator::Jemalloc` 지정은 **제거·교체 금지**
 - [tools/unim-daemon.service](../../../tools/unim-daemon.service) 의 `Environment=MALLOC_ARENA_MAX=2` 도 유지 (C 라이브러리 경로 이중 차단)
 - `main()` 안의 60초 주기 `libc::malloc_trim(0)` 태스크 유지
 

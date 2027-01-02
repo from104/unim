@@ -1,30 +1,30 @@
-//! 창을 가진 앱(설정·키맵 스튜디오·타자 연습·화면 키보드)의 배포용 실행 파일.
+//! 배포용 실행 파일의 틀: 본체가 든 공유 라이브러리를 열어 제 진입점을 부르기만 한다.
 //!
-//! 그리는 엔진(Slint·Skia)과 앱 본체는 모두 공유 라이브러리 하나(`unim-gui`)에 있고, 실행 파일은 그것을 열어 제
-//! 진입점을 부르기만 한다. 실행 파일이 앱마다 따로 있으므로 `/proc/PID/exe`·아이콘·작업 관리자 이름은 그대로다.
+//! 본체는 `unim-base`(데몬·cli·XIM·Wayland)·`unim-desktop`(트레이·팝업)·`unim-gui`(창을 가진 앱)에 한 벌씩만 있다.
+//! 실행 파일이 프로그램마다 따로 있으므로 `/proc/PID/exe`·아이콘·작업 관리자 이름은 그대로다.
 //!
-//! 실행 파일이 작아야 하므로 `no_std`·`no_main` 으로 쓴다(표준 라이브러리를 넣으면 앱마다 300KB 가 는다).
-//! Rust 런타임이 하던 준비는 라이브러리 쪽 진입점이 한다(`unim-gui` 의 `run`).
+//! 실행 파일이 작아야 하므로 `no_std`·`no_main` 으로 쓴다(표준 라이브러리를 넣으면 저마다 300KB 가 는다).
+//! Rust 런타임이 하던 준비는 라이브러리 쪽 진입점이 한다(`unim-shared` 의 `run`).
 #![no_std]
 
-/// 실행 파일의 C 진입점 `main` 을 만든다. 인자는 `unim-gui` 가 내보내는 함수의 이름이다.
+/// 실행 파일의 C 진입점 `main` 을 만든다. 인자는 라이브러리와 그것이 내보내는 함수의 이름이다.
 #[macro_export]
 macro_rules! launch {
-    ($entry:ident) => {
+    ($library:literal, $entry:ident) => {
         #[unsafe(no_mangle)]
         pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
             #[cfg(unix)]
             {
-                $crate::open(concat!(stringify!($entry), "\0"))
+                $crate::open(concat!("lib", $library, ".so\0"), concat!(stringify!($entry), "\0"))
             }
             // Windows 는 보통의 DLL 가져오기로 부른다. DLL 은 실행 파일 폴더에서 먼저 찾고, 없으면 Windows 가 알린다.
             #[cfg(windows)]
             {
-                #[link(name = "unim_gui", kind = "raw-dylib")]
+                #[link(name = $library, kind = "raw-dylib")]
                 unsafe extern "C" {
                     fn $entry() -> i32;
                 }
-                // SAFETY: 인자가 없는 `unim-gui` 의 진입점이다.
+                // SAFETY: 인자가 없는 진입점이다(`unim-shared` 의 `entries!`).
                 unsafe { $entry() }
             }
         }
@@ -53,18 +53,18 @@ unsafe extern "C" {}
 #[link(name = "msvcrt")]
 unsafe extern "C" {}
 
-/// 공유 라이브러리를 열고 `entry`(NUL 로 끝나는 이름)를 부른다. 돌아온 값이 프로세스 종료 코드다.
+/// 공유 라이브러리 `library` 를 열고 `entry`(둘 다 NUL 로 끝나는 이름)를 부른다. 돌아온 값이 프로세스 종료 코드다.
 #[cfg(unix)]
 #[must_use]
-pub fn open(entry: &'static str) -> i32 {
+pub fn open(library: &'static str, entry: &'static str) -> i32 {
     /// 라이브러리를 열지 못했을 때의 종료 코드(셸의 「실행할 수 없음」과 같다).
     const CANNOT_RUN: i32 = 126;
     type Entry = unsafe extern "C" fn() -> i32;
 
-    // 찾는 자리는 실행 파일의 RUNPATH(`$ORIGIN/../lib/unim-gui`)가 정한다 — 앱의 `build.rs`.
-    // SAFETY: NUL 로 끝나는 이름을 넘기고, 얻은 주소는 null 이 아닐 때만 그 모양(`unim-gui` 의 정의)대로 부른다.
+    // 찾는 자리는 실행 파일의 RUNPATH(`$ORIGIN/../lib/unim`)가 정한다 — 앱의 `build.rs`.
+    // SAFETY: NUL 로 끝나는 이름을 넘기고, 얻은 주소는 null 이 아닐 때만 그 모양(`unim-shared` 의 `entries!`)대로 부른다.
     unsafe {
-        let library = libc::dlopen(c"libunim_gui.so".as_ptr(), libc::RTLD_NOW);
+        let library = libc::dlopen(library.as_ptr().cast(), libc::RTLD_NOW);
         if !library.is_null() {
             let found = libc::dlsym(library, entry.as_ptr().cast());
             if !found.is_null() {

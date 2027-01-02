@@ -55,8 +55,16 @@ DIST_ENV = RUSTFLAGS="$(strip $(RUSTFLAGS) -Cforce-unwind-tables=no -Clink-arg=-
 # TinyASR 엔진은 워크스페이스 밖이라 [profile.dist] 를 쓰지 못한다. 배포본이면 기호를 남겨 꾸러미 도구가 떼게 한다.
 DIST_TINYASR_ENV = CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=false
 endif
-# 창을 가진 앱 넷은 본체와 그리는 엔진을 공유 라이브러리 하나(unim-gui)에 담고, 실행 파일은 그것을 여는 작은 파일로 만든다.
-GUI_SHARED = --features unim-settings/shared-gui,unim-keymap-studio/shared-gui,unim-typing-practice/shared-gui,unim-osk/shared-gui
+# 프로그램의 본체는 공유 라이브러리에 한 벌씩만 담고, 실행 파일은 그것을 여는 작은 파일로 만든다.
+#   unim-base: 데몬·cli·XIM·Wayland, unim-desktop: 트레이·팝업(GTK4), unim-gui: 창을 가진 앱 넷(Slint)
+# 한자 사전도 바이너리마다 넣지 않고 파일 하나(lib/unim/hanja.bin)로 둔다.
+SHARED_APPS = unim-daemon unim-cli unim-xim unim-wayland unim-indicator unim-popup-service \
+              unim-settings unim-keymap-studio unim-typing-practice unim-osk
+SHARED_LIBS = libunim_base.so libunim_desktop.so libunim_gui.so
+SHARED = --features "unim/hanja-file $(addsuffix /shared,$(SHARED_APPS))"
+# 깔리는 자리. 실행 파일의 RUNPATH($ORIGIN/../lib/unim, 앱의 build.rs)와 맞아야 한다 — 배포판마다 다른
+# REAL_LIBDIR(lib64·멀티아키)를 쓰지 않는다.
+SHARED_DIR = $(dir $(patsubst %/,%,$(BINDIR)))lib/unim
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
 
@@ -79,7 +87,7 @@ endef
         check-gnome-api test-gnome-logic test-gtk-logic smoke-gnome-extension check-compat \
         _check-build \
         install install-core install-frontends install-icons \
-        install-indicator install-settings install-popup-service install-gui uninstall-gui install-voice uninstall-voice \
+        install-indicator install-settings install-popup-service install-gui install-desktop-lib uninstall-shared install-voice uninstall-voice \
         install-keymap-studio install-typing-practice install-screen-keyboard \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
@@ -198,10 +206,11 @@ build-rust:
 	# 이름으로** 해석한다(`No rule to make target '-j'`). 2026-08-10 v0.4.0 에서
 	# linux-rpm 잡이 이것으로 깨져 릴리스에 rpm 이 빠졌다. deb 는 `%make_build` 를
 	# 안 거쳐 무사했다. cargo 는 자체 병렬성을 쓰므로 잃는 것이 없다.
-	@UNIM_DATADIR=$(DATADIR) $(DIST_ENV) MAKEFLAGS= $(CARGO) build --profile $(PROFILE) --workspace $(CARGO_WS_EXTRA) $(GUI_SHARED)
-	# 빌드 폴더에서도 실행 파일의 RUNPATH($ORIGIN/../lib/unim-gui)가 맞게 링크를 건다.
+	@UNIM_DATADIR=$(DATADIR) UNIM_SHARED_DIR=$(SHARED_DIR) UNIM_HANJA_OUT=$(CURDIR)/$(OUT)/hanja.bin \
+	 $(DIST_ENV) MAKEFLAGS= $(CARGO) build --profile $(PROFILE) --workspace $(CARGO_WS_EXTRA) $(SHARED)
+	# 빌드 폴더에서도 실행 파일의 RUNPATH($ORIGIN/../lib/unim)가 맞게 링크를 건다.
 	# 링크는 하나라 마지막에 빌드한 설정(release·dist)의 것을 연다.
-	@install -d target/lib/unim-gui && ln -sfn ../../$(PROFILE)/libunim_gui.so target/lib/unim-gui/libunim_gui.so
+	@install -d target/lib/unim && for f in $(SHARED_LIBS) hanja.bin; do ln -sfn ../../$(PROFILE)/$$f target/lib/unim/$$f || exit 1; done
 
 # 음성 입력(unim-voice) 배포용 빌드 — Vulkan(GPU) 켬. 빌드에 glslc·SPIR-V 헤더·
 # libvulkan-dev 필요(voice-input-plan.md §4). GPU 가 없는 기계에서는 런타임에 CPU 로
@@ -242,7 +251,7 @@ install: _check-build install-core install-gui install-indicator install-setting
 
 # 빌드 산출물 존재 여부 확인 (sudo make install 시 빌드를 root로 실행하는 것을 방지)
 _check-build:
-	@if [ ! -f $(OUT)/unim-daemon ]; then \
+	@if [ ! -f $(OUT)/unim-daemon ] || [ ! -f $(OUT)/libunim_base.so ] || [ ! -f $(OUT)/hanja.bin ]; then \
 		echo "❌ 빌드 산출물이 없습니다. 먼저 make build 를 실행하세요."; \
 		exit 1; \
 	fi
@@ -251,7 +260,10 @@ install-core:
 	@echo "Installing core components..."
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(REAL_LIBDIR) $(DESTDIR)$(LIBEXECDIR) \
 	           $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(IM_CONFIG_DATA_DIR) $(DESTDIR)$(DBUS_SERVICES_DIR) \
-	           $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
+	           $(DESTDIR)$(SYSCONFDIR)/xdg/autostart $(DESTDIR)$(SHARED_DIR)
+	# 공유 라이브러리는 실행 권한이 있어야 rpm 이 의존성을 읽는다(deb 는 dh_fixperms 가 644 로 바꾼다).
+	install -m 755 $(OUT)/libunim_base.so $(DESTDIR)$(SHARED_DIR)/
+	install -m 644 $(OUT)/hanja.bin $(DESTDIR)$(SHARED_DIR)/
 	install -m 755 $(OUT)/libunim_capi.so $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0.1.0
 	ln -sf libunim_capi.so.0.1.0 $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0
 	ln -sf libunim_capi.so.0.1.0 $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so
@@ -298,7 +310,7 @@ install-icons:
 		gtk-update-icon-cache -q -t -f $(DATADIR)/icons/hicolor || true; \
 	fi
 
-install-indicator:
+install-indicator: install-desktop-lib
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
 	install -m 755 $(OUT)/unim-indicator $(DESTDIR)$(BINDIR)/
 	install -m 644 crates/linux/unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
@@ -314,7 +326,7 @@ install-settings: install-gui
 	install -m 644 crates/apps/unim-settings/data/io.github.from104.unim.FirstRun.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 	install -m 644 packaging/icons/io.github.from104.unim.Settings.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.SettingsSlint.svg
 
-install-popup-service:
+install-popup-service: install-desktop-lib
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
 	install -m 755 $(OUT)/unim-popup-service $(DESTDIR)$(BINDIR)/
 	# D-Bus auto-activation — daemon 이 PopupService 호출 시 자동 launching.
@@ -322,18 +334,18 @@ install-popup-service:
 	# 를 회피한다. unim-daemon InputMethod.service 와 동일 패턴.
 	sed "s|@BINDIR@|$(BINDIR)|g" tools/org.atit.unim.PopupService.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service
 
-# 창을 가진 앱 넷이 함께 쓰는 공유 라이브러리. 자리는 그 실행 파일들의 RUNPATH($ORIGIN/../lib/unim-gui, 앱의 build.rs)와
-# 맞아야 한다 — 배포판마다 다른 REAL_LIBDIR(lib64·멀티아키)를 쓰지 않는다.
-GUI_LIB_DIR = $(dir $(patsubst %/,%,$(BINDIR)))lib/unim-gui
+# 트레이·팝업의 본체, 창을 가진 앱 넷의 본체. 데몬 쪽 본체는 install-core 가 깐다.
+install-desktop-lib:
+	install -d $(DESTDIR)$(SHARED_DIR)
+	install -m 755 $(OUT)/libunim_desktop.so $(DESTDIR)$(SHARED_DIR)/
 
 install-gui:
-	# 실행 권한이 있어야 rpm 이 이 파일의 의존성을 읽는다(deb 는 dh_fixperms 가 644 로 바꾼다).
-	install -d $(DESTDIR)$(GUI_LIB_DIR)
-	install -m 755 $(OUT)/libunim_gui.so $(DESTDIR)$(GUI_LIB_DIR)/
+	install -d $(DESTDIR)$(SHARED_DIR)
+	install -m 755 $(OUT)/libunim_gui.so $(DESTDIR)$(SHARED_DIR)/
 
-uninstall-gui:
-	rm -f $(DESTDIR)$(GUI_LIB_DIR)/libunim_gui.so
-	@[ ! -d $(DESTDIR)$(GUI_LIB_DIR) ] || rmdir --ignore-fail-on-non-empty $(DESTDIR)$(GUI_LIB_DIR)
+uninstall-shared:
+	rm -f $(addprefix $(DESTDIR)$(SHARED_DIR)/,$(SHARED_LIBS) hanja.bin)
+	@[ ! -d $(DESTDIR)$(SHARED_DIR) ] || rmdir --ignore-fail-on-non-empty $(DESTDIR)$(SHARED_DIR)
 
 # 음성 입력(unim-voice) — 별도 선택 설치 패키지(`unim-voice`). `install` 에는 묶지 않는다.
 # 먼저 `make build-voice`(Vulkan). 모델(~886MB)은 포함하지 않는다 — 따로 받아
@@ -380,7 +392,7 @@ install-screen-keyboard: install-gui
 
 # ─── Uninstall ───────────────────────────────────────────────────────────────
 
-uninstall: uninstall-core uninstall-gui uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard uninstall-frontends uninstall-icons uninstall-gnome-extension
+uninstall: uninstall-core uninstall-shared uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard uninstall-frontends uninstall-icons uninstall-gnome-extension
 	@echo "✅ UNIM 제거 완료!"
 
 uninstall-core:

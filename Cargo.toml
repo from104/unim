@@ -43,7 +43,10 @@ members = [
     "crates/apps/unim-osk-pad",
     "crates/apps/unim-gui-common",
     "crates/apps/unim-gui",
-    "crates/apps/unim-gui-launch",
+    "crates/core/unim-launch",
+    "crates/core/unim-shared",
+    "crates/linux/unim-base",
+    "crates/linux/unim-desktop",
     "crates/apps/unim-keymap-common",
     # dev: 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).
     "crates/dev/unim-gen-help",

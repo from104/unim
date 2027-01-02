@@ -1,3 +1,6 @@
 # unim-desktop — lintian overrides (justified)
 
 unim-desktop: initial-upload-closes-no-bugs *
+
+# embedded-library libyaml: see unim-common.lintian-overrides for rationale
+unim-desktop: embedded-library libyaml [usr/lib/unim/libunim_desktop.so]

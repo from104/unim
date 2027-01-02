@@ -6288,6 +6288,7 @@ dependencies = [
  "dirs",
  "jiff",
  "libc",
+ "memmap2",
  "miniz_oxide",
  "serde",
  "serde_json",
@@ -6316,6 +6317,17 @@ dependencies = [
  "unim-voice-ipc",
  "ureq",
  "webpki-roots 0.26.11",
+]
+
+[[package]]
+name = "unim-base"
+version = "0.5.3"
+dependencies = [
+ "unim-cli",
+ "unim-daemon",
+ "unim-shared",
+ "unim-wayland",
+ "unim-xim",
 ]
 
 [[package]]
@@ -6348,6 +6360,7 @@ dependencies = [
  "unim",
  "unim-dbus",
  "unim-gui-common",
+ "unim-launch",
  "unim-windows-common",
  "zbus",
 ]
@@ -6365,6 +6378,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-dbus",
+ "unim-launch",
  "which",
  "zbus",
 ]
@@ -6385,6 +6399,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "unim-desktop"
+version = "0.5.3"
+dependencies = [
+ "unim-indicator",
+ "unim-popup-service",
+ "unim-shared",
+]
+
+[[package]]
 name = "unim-gen-help"
 version = "0.5.3"
 dependencies = [
@@ -6396,10 +6419,10 @@ name = "unim-gui"
 version = "0.5.3"
 dependencies = [
  "embed-resource",
- "libc",
  "unim-keymap-studio",
  "unim-osk",
  "unim-settings",
+ "unim-shared",
  "unim-typing-practice",
 ]
 
@@ -6420,13 +6443,6 @@ dependencies = [
  "unim-num",
  "windows",
  "zbus",
-]
-
-[[package]]
-name = "unim-gui-launch"
-version = "0.5.3"
-dependencies = [
- "libc",
 ]
 
 [[package]]
@@ -6454,6 +6470,7 @@ dependencies = [
  "unim",
  "unim-dbus",
  "unim-gui-common",
+ "unim-launch",
  "zbus",
 ]
 
@@ -6486,10 +6503,17 @@ dependencies = [
  "slint",
  "slint-build",
  "unim",
- "unim-gui-launch",
  "unim-keymap-common",
+ "unim-launch",
  "unim-num",
  "unim-windows-common",
+]
+
+[[package]]
+name = "unim-launch"
+version = "0.5.3"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -6507,8 +6531,8 @@ dependencies = [
  "slint",
  "slint-build",
  "unim",
- "unim-gui-launch",
  "unim-keymap-common",
+ "unim-launch",
  "unim-num",
  "unim-osk-common",
  "unim-osk-pad",
@@ -6572,6 +6596,7 @@ dependencies = [
  "unim",
  "unim-dbus",
  "unim-gui-common",
+ "unim-launch",
  "unim-num",
  "xcb",
  "zbus",
@@ -6610,11 +6635,18 @@ dependencies = [
  "tokio",
  "unim",
  "unim-gui-common",
- "unim-gui-launch",
  "unim-keymap-common",
+ "unim-launch",
  "unim-num",
  "unim-windows-common",
  "zbus",
+]
+
+[[package]]
+name = "unim-shared"
+version = "0.5.3"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -6643,8 +6675,8 @@ dependencies = [
  "slint-build",
  "unim",
  "unim-dbus",
- "unim-gui-launch",
  "unim-keymap-common",
+ "unim-launch",
  "unim-num",
  "unim-windows-common",
  "windows",
@@ -6715,6 +6747,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-dbus",
+ "unim-launch",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
@@ -6744,6 +6777,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-dbus",
+ "unim-launch",
  "unim-num",
  "x11",
  "x11rb 0.14.0",

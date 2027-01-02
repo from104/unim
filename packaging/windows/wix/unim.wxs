@@ -275,8 +275,19 @@
                   Source="..\scripts\unregister-tsf.bat" />
           </Component>
 
+          <!-- 펼쳐 둔 한자 사전. 입력기 DLL(64·32비트)과 앱들이 메모리에 얹어 한 벌을 나눠 쓴다.
+               이름의 숫자는 형식 번호다(crates/core/unim/src/hanja/format.rs). -->
+          <Component Id="HanjaDictionary"
+                     Guid="0C5D1F0E-6A5B-4B0C-9C9B-5C1A7E1D42F3"
+                     Win64="yes">
+            <File Id="hanja_dictionary"
+                  Name="hanja-1.dat"
+                  Source="$(var.WIN_OUT_DIR)\hanja-1.dat"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 아래 네 앱(설정·타자 연습·화면 키보드·키맵 스튜디오)의 본체와 그리는 엔진(Slint·Skia).
-               exe 는 같은 폴더의 이 DLL 을 여는 작은 파일이다(crates/apps/unim-gui-launch). -->
+               exe 는 같은 폴더의 이 DLL 을 여는 작은 파일이다(crates/core/unim-launch). -->
           <Component Id="UnimGuiDll"
                      Guid="550CC00B-C66B-41C0-838E-5786A203E1CA"
                      Win64="yes">
@@ -544,6 +555,7 @@
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimCharhookDll" />
       <ComponentRef Id="UnimCharhookDll32" />
+      <ComponentRef Id="HanjaDictionary" />
       <ComponentRef Id="UnimGuiDll" />
       <ComponentRef Id="UnimTsfSettingsExe" />
       <ComponentRef Id="UnimTypingPracticeExe" />

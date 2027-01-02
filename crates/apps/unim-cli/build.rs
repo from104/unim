@@ -8,6 +8,12 @@
 include!("../../dev/build-support/version_rc.rs");
 
 fn main() {
+    // 배포 빌드의 실행 파일이 공유 라이브러리를 찾는 자리.
+    if std::env::var_os("CARGO_FEATURE_SHARED").is_some()
+        && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
+    {
+        println!("cargo:rustc-link-arg-bins=-Wl,-rpath,$ORIGIN/../lib/unim");
+    }
     #[cfg(windows)]
     {
         embed_version_rc(None, "UNIM Korean IME - Command Line Tool", "unim-cli.exe", "VFT_APP");

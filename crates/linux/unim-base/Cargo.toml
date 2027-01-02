@@ -1,0 +1,24 @@
+[package]
+name = "unim-base"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Shared library holding the UNIM daemon, CLI, XIM server and Wayland frontend"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doc = false
+
+[target.'cfg(target_os = "linux")'.dependencies]
+unim-cli = { path = "../../apps/unim-cli" }
+unim-daemon = { path = "../unim-daemon" }
+unim-shared = { path = "../../core/unim-shared" }
+unim-wayland = { path = "../unim-frontends/wayland" }
+unim-xim = { path = "../unim-frontends/xim" }
+
+[lints]
+workspace = true

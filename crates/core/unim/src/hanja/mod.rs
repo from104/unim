@@ -4,6 +4,7 @@
 
 pub mod bookmark;
 pub mod dict;
+mod format;
 pub mod user_dict;
 
 pub use bookmark::HanjaBookmarkStore;

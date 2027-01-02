@@ -23,7 +23,9 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Voice input: without a GPU, the number of computing threads now follows the number of physical cores (at most 8; 3 on PCs with 2 cores and 4 threads). PCs with 4 cores and 8 threads used to run 8 threads, which was slower
 - Voice input: without a GPU, turning the microphone on after more than a minute of rest reads the model file ahead of time. This is meant to shorten the unusually long wait for the first sentence on PCs short of memory
 - Smaller installation. The settings app, Keymap Studio, Typing Practice and the screen keyboard each carried their own copy of the drawing engine. They now share one library (the `unim-gui` package; `unim_gui.dll` on Windows). On Linux the four apps went from 140 MB to 37 MB
-- The Hanja dictionary is stored compressed and unpacked once, at the first lookup. The daemon binary went from 21 MB to 14 MB, and the dictionary takes no memory until Hanja is used
+- The Hanja dictionary is stored compressed and unpacked once, at the first lookup. It takes no memory until Hanja is used
+- On Linux the daemon, `unim-cli`, the XIM server and the Wayland frontend share one copy of the input engine, and the tray and popup share one copy of their code. The Hanja dictionary is also a single shared file. Together with the compression above, everything except the graphical apps went from 56 MB to 26 MB
+- On Windows the Hanja dictionary is installed as one file (`hanja-1.dat`) and every application shares one copy of it in memory. Applications no longer unpack their own
 - Release packages are built with a profile that favors size and speed (`dist`). To build it yourself: `make build PROFILE=dist`
 
 ### Fixed
