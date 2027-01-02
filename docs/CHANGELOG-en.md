@@ -29,6 +29,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Voice input (Linux): the small voice bar appeared even when the voice package (`unim-voice`) was not installed
 - The daemon's `GetConfig` and `GetConfigJson` returned the old value right after you turned numeric keypad input or AutoTypeFix on or off with a shortcut, or changed a setting with `unim-cli`
 - Ahnmatae keyboard guide: the order for tense consonants, the places of the double quotes and typography symbols, and the relation between moachigi and bidirectional combining did not match the actual behavior
+- Settings app: if you deleted a suppressed word, a user dictionary word, a Hanja user dictionary entry or a text snippet and pressed [Undo], the deleted content was lost when the file could not be written. [Undo] now comes back so you can press it again
+- Settings app: [Undo] could disappear as soon as it appeared after you deleted a text snippet
+- English input on the numeric keypad: typing an abbreviation and `..`, then pressing `0` (space), did not expand the snippet
+- Settings (Linux): when `unim-cli`, the daemon and the settings app saved at the same moment, one of the changes was lost
 
 ## [0.5.3] 2027-01-01
 

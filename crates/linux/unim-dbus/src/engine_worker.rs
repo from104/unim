@@ -513,7 +513,7 @@ impl Worker {
             }
         }
         let config_changed = if CONFIG_SAVED.swap(false, Ordering::AcqRel) {
-            self.st.config.reload_now()
+            self.st.config.reload_forced()
         } else {
             self.st.config.reload_if_changed()
         };

@@ -501,6 +501,20 @@ impl Config {
         self.save_to_path(&path)
     }
 
+    /// 기본 설정 파일을 읽고-고치고-쓰는 동안 잡는 프로세스 간 잠금. 돌려받은 값을 놓으면 풀린다.
+    ///
+    /// 설정 파일은 통째로 쓰므로, 잡지 않고 읽어 고치면 그사이 다른 프로그램이 저장한 값을 옛 값으로 덮는다.
+    /// 잠금을 잡은 **뒤에** 파일을 읽어야 한다. 잠글 수 없는 파일시스템이면 `Ok(None)` 이다.
+    ///
+    /// # Errors
+    ///
+    /// `wait` 안에 잡지 못하거나 설정 폴더가 없으면 `ConfigError` 를 돌려준다.
+    pub fn lock_default_file(wait: std::time::Duration) -> Result<Option<std::fs::File>, ConfigError> {
+        let path = Self::default_config_path()
+            .ok_or_else(|| ConfigError::IoError("설정 디렉터리를 찾을 수 없습니다.".to_string()))?;
+        crate::atomic_io::lock_for_update(&path, wait).map_err(|e| ConfigError::IoError(e.to_string()))
+    }
+
     /// 설정을 지정된 경로에 저장합니다.
     ///
     /// `crate::atomic_io::atomic_write`로 같은 디렉터리에 프로세스 고유 tmp
@@ -596,6 +610,14 @@ impl Config {
                 }
 
         self.last_checked = Some(now);
+        self.reload_now()
+    }
+
+    /// 수정 시각을 비교하지 않고 다시 읽는다. 누가 방금 저장했다고 알려 왔을 때 쓴다.
+    ///
+    /// 앞선 저장과 같은 시각 눈금 안에 쓰였으면 [`Self::needs_reload`] 가 변경을 보지 못한다.
+    pub fn reload_forced(&mut self) -> bool {
+        self.last_modified = None;
         self.reload_now()
     }
 

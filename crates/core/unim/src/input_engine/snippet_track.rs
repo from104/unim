@@ -716,11 +716,13 @@ impl InputEngine {
     }
 
     fn snippet_try_expand(&mut self, delta: &str) {
-        // 조합이 남아 있으면 트리거가 확정 글 끝이 아니다.
-        if self.korean_context.is_composing() || !self.preedit_str().is_empty() {
+        // 조합이 남아 있으면 트리거가 확정 글 끝이 아니다. 다만 숫자패드 영문의 `0` 은 트리거를 확정하면서
+        // 빈칸을 조합으로 남기므로, 그 빈칸은 펼친 글 뒤에 붙인다.
+        let pad_space = self.korean_context.latin_is_space();
+        if !pad_space && (self.korean_context.is_composing() || !self.preedit_str().is_empty()) {
             return;
         }
-        let Some(m) = snippet::find_match(
+        let Some(mut m) = snippet::find_match(
             &self.snippet.tail,
             &self.snippet.trigger,
             &self.snippet.index,
@@ -728,6 +730,13 @@ impl InputEngine {
         ) else {
             return;
         };
+        if pad_space {
+            self.korean_context.latin_drop();
+            self.update_preedit_cache();
+            m.text.push(' ');
+            // 호스트가 교체를 거부하면 이 키의 확정 글을 그대로 넣으므로 빈칸이 사라지지 않게 담아 둔다.
+            self.commit_buffer.push(' ');
+        }
         let chars: Vec<char> = self.snippet.tail.chars().collect();
         let len = chars.len();
         let frame = delta.chars().count().min(len);
@@ -744,7 +753,10 @@ impl InputEngine {
             (String::new(), lead + &m.text)
         };
         let prefix: String = chars[..m.start_char].iter().collect();
-        let original: String = chars[m.start_char..].iter().collect();
+        let mut original: String = chars[m.start_char..].iter().collect();
+        if pad_space {
+            original.push(' ');
+        }
         self.snippet.pending = Some(SnippetReplacement {
             kind: SnippetReplaceKind::Expand,
             delete_chars: u32::try_from(delete_text.chars().count()).unwrap_or(u32::MAX),

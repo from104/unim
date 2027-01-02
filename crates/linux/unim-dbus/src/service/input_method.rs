@@ -19,7 +19,7 @@ use unim_popup_types::{
     EmojiShowPayload,
     PopupRenderPayload,
 };
-use super::{MAX_CONFIG_JSON_BYTES, all_keys_invalid, warn_invalid_keys};
+use super::{CONFIG_LOCK_WAIT, MAX_CONFIG_JSON_BYTES, all_keys_invalid, warn_invalid_keys};
 use super::frontends::{FrontendMap, frontend_names, register_frontend_inner, spawn_frontend_watcher, unregister_frontend_inner};
 use super::input_context::{InputContextHandler, build_emoji_show_payload, detect_frontend_type};
 use super::types::{EngineRequest, ExternalCommitPrep, context_id_from_path};
@@ -907,6 +907,11 @@ impl InputMethodService {
         value: &str,
     ) -> zbus::fdo::Result<()> {
         {
+            // 읽고 쓰는 사이에 다른 프로그램이 저장하지 못하게 잠근다.
+            let _file_lock = tokio::task::spawn_blocking(|| Config::lock_default_file(CONFIG_LOCK_WAIT))
+                .await
+                .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?
+                .map_err(|e| zbus::fdo::Error::Failed(format!("Config 파일 잠금 실패: {e}")))?;
             let mut config = self.config.write().await;
             // CLI·단축키·직접 편집으로 바뀐 파일을 먼저 읽는다. 그러지 않으면 아래에서 설정 전체를
             // 쓸 때 그 변경이 옛 값으로 되돌아간다.
@@ -952,6 +957,18 @@ impl InputMethodService {
         let json = serde_json::to_string(&*config)
             .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?;
         Ok(json)
+    }
+
+    /// 호출자가 설정 파일을 이미 저장했으니 다시 읽고 `ConfigChangedJson` 으로 알린다.
+    ///
+    /// [`Self::set_config_json`] 과 달리 파일을 쓰지 않으므로, 호출자가 저장한 뒤 다른 프로그램이 바꾼 값을
+    /// 되돌리지 않는다.
+    async fn reload_config(&self, #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>) -> zbus::fdo::Result<()> {
+        self.config.write().await.reload_forced();
+        let json = self.get_config_json().await?;
+        crate::engine_worker::note_config_saved();
+        Self::config_changed_json(&signal_ctx, &json).await?;
+        Ok(())
     }
 
     /// 전체 설정을 JSON 문자열로 수신하여 저장·반영·브로드캐스트

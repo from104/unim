@@ -95,7 +95,7 @@ pub(super) fn persist_and_report(
 /// 기존 GTK 설정창의 `save_and_notify` 와 동일했던 계약:
 ///   ① `Config::save_to_default_path()` 로 파일 선저장
 ///   ② 성공 시에만 `platform::notify_config_saved` 로 데몬에 통지
-///      (Linux = `DBus` `SetConfigJson` fire-and-forget → 데몬이 저장 +
+///      (Linux = `DBus` `ReloadConfig` fire-and-forget → 데몬이 파일을 다시 읽고
 ///       `ConfigChangedJson` 브로드캐스트, Windows = no-op — TSF DLL 이 mtime 폴링).
 /// 저장 실패 시 통지하지 않고 `Err` 를 그대로 돌려 호출부가 상태 문구를 정하게 한다.
 /// 모든 config 저장 사이트를 이 헬퍼로 수렴해 통지 누락을 구조적으로 막는다
@@ -110,9 +110,12 @@ pub(crate) fn persist_config(cfg: &Config, label: &str) -> Result<(), unim::conf
     if cfg.load_failed {
         return cfg.save_to_default_path();
     }
+    // 읽고 쓰는 사이에 다른 프로그램이 저장하지 못하게 잠근다.
+    let lock = Config::lock_default_file(std::time::Duration::from_secs(1))?;
     let mut disk = Config::load_from_default_path();
     merge_ui_owned(&mut disk, cfg);
     disk.save_to_default_path()?;
+    drop(lock);
     // 검증자 지적(BLOCKER, M-07 재발): baseline 을 "세션 시작값" 으로 고정해 두면
     // 세션 중 어떤 필드를 껐다가 다시 켜서(=세션 시작값으로 복귀) 저장하면
     // `merge_field` 가 "미변경" 으로 오판해 disk(이전 저장값)를 그대로 보존해버려

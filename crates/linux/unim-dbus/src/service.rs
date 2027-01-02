@@ -30,6 +30,9 @@ pub use input_context::InputContextHandler;
 
 /// 팝업 중계 서비스의 버스 이름. 팝업 메서드를 팝업 소유 컨텍스트로 대신 호출하므로
 /// 컨텍스트 소유자가 아니어도 허용한다.
+/// `SetConfig` 이 설정 파일 잠금을 기다리는 시간.
+const CONFIG_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// `SetConfigJson` 입력 크기 상한.
 const MAX_CONFIG_JSON_BYTES: usize = 1024 * 1024;
 

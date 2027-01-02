@@ -345,29 +345,32 @@ fn row_abbr(p: &SnippetPage, idx: i32) -> Option<String> {
     p.model.row_data(usize::try_from(idx).unwrap_or(usize::MAX)).map(|r| r.abbr.to_string())
 }
 
-/// 삭제 되돌리기(`DeleteSnapshot::Snippet`).
-pub(crate) fn undo_delete(ui: &SettingsWindow, st: &SnippetState, undo: SnippetUndo) {
+/// 삭제 되돌리기(`DeleteSnapshot::Snippet`). 파일에 쓰지 못했으면 `false`.
+pub(crate) fn undo_delete(ui: &SettingsWindow, st: &SnippetState, undo: &SnippetUndo) -> bool {
     let tr = ui.global::<Tr>();
     let Some(mut fresh) = load_for_write(ui, st) else {
-        return;
+        return false;
     };
-    if fresh.get(&undo.entry.abbr).is_some() {
-        refresh(ui, st);
-        ui.set_status_text(tr.get_delete_undone());
-        return;
+    if fresh.get(&undo.entry.abbr).is_none() {
+        let ok = if file_sig() == undo.sig_after {
+            commit(ui, st, &mut undo.before.clone())
+        } else {
+            match fresh.add(&undo.entry.abbr, &undo.entry.text) {
+                Ok(()) => commit(ui, st, &mut fresh),
+                Err(e) => {
+                    ui.set_status_text(err_text(&tr, &e));
+                    false
+                }
+            }
+        };
+        if !ok {
+            return false;
+        }
+        st.borrow_mut().selected = Some(undo.entry.abbr.clone());
     }
-    let abbr = undo.entry.abbr.clone();
-    let ok = if file_sig() == undo.sig_after {
-        let mut snap = undo.before;
-        commit(ui, st, &mut snap)
-    } else {
-        fresh.add(&undo.entry.abbr, &undo.entry.text).is_ok() && commit(ui, st, &mut fresh)
-    };
-    if ok {
-        st.borrow_mut().selected = Some(abbr);
-        refresh(ui, st);
-        ui.set_status_text(tr.get_delete_undone());
-    }
+    refresh(ui, st);
+    ui.set_status_text(tr.get_delete_undone());
+    true
 }
 
 // ───────────────────────── 설정(engine.snippet) ─────────────────────────
@@ -762,8 +765,7 @@ fn wire_remove(
             clear_form(&ui, &st);
         }
         ui.set_status_text(tr.get_sn_removed());
-        ui.set_toast_message(tr.get_sn_removed());
-        ui.set_toast_visible(true);
+        crate::atf_page::show_undo_toast(&ui, tr.get_sn_removed());
     });
 }
 

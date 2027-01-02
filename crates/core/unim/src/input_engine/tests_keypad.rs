@@ -370,3 +370,44 @@ fn english_pad_yields_to_password_and_timeout() {
     std::thread::sleep(std::time::Duration::from_millis(520));
     assert_eq!(t.pad("8").shown(), "a|a");
 }
+
+/// 약어와 `..` 를 숫자패드로 치고 `0` 을 누르면, 그 키로 확정된 `..` 가 상용구를 펼치고 빈칸이 뒤에 붙는다.
+#[test]
+fn english_space_expands_snippet() {
+    use crate::input_engine::SnippetReplaceKind;
+    use crate::snippet::{Snippet, SnippetIndex};
+    let typed = |last: &str| {
+        let mut t = english();
+        let entry = Snippet { abbr: "ad".into(), text: "주소".into(), created_at: 0, updated_at: 0 };
+        t.0.set_snippet_index(std::sync::Arc::new(SnippetIndex::from_snippets(&[entry])));
+        t.0.set_snippet_enabled(true);
+        t.0.set_snippet_replace_capable(true);
+        // 칸 맨 앞임을 알린다.
+        t.0.set_surrounding_text(String::new(), 0, 0);
+        for c in "89+.+.".chars().chain(last.chars()) {
+            assert!(t.0.take_snippet_replacement().is_none());
+            t.0.commit_buffer.clear();
+            t.key(kp(c), NUM);
+        }
+        t
+    };
+    let mut t = typed("+");
+    let r = t.0.take_snippet_replacement().expect("`+`");
+    assert_eq!((r.delete_text.as_str(), r.insert.as_str()), ("ad.", "주소"));
+
+    let mut t = typed("0");
+    let r = t.0.take_snippet_replacement().expect("`0`");
+    assert_eq!((r.kind, r.delete_text.as_str(), r.insert.as_str()), (SnippetReplaceKind::Expand, "ad.", "주소 "));
+    assert_eq!(t.0.preedit_str(), "", "빈칸은 넣은 글에 들어 있다");
+    assert_eq!(t.0.commit_str(), ". ", "교체가 거부되면 이 글이 그대로 들어간다");
+    assert!(!t.0.korean_context.is_composing());
+    // 되돌리면 빈칸까지 친 그대로다.
+    t.0.commit_buffer.clear();
+    t.key(KeyCode::Backspace, ModifierState { shift: true, ..NUM });
+    let r = t.0.take_snippet_replacement().expect("되돌리기");
+    assert_eq!((r.delete_text.as_str(), r.insert.as_str()), ("주소 ", "ad.. "));
+
+    // 상용구가 아니면 빈칸은 평소처럼 조합으로 남는다.
+    let mut t = english();
+    assert_eq!(t.pad("8.0").shown(), "a.| ");
+}
