@@ -63,6 +63,11 @@ FULL="${DEB_VER}-${DEB_REV}${SUFFIX}"
 # 로컬 매트릭스만 보관함을 준다. CI 와 배포본은 늘 처음부터 빌드한다.
 [ -z "${UNIM_BUILD_CACHE:-}" ] || PATH="$HOME/.cargo/bin:$PATH" python3 tools/ci/build-cache.py "$UNIM_BUILD_CACHE"
 make deb
+# dbgsym 은 사용자에게 줄 꾸러미가 아니다(Debian 은 .deb, Ubuntu 는 .ddeb). 개수·매니페스트·설치 시험 전에 꺼낸다.
+rm -rf symbols
+mkdir -p symbols/pkgs
+find debs -name '*-dbgsym_*' -exec mv -t symbols/pkgs {} +
+[ -n "${UNIM_BUILD_CACHE:-}" ] || tools/ci/pack-symbols.sh "$TAG" symbols/pkgs debs
 
 # ── 4. 게이트 ───────────────────────────────────────────────────────────────
 shopt -s nullglob

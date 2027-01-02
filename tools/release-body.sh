@@ -79,19 +79,21 @@ cat <<EOF
 
 ---
 
-### 설치 / Install (Ubuntu 24.04+ / Debian, amd64)
+### 설치 / Install (Ubuntu 24.04+ / Debian 13+ / Fedora 43+ / RHEL 10, amd64)
 
 \`\`\`bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 \`\`\`
 
+UNIM 저장소를 등록했으면 \`sudo apt upgrade\` 나 \`sudo dnf upgrade\` 로 올라갑니다(릴리스 직후에는 저장소에 아직 없을 수 있습니다). / With the UNIM repository registered, this version arrives with \`sudo apt upgrade\` or \`sudo dnf upgrade\` (the repository may lag shortly after a release).
+
 버전 고정 / pin a version:
 
 \`\`\`bash
-UNIM_VERSION=${TAG} curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=${TAG} bash
 \`\`\`
 
-수동 설치 / manual: [SHA256SUMS](https://github.com/from104/unim/releases/download/${TAG}/SHA256SUMS) 로 검증 후 \`sudo apt install ./unim*.deb\`.
+수동 설치 / manual: [SHA256SUMS](https://github.com/from104/unim/releases/download/${TAG}/SHA256SUMS) 로 검증 후 \`sudo apt install ./unim*.deb\` (Ubuntu 24.04). 다른 배포판은 \`SHA256SUMS-<배포판>\` 의 파일을 씁니다. / Ubuntu 24.04; for other distributions use the files listed in \`SHA256SUMS-<distro>\`.
 
 ### 설치 / Install (Windows 10/11, x64)
 
@@ -111,9 +113,17 @@ irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 
 설치하거나 올릴 때 이미 켜져 있던 앱은 다시 켜거나 로그아웃 후 다시 로그인(또는 재부팅)하세요. / Restart apps that were running during the install or upgrade, or sign out and back in (or reboot).
 
-> ⏳ **MSI 는 별도 워크플로에서 빌드되어 이 릴리스에 첨부됩니다.**
-> 태그를 막 올린 직후라면 몇 분 뒤에 나타납니다 — 설치 스크립트가 릴리스에서 MSI 를 내려받습니다.
 > 아직 코드 서명이 없어 SmartScreen 경고가 뜹니다. "추가 정보 → 실행" 으로 넘어가 주세요.
+
+### 파일 확인 / Verify a download
+
+파일마다 이 저장소의 GitHub Actions 에서 빌드했다는 [출처 증명](https://docs.github.com/en/actions/concepts/security/artifact-attestations)이 있습니다. / Every file has a build provenance attestation.
+
+\`\`\`bash
+gh attestation verify <파일/file> --repo from104/unim
+\`\`\`
+
+\`unim-${TAG#v}-debug-symbols.tar\` 는 개발자가 오류 위치를 찾을 때 쓰는 파일이라 설치에는 필요 없습니다. / The debug-symbols file is for developers only.
 
 변경 이력 / Changelog: [한국어](https://github.com/from104/unim/blob/${TAG}/docs/CHANGELOG.md) · [English](https://github.com/from104/unim/blob/${TAG}/docs/CHANGELOG-en.md)
 EOF

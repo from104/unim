@@ -106,8 +106,8 @@ CI 스켈레톤은 그대로 두고 서명 스텝 내용물만 교체할 수 있
 4. **매 릴리스 승인** — SignPath Foundation OSS 정책상 **모든 서명
    요청은 프로젝트 Approver 의 수동 승인**이 필요하다(재단 자체 정책,
    자동화 불가). 태그 릴리스를 배포할 때는 SignPath 앱 알림/이메일을 보고
-   승인해야 서명된 MSI 가 나온다 — 승인하지 않으면 워크플로는 미서명
-   MSI 로 조용히 폴백한다(아래 §3 참고, 실패로 CI 를 막지 않음).
+   승인해야 서명된 MSI 가 나온다 — 승인하지 않으면 `windows-msi.yml` 은
+   미서명 MSI 로 이어 가지만, `release.yml` 이 공개 전에 멈춘다(아래 §3).
 
 ## 3. CI 흐름 (`.github/workflows/windows-msi.yml`)
 
@@ -126,8 +126,9 @@ flowchart TD
     H --> I["Install/typing/uninstall verify"]
     I --> J["SHA256SUMS-msi"]
     J --> K["Upload MSI artifact<br/>(…msi 또는 …msi-signed)"]
-    K --> L{"태그 v* 푸시?"}
-    L -- "예" --> M["GitHub Release 첨부"]
+    K --> L{"release.yml 이 부른 태그 빌드?"}
+    L -- "예, 서명됨" --> M["초안에 모아 공개"]
+    L -- "예, 미서명" --> N["공개하지 않고 멈춤"]
 ```
 
 핵심 설계:
@@ -143,11 +144,11 @@ flowchart TD
   `continue-on-error: true` — SignPath 재단 정책상 승인이 필수라 즉시
   완료되지 않을 수 있는데, 이 스텝이 실패/타임아웃해도 이후 스텝은
   `dist/unim-<ver>-x64.msi` 를 그대로(미서명) 이어받아 Defender 스캔·설치
-  검증·릴리스 첨부까지 회귀 없이 진행한다.
+  검증까지 진행한다. 릴리스는 `release.yml` 이 서명 여부를 보고 막는다.
 - **다운스트림 무변경**: 서명이 성공하면 `Replace MSI with SignPath-signed
   version` 스텝이 같은 경로(`dist/unim-<ver>-x64.msi`)를 서명본으로
   덮어쓰므로, 이후의 Defender 스캔·설치/타이핑/제거 검증·SHA256SUMS
-  생성·GitHub Release 첨부 스텝은 **한 줄도 고치지 않았다** — 파일 경로가
+  생성 스텝은 **한 줄도 고치지 않았다** — 파일 경로가
   같으므로 서명 여부를 몰라도 그대로 동작한다.
 - **아티팩트 이름 구분**: 서명 요청 제출용 중간 산출물은
   `unim-<ver>-x64-msi-unsigned`(1일 보존, 서명 파이프라인 디버깅용).

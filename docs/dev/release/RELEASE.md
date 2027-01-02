@@ -178,6 +178,8 @@ CI 는 push 와 PR 에서 돌지 않는다. **버전 범프와 문서 확인까�
 ```bash
 git push origin develop && git fetch origin   # 올리지 않은 커밋이 있으면 옛 커밋을 검사하게 된다
 for w in linux-ci windows-msi linux-deb linux-rpm; do gh workflow run $w.yml --ref develop; done
+# release.yml 이 main 에 들어간 뒤로는 아래 둘이면 된다. 태그가 아니면 파일을 모으고 대조하는 데까지만 한다.
+#   for w in linux-ci release; do gh workflow run $w.yml --ref develop; done
 
 # 결과 확인 — headSha 가 아래 커밋과 같은 실행만 본다
 git rev-parse origin/develop
@@ -185,8 +187,9 @@ gh run list --branch develop --event workflow_dispatch --limit 8 \
   --json workflowName,headSha,status,conclusion --jq '.[]|[.workflowName,.headSha,.status,.conclusion]|@tsv'
 ```
 
-- [ ] 네 개 모두 태그할 `develop` 커밋에서 성공 (`linux-deb`·`linux-rpm` 은 tag 를 비운 리허설이라 릴리스를 만들지 않는다)
+- [ ] 돌린 것이 모두 태그할 `develop` 커밋에서 성공
 - [ ] `windows-msi` 의 clippy·Defender 검사·설치·타자·제거 다섯 단계는 `continue-on-error` 라 실패해도 실행이 성공으로 나온다. 각 단계의 로그를 따로 본다
+- [ ] 최근 [Weekly supply chain](https://github.com/from104/unim/actions/workflows/supply-chain.yml) 실행이 성공(매주 월요일, main 과 develop 의 보안 권고)
 - [ ] 여기서 나온 MSI 로 2.4 절의 VM 시험을 한다
 - [ ] 실패를 고쳐 커밋이 바뀌면 영향받는 검사를 새 커밋에서 다시 돌린다
 
@@ -209,47 +212,62 @@ git push origin main --tags
 
 ## 6. GitHub Release 생성
 
-**GitHub Release 자체는 태그 push 시 `linux-deb.yml` 의 `publish-deb` 잡이 자동 생성한다.** 두 워크플로가 배포판 매트릭스로 돈다 — deb 는 ubuntu24.04·ubuntu26.04·debian13, rpm 은 fedora43·fedora44·el10 컨테이너에서 각각 빌드된다(사유와 구조는 `docs/dev/linux/os-compatibility.md` 의 "배포판 매트릭스 빌드" 절). 매트릭스 레그는 아티팩트만 올리고, 릴리스 생성·자산 첨부는 팬인 잡(`publish-deb`/`publish-rpm`)이 전 레그 성공 후에만 한다 — **부분 릴리스는 없다.** 첨부물은 deb 42종(14×3) + 매니페스트 4종, rpm 42종 + 매니페스트 4종. **이 단계에서 수동으로 릴리스를 만들거나 본문을 붙여넣지 않는다.**
+태그를 올리면 `release.yml` 하나가 끝까지 한다. 손으로 릴리스를 만들거나 파일을 올리거나 본문을 붙여넣지 않는다.
 
-deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu24.04_amd64.deb`) — `tools/ci/build-deb.sh` 가 빌드 시점에 changelog 에 주입하며 저장소에는 커밋되지 않는다. rpm 은 `%{?dist}`(`.fc43`/`.el10`)가 같은 역할을 한다.
+1. `linux-deb.yml`·`linux-rpm.yml`·`windows-msi.yml` 을 불러 빌드하고 시험한다. 셋 가운데 하나라도 실패하면 릴리스는 나오지 않는다.
+2. 파일을 모아 매니페스트의 개수·해시와 대조한다(`tools/ci/assemble-release.sh`).
+3. 모든 파일에 [빌드 출처 증명](https://docs.github.com/en/actions/concepts/security/artifact-attestations)을 붙인다.
+4. 초안에 모두 올리고, 올라간 이름과 크기를 대조한 뒤 공개한다(`tools/ci/publish-release.sh`).
 
-본문은 `tools/release-body.sh <태그>` 가 **CHANGELOG 에서 직접 뽑는다.** 별도의 릴리스 노트 문서는 두지 않는다 — 원본이 하나여야 릴리스 페이지와 저장소의 이력이 어긋나지 않는다. 본문 구성은 다음과 같고, `알려진 문제` 절은 읽는 사람이 먼저 봐야 하므로 **맨 위로 끌어올린다.**
+### 공개하면 고칠 수 없다
 
-```
-## [X.Y.Z] YYYY-MM-DD
-### 알려진 문제 → ### 수정됨 / 추가됨 / 변경됨
-<details>English (docs/CHANGELOG-en.md 의 같은 절)</details>
----
-설치 안내 (Linux · Windows)
-**전체 변경 이력 / Full Changelog**: compare/<이전태그>...<태그>
-```
+저장소의 [릴리스 변경 잠금](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)을 쓴다. 공개한 릴리스의 파일과 태그는 더하거나 바꾸거나 지울 수 없고, 릴리스를 지워도 그 태그 이름은 다시 쓸 수 없다. 본문과 제목, 최신·사전 릴리스 표시는 고칠 수 있다.
 
-compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 checkout 은 `fetch-depth: 0` 이다. 얕게 받으면 태그가 없어 **오류 없이 그 줄만 빠진다** — 릴리스 후 본문에 그 줄이 있는지 눈으로 볼 것.
+- **공개 전에 실패하면** 원인이 일시적일 때 실패한 잡만 다시 돌린다: `gh run rerun <실행 번호> --failed`. 코드를 고쳐야 하면 태그를 지우고 새 커밋에 다시 건다. 이때까지는 태그가 잠기지 않는다.
+- **공개 뒤에 결함을 찾으면** 버전을 올려 새로 낸다.
+- 설정 확인: `gh api repos/from104/unim/immutable-releases`
 
-- [ ] 태그 push 후 Actions 에서 `linux-deb.yml`·`linux-rpm.yml` 의 **전 매트릭스 레그 + publish 잡** 성공 확인 (한 레그라도 실패하면 릴리스가 만들어지지 않는다). `windows-msi.yml` 은 따로 릴리스에 자산을 붙이므로 릴리스 생성을 막지도 않고 자산 이름 자동 검증도 없다 — 성공 여부와 첨부된 자산 이름(`unim-<버전>-x64.msi`·`SHA256SUMS-msi`)을 손으로 확인한다
-- [ ] 릴리스 본문에 CHANGELOG 절과 `Full Changelog` compare 링크가 다 들어갔는지 확인
-- [ ] 자산 이름 대조는 `tools/ci/verify-release-assets.sh` 가 deb·rpm 의 publish 잡(`linux-deb.yml`·`linux-rpm.yml`)에서 자동으로 한다 — Windows MSI 는 이 검증이 없다 —
-      매니페스트가 가리키는 이름이 릴리스에 없으면 거기서 실패한다. GitHub 이 자산 이름의
-      `~` 를 `.` 로 바꾸는 탓에 v0.4.2 deb 3배포판이 전부 404 였다(빌드는 그린이었다).
-      `tools/ci/build-deb.sh` 가 업로드 전에 파일명을 미리 정규화한다.
-- [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
-- [ ] **Windows 음성 입력** — 0.5.2 부터 본 MSI 에 들어 있다. `windows-msi.yml` 이 `windows-voice.yml` 을 불러 빌드하므로 음성 빌드(Vulkan 셰이더)가 실패하면 MSI 도 첨부되지 않는다. 별도 `unim-voice-*.msi`·`SHA256SUMS-voice-msi` 는 더 이상 올리지 않는다
+### 올라가는 파일
+
+| 파일 | 개수 |
+|---|---|
+| deb (ubuntu24.04·ubuntu26.04·debian13) | 14 × 3 |
+| rpm (fedora43·fedora44·el10) | 14 × 3 |
+| `unim-X.Y.Z-x64.msi` | 1 |
+| `SHA256SUMS-*`, 옛 이름 `SHA256SUMS`·`SHA256SUMS-rpm` | 9 |
+| `unim-X.Y.Z-debug-symbols.tar` — 쓰는 법은 [debug-symbols.md](debug-symbols.md) | 1 |
+| `unim-voice-engine-tinyasr-X.Y.Z-source.tar.xz` — GPL 이라 실행 파일과 함께 내는 소스(NOTICE 6절) | 1 |
+
+deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1.ubuntu24.04_amd64.deb`) — `tools/ci/build-deb.sh` 가 빌드 시점에 changelog 에 주입하며 저장소에는 커밋되지 않는다. rpm 은 `%{?dist}`(`.fc43`/`.el10`)가 같은 역할을 한다. GitHub 이 이름의 `~` 를 `.` 로 바꾸므로 업로드 전에 미리 바꿔 둔다.
+
+본문은 `tools/release-body.sh <태그>` 가 CHANGELOG 에서 뽑는다. `알려진 문제` 절은 맨 위로 올린다. compare 링크는 이전 태그가 있어야 하므로 얕게 받으면 오류 없이 그 줄만 빠진다.
+
+### 확인
+
+- [ ] MSI 서명(SignPath)을 설정했으면 실행 중에 승인한다. 승인하지 않으면 서명 없는 MSI 를 내보내지 않고 멈춘다. 이때는 `--failed` 없이 실행 전체를 다시 돌려야 서명을 다시 요청한다
+- [ ] `release.yml` 실행이 성공했다. `windows-msi` 의 `continue-on-error` 단계는 4.5 절처럼 로그를 따로 본다
+- [ ] 릴리스 제목 아래에 `Immutable` 표시가 있다
+- [ ] 본문에 CHANGELOG 절과 `Full Changelog` 링크가 있다
+- [ ] 받은 파일 하나로 출처를 확인한다: `gh attestation verify unim-X.Y.Z-x64.msi --repo from104/unim`
 - [ ] 0.5.1 본 MSI + 음성 MSI 를 깐 VM 에서 `install.ps1` 로 올려 「UNIM Voice Input」 이 사라지고 음성 입력이 되는지, `UNIM_VERSION='v0.5.1'` 고정 설치에서는 종전처럼 음성 질문이 뜨는지 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
 
 ---
 
-### TinyASR 엔진 소스 묶음
+### apt·dnf 저장소 올리기
 
-`unim-voice-engine-tinyasr` 는 GPL-3.0 이상이라 실행 파일과 같은 곳에서 소스를 함께 낸다(NOTICE 6절).
-상류 저장소가 사라져도 되게 의존성까지 묶어 릴리스 파일로 올린다.
+`unim.atit.dev/linux` 의 저장소는 릴리스가 공개된 뒤(`release.yml` 성공 뒤) 릴리스를 만드는 기기(gofu)에서 올린다. 올려야 등록한 사용자가 `apt upgrade`·`dnf upgrade` 로 새 버전을 받는다.
 
 ```bash
-V=X.Y.Z; D=unim-voice-engine-tinyasr-$V-source
-git archive --prefix="$D/" "v$V" Cargo.toml LICENSE packaging/legal/NOTICE packaging/legal/LICENSES/tinyasr.LICENSE crates/voice/unim-voice-api crates/voice/unim-voice-ipc crates/voice/unim-voice-engines/tinyasr | tar x -C /tmp
-(cd "/tmp/$D/crates/voice/unim-voice-engines/tinyasr" && mkdir .cargo && cargo vendor --locked > .cargo/config.toml)
-tar cJf "$D.tar.xz" -C /tmp "$D"
-gh release upload "v$V" "$D.tar.xz"
+tools/linux-repo/publish.sh vX.Y.Z            # 만들기만. 결과는 build/linux-repo/site
+tools/linux-repo/publish.sh vX.Y.Z --deploy   # 만들고 배포 (공개되는 일이라 승인 뒤에)
 ```
+
+- 색인과 서명만 Cloudflare Worker `unim-linux-repo` 에 올리고 꾸러미는 GitHub 릴리스에서 받게 한다. 그래서 **저장소가 가리키는 릴리스의 자산이 사라지면 업데이트가 깨진다.** 변경 잠금 뒤에 낸 릴리스는 자산을 바꿀 수 없지만 릴리스를 통째로 지우는 것은 막지 않는다.
+- 랜딩 페이지(Worker `unim-landing`)와 따로 배포한다. `/linux/*` 경로만 이 Worker 가 맡는다.
+- 저장소에는 최신 정식 버전만 둔다. 되돌려야 하면 사용자는 `UNIM_VERSION` 으로 고정 설치한다.
+- 배포판 기준선은 릴리스의 `SHA256SUMS-<배포판><버전>` 에서 읽으므로 CI 매트릭스에 더하면 따라온다. 새 Fedora 기준선이 나오기 전까지 그보다 새 Fedora 네 판과 rawhide 는 가장 새 기준선으로 넘긴다(`_redirects`).
+- 서명 열쇠는 gofu 의 `~/.config/unim-repo-signing/`(GNUPGHOME, 지문 `3A00B18EE3314EFE0927DBFDF1E8358946C021CC`)에만 있다. GitHub 에 올리지 않는다. 잃어버리면 새 열쇠로 바꾸고, 등록한 사용자는 모두 `install.sh` 를 다시 실행해야 한다.
+- rpm 파일에는 서명이 없다. `repomd.xml` 의 서명과 그 안의 체크섬으로 검증한다(`gpgcheck=0`, `repo_gpgcheck=1`).
 
 ---
 

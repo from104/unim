@@ -7,7 +7,7 @@
 #   `~` 를 `.` 로 바꿔 저장한다. 매니페스트(SHA256SUMS-*)에는 `~` 인 채 적혀
 #   있어서, install.sh 가 매니페스트의 이름으로 내려받다가 404 를 맞았다.
 #   빌드·업로드는 전부 그린이었다 — 아무도 "올라간 이름"을 본 적이 없었기 때문.
-#   이 스크립트가 그 구멍을 막는다. 릴리스 생성 **직후** 돌린다.
+#   이 스크립트가 그 구멍을 막는다. publish-release.sh 가 초안을 공개하기 전에 돌린다.
 #
 # 사용법: tools/ci/verify-release-assets.sh <태그> <매니페스트> [매니페스트...]
 #   예:   tools/ci/verify-release-assets.sh v0.4.3 debs/SHA256SUMS-ubuntu24.04 ...
@@ -46,6 +46,7 @@ for manifest in "$@"; do
     n=0
     while read -r _hash name; do
         [ -n "${name:-}" ] || continue
+        name=${name#\*}   # sha256sum -b 는 이름 앞에 * 를 붙인다(SHA256SUMS-msi)
         n=$((n + 1))
         if ! printf '%s\n' "$assets" | grep -Fxq "$name"; then
             echo "::error::${mname} 이 가리키는 자산이 없다: ${name}"

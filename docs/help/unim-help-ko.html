@@ -323,10 +323,11 @@ li { margin: 0.35rem 0; }
 <h3 id="user-guide--2-빠른-시작-5분">2. 빠른 시작 (5분)</h3>
 <h4 id="user-guide--21-설치">2.1 설치</h4>
 <blockquote>
-<p><strong>🐧 리눅스</strong> 지원 환경: <strong>Ubuntu 24.04 (noble) 이상 / 동급 Debian, amd64.</strong> 릴리스 <code>.deb</code> 는 noble 기준으로 빌드된다.</p>
+<p><strong>🐧 리눅스</strong> 지원 환경: <strong>Ubuntu 24.04 이상, Debian 13 이상, Fedora 43 이상, RHEL 10 계열(EPEL 필요), amd64.</strong></p>
 </blockquote>
 <h5 id="user-guide--방법-1--자동-설치-스크립트-권장">방법 1 — 자동 설치 스크립트 (권장)</h5>
-<p>한 줄이면 GitHub Releases 의 <code>.deb</code> 전체를 내려받아 <code>apt</code> 로 설치한다. 모든 <code>.deb</code> 를 <strong>SHA256 체크섬으로 검증</strong>하고, <code>mktemp</code> 임시 디렉토리에 격리하며, 외부 런타임 의존성을 자동 해결한다. 검증 실패 시 아무것도 설치하지 않고 중단한다(부분 설치 없음).</p>
+<p>한 줄이면 서명된 UNIM 저장소(<code>unim.atit.dev/linux</code>)를 등록하고 <code>apt</code> 또는 <code>dnf</code> 로 설치한다. 그 뒤 새 버전은 <code>sudo apt upgrade</code>·<code>sudo dnf upgrade</code> 로 함께 올라간다. Ubuntu·Debian 의 배포판 버전을 올린 뒤에는 아래 명령을 한 번 더 실행해 저장소를 새 배포판용으로 바꾼다(Fedora 는 저절로 바뀐다).</p>
+<p>저장소를 쓸 수 없는 배포판, 불변 시스템(<code>rpm-ostree</code>), 버전 고정, <code>--no-repo</code> 옵션에서는 GitHub Releases 의 패키지를 한 번에 내려받아 설치한다. 저장소는 <strong>GPG 서명</strong>으로, 내려받은 패키지는 <strong>SHA256 체크섬</strong>으로 검증하고, 검증 실패 시 아무것도 설치하지 않고 중단한다(부분 설치 없음).</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>특정 버전을 고정하려면:</p>
@@ -338,7 +339,7 @@ less install.sh &amp;&amp; bash install.sh
 </code></pre>
 <h5 id="user-guide--방법-2--releases-수동-다운로드">방법 2 — Releases 수동 다운로드</h5>
 <p><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim*_&lt;버전&gt;-1_{amd64,all}.deb</code> 전부와 <code>SHA256SUMS</code> 를 같은 디렉토리에 받아 검증 후 설치한다.</p>
-<pre><code class="language-bash"># 체크섬 검증 (12개 패키지, 선택 설치인 음성 입력 unim-voice 까지 13개)
+<pre><code class="language-bash"># 체크섬 검증 (13개 패키지, 선택 설치인 음성 입력 unim-voice 까지 14개)
 # --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -1694,13 +1695,13 @@ unim-cli config set korean-layout my
 <h3 id="faq--q9-2-installsh한-줄-설치는-안전한가요">Q9-2. <code>install.sh</code>(한 줄 설치)는 안전한가요?</h3>
 <p><code>curl -fsSL .../install.sh | bash</code> 는 편리하지만 "정체불명 스크립트를 통째로 실행"하는 것이므로 걱정될 수 있다. UNIM 설치 스크립트에는 다음 4가지 안전장치가 있다.</p>
 <ol>
-<li><strong>SHA256 체크섬 검증</strong> — 릴리스에 포함된 <code>SHA256SUMS</code> 를 매니페스트로 삼아 내려받은 모든 <code>.deb</code> 를 검증한다. 하나라도 불일치하면 <strong>설치 단계로 넘어가지 않고 중단</strong>한다(부분 설치 없음).</li>
-<li><strong>임시 디렉토리 격리</strong> — 모든 다운로드는 <code>mktemp</code> 로 만든 임시 디렉토리에 저장되고, 성공/실패/중단 어느 경우든 <code>trap</code> 으로 자동 삭제된다. 시스템에 남는 파일이 없다.</li>
+<li><strong>서명·체크섬 검증</strong> — UNIM 저장소에서 설치할 때는 <code>apt</code>·<code>dnf</code> 가 저장소의 GPG 서명을 검증한다. 저장소 없이 내려받을 때는 릴리스에 포함된 배포판별 <code>SHA256SUMS-*</code> 로 모든 패키지를 검증한다. 하나라도 불일치하면 <strong>설치 단계로 넘어가지 않고 중단</strong>한다(부분 설치 없음).</li>
+<li><strong>임시 디렉토리 격리</strong> — 모든 다운로드는 <code>mktemp</code> 로 만든 임시 디렉토리에 저장되고, 성공/실패/중단 어느 경우든 <code>trap</code> 으로 자동 삭제된다. 패키지 외에 시스템에 남는 것은 저장소 등록 파일(<code>/etc/apt/sources.list.d/unim.sources</code>, 또는 <code>/etc/yum.repos.d/unim.repo</code> 와 공개 열쇠 <code>/etc/pki/rpm-gpg/RPM-GPG-KEY-unim</code>)이며, <code>--no-repo</code> 를 쓰면 이것도 만들지 않는다.</li>
 <li><strong>apt 트랜잭션</strong> — 설치는 <code>dpkg -i</code> 가 아니라 <code>apt install</code> 로 하므로, 외부 런타임 의존성까지 apt 의 원자적 트랜잭션으로 해결된다. 실패 시 부분 설치가 남지 않는다.</li>
 <li><strong>스크립트 전문 공개</strong> — 스크립트는 <a href="https://github.com/from104/unim/blob/main/install.sh">main 브랜치</a>에 그대로 공개돼 있다. 실행 전에 <code>curl ... -o install.sh</code> 로 받아 직접 읽어볼 수 있다.</li>
 </ol>
 <blockquote>
-<p>한계: <code>SHA256SUMS</code> 가 <code>.deb</code> 와 **같은 출처(GitHub Releases)**에 있으므로, 전송 무결성은 보장되지만 출처 인증은 GitHub 의 TLS 신뢰에 의존한다. GPG/minisign 서명은 향후 과제다. 최소 권한을 원하면 방법 2(수동 다운로드)로 각 파일을 직접 검증해 설치하면 된다.</p>
+<p>한계: 저장소의 공개 열쇠는 처음 등록할 때 <code>unim.atit.dev</code> 에서 HTTPS 로 받으므로, 첫 등록은 그 사이트의 TLS 신뢰에 의존한다. 저장소 없이 내려받을 때는 <code>SHA256SUMS-*</code> 가 패키지와 **같은 출처(GitHub Releases)**에 있어 출처 인증을 GitHub 의 TLS 신뢰에 의존한다. 최소 권한을 원하면 방법 2(수동 다운로드)로 각 파일을 직접 검증해 설치하면 된다.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q10-01x에서-020으로-업그레이드-시-주의">Q10. 0.1.x에서 0.2.0으로 업그레이드 시 주의?</h3>

@@ -36,11 +36,13 @@
 ### 2.1 설치
 
 <!-- @platform:linux -->
-> **🐧 리눅스** 지원 환경: **Ubuntu 24.04 (noble) 이상 / 동급 Debian, amd64.** 릴리스 `.deb` 는 noble 기준으로 빌드된다.
+> **🐧 리눅스** 지원 환경: **Ubuntu 24.04 이상, Debian 13 이상, Fedora 43 이상, RHEL 10 계열(EPEL 필요), amd64.**
 
 #### 방법 1 — 자동 설치 스크립트 (권장)
 
-한 줄이면 GitHub Releases 의 `.deb` 전체를 내려받아 `apt` 로 설치한다. 모든 `.deb` 를 **SHA256 체크섬으로 검증**하고, `mktemp` 임시 디렉토리에 격리하며, 외부 런타임 의존성을 자동 해결한다. 검증 실패 시 아무것도 설치하지 않고 중단한다(부분 설치 없음).
+한 줄이면 서명된 UNIM 저장소(`unim.atit.dev/linux`)를 등록하고 `apt` 또는 `dnf` 로 설치한다. 그 뒤 새 버전은 `sudo apt upgrade`·`sudo dnf upgrade` 로 함께 올라간다. Ubuntu·Debian 의 배포판 버전을 올린 뒤에는 아래 명령을 한 번 더 실행해 저장소를 새 배포판용으로 바꾼다(Fedora 는 저절로 바뀐다).
+
+저장소를 쓸 수 없는 배포판, 불변 시스템(`rpm-ostree`), 버전 고정, `--no-repo` 옵션에서는 GitHub Releases 의 패키지를 한 번에 내려받아 설치한다. 저장소는 **GPG 서명**으로, 내려받은 패키지는 **SHA256 체크섬**으로 검증하고, 검증 실패 시 아무것도 설치하지 않고 중단한다(부분 설치 없음).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash

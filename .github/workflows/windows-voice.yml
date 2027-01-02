@@ -90,11 +90,17 @@ jobs:
           echo "SHERPA_ONNX_LIB_DIR=$(cygpath -w "$lib")" >> "$GITHUB_ENV"
 
       - name: cargo build (release, vulkan + dynamic-backends + sherpa)
+        # 함수 이름과 줄 번호를 PDB 로 낸다. exe 에는 들어가지 않는다. 아래 시험도 같은 값이어야 다시 빌드하지 않는다.
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
         run: cargo build --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
 
       # GPL 이라 본체와 링크하지 않는 별도 프로그램. unim-voice.exe 옆에 있어야 엔진 목록에 나온다.
       - name: cargo build (TinyASR engine program)
         shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          CARGO_PROFILE_RELEASE_STRIP: 'false'
         run: |
           set -euo pipefail
           # AppContainer 안에서 돌아 옆 폴더의 CRT DLL 을 못 읽을 수 있다(설치 폴더를 바꾼 경우). 실행 파일에 넣는다.
@@ -132,6 +138,8 @@ jobs:
       # 엔진 크레이트도 함께 시험한다. sherpa-onnx 엔진은 워크스페이스 밖이라 unim-voice 의 sherpa 기능으로 끌어들인다.
       # 기능을 위 빌드와 같게 맞춰 transcribe.cpp 를 다시 빌드하지 않는다.
       - name: Cargo test (unim-voice + unim-asr + engine crates)
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
         run: cargo test --release -p unim-voice -p unim-asr -p unim-voice-api -p unim-voice-ipc -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
 
       - name: Package zip
@@ -203,4 +211,20 @@ jobs:
             unim-voice-windows-probe/*.exe
             unim-voice-windows-probe/*.dll
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+
+      - name: Pack debug symbols (PDB)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory symbols\windows-voice -Force | Out-Null
+          Copy-Item target\release\unim_voice.pdb, target\tinyasr\release\unim_voice_engine_tinyasr.pdb symbols\windows-voice
+          if (Get-ChildItem symbols\windows-voice | Where-Object Length -eq 0) { throw '빈 PDB 가 있다' }
+          Compress-Archive -Path symbols\* -DestinationPath unim-symbols-windows-voice.zip
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: unim-symbols-windows-voice
+          path: unim-symbols-windows-voice.zip
+          if-no-files-found: error
+          retention-days: 30

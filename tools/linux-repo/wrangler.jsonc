@@ -1,0 +1,11 @@
+// unim.atit.dev/linux/*: apt·dnf 저장소의 색인과 서명만 올리는 Worker.
+// 랜딩 페이지(unim-landing)와 따로 배포하므로 서로 덮어쓰지 않는다.
+// 배포는 publish.sh --deploy 가 한다.
+{
+  "name": "unim-linux-repo",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "unim.atit.dev/linux/*", "zone_name": "atit.dev" }],
+  "assets": { "directory": "./public", "html_handling": "none" }
+}

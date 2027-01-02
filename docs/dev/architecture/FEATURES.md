@@ -1,24 +1,6 @@
 # 기존 기능 지도 — 설계 전에 먼저 본다
 
-새 기능·자판·입력 규칙을 설계하기 전에 이 문서에서 겹치는 기존 기능을 찾는다. 이미 있는 것을 다시 만들거나 이미 있는 것과 부딪히는 설계를 막기 위한 목록이다. 경로는 저장소 루트 기준이며, 각 경로를 열어 실제 동작을 확인한 뒤 설계한다. 기능이 생기거나 바뀌면 같은 작업에서 이 문서를 고친다. 「핵심 불변식」·「설계 산출물에 적을 것」을 고치면 루트 `AGENTS.md` 의 같은 절도 함께 고친다(agy 등은 import 를 펼치지 않아 그쪽에 본문을 둔다).
-
-## 핵심 불변식
-
-- **AutoTypeFix 는 기본으로 켜져 있다**(순방향·역방향 모두). 새 키 해석·자판 규칙은 ATF 가 같은 키 입력을 오타로 보고 고쳐 쓸 수 있음을 전제로 설계한다.
-- **기본 설정에서 확정은 음절 단위다.** `commit_unit` 기본 `Smart` 는 `word_mode_apps` 에 든 앱만 단어 모드로 켜는데, 기본 목록이 Linux 는 비어 있고 Windows 는 `winword.exe` 하나다. 단어 단위 preedit 누적을 전제로 한 설계는 대부분의 환경에서 동작하지 않는다(아래 「단어 모드 제약」).
-- **비밀번호·PIN 칸에서는 fail-closed 다.** `ContentPurpose` Password/Pin 이면 영문 강제·토글 차단, surrounding·최근 확정 버퍼·ATF·한자·음성을 막는다. 로그에 사용자 평문을 남기지 않는다(길이·수치·이유 코드만).
-- **C ABI `InputResult` 는 5바이트로 고정이다**(`crates/core/unim-capi/src/lib.rs` 컴파일 단계 assert). 엔진에서 호스트로 새 이벤트를 보내려면 필드를 늘리지 말고 `take_atf_toggle`·`take_hanja_replacement`·`take_popup_action` 같은 별도 꺼내기 메서드을 쓴다.
-- **팝업 렌더러는 셋이다.** Linux `unim-popup-service`(GTK4), GNOME Wayland 의 확장 St 위젯(`crates/linux/unim-gnome-extension/popup_view.js`), Windows `unim-popup-win`. 키 처리·배치 규칙은 코어 `crates/core/unim/src/popup/` 과 `docs/dev/specs/POPUP_SPEC.md`(규칙 변경은 기현님 승인 필요)가 정한다.
-
-## 설계 산출물에 적을 것
-
-설계 문서·계획에 다음을 한 줄씩 적는다.
-
-1. 음절 단위 확정 환경(기본값)에서 어떻게 동작하는가.
-2. AutoTypeFix(기본 켜짐)와 어떻게 상호작용하는가.
-3. 비밀번호 칸에서 어떻게 되는가.
-4. 영향받는 플랫폼·프런트(FEATURES.md 「프런트엔드」 표)와 각각의 지원 여부.
-5. FEATURES.md 「설계 주제별로 먼저 볼 곳」 표에서 재사용하는 기존 기능과, 새로 만드는 이유.
+새 기능·자판·입력 규칙을 설계하기 전에 이 문서에서 겹치는 기존 기능을 찾는다. 이미 있는 것을 다시 만들거나 이미 있는 것과 부딪히는 설계를 막기 위한 목록이다. 경로는 저장소 루트 기준이며, 각 경로를 열어 실제 동작을 확인한 뒤 설계한다. 기능이 생기거나 바뀌면 같은 작업에서 이 문서를 고친다. 핵심 불변식과 설계 점검은 루트 [`AGENTS.md`](../../../AGENTS.md)에 있다.
 
 ## 설계 주제별로 먼저 볼 곳
 
@@ -38,7 +20,7 @@
 | 한자 변환 | 음절 한자, 한자 단어 변환(대상① 최근 확정 버퍼+현재 preedit 의 최장 사전 접미, 대상② 앱 선택 영역, 대상③ 커서 주변 단어), 한자 사용자 사전·즐겨찾기, 출력 형식 | 대상②·③은 조합이 없을 때만 시도하고, 못 찾으면 이모지 팝업으로 넘어간다 | `crates/core/unim/src/hanja/`, `crates/core/unim/src/input_engine/hanja_word.rs`, `crates/core/unim/src/input_engine/hanja_lookup.rs`, `docs/dev/specs/HANJA_WORD_SPEC.md`, `docs/dev/specs/HANJA_USERDICT_SPEC.md` |
 | 약어 뒤 트리거로 정해 둔 글 넣기 (상용구) | 상용구: 약어+`..` 확장, Shift+Backspace 되돌리기, Ctrl+Shift+F8 등록 창, 설정 탭·`unim-cli snippet`. Windows TSF 는 확정된 글을 숨기는 CUAS 문서(카카오톡 등 IMM32 앱)에서 엔진이 기억한 꼬리를 믿고 바꾼다(트리거 간격 250ms·마우스 감시 `caret_guard.rs`·한 줄 500자까지). 표준 `Edit`·WinForms 칸에서는 확장하지 않는다. Linux 는 커서 앞 글을 알려 주지 않는 앱(터미널 등)에서 모르는 앞을 낱말 경계로 보고 확장한다(`set_snippet_trust_silent_app`). 교체는 ATF 와 같은 교체 채널(Wayland 는 바이트 수, IBus 는 DeleteSurroundingText) | 기본 켜짐(등록 항목이 있어야 동작). ATF 보다 우선. 비밀번호 칸과 `unim-imm32`(배포하지 않음)에서는 꺼진다. 저장은 `snippets.toml` | `crates/core/unim/src/snippet.rs`, `crates/core/unim/src/input_engine/snippet_track.rs`, `crates/linux/unim-dbus/src/engine_worker/snippet_host.rs`, `crates/windows/unim-tsf/src/snippet_gate.rs`, `crates/apps/unim-settings/src/snippet_ui.rs`, `crates/apps/unim-cli/src/snippet_cmd.rs`, `docs/dev/architecture/snippet.md` |
 | 특수문자·이모지 | 초성+한자키 특수문자, 이모지 팝업(최근 사용) | | `crates/core/unim/src/special_chars/`, `crates/core/unim/src/emoji/` |
-| 후보 팝업 UI | 렌더러 셋(「핵심 불변식」), 키 처리·배치는 코어 | 명세 변경은 승인 필요 | `crates/core/unim/src/popup/`, `crates/linux/unim-popup-service/`, `crates/linux/unim-gnome-extension/popup_view.js`, `crates/windows/unim-popup-win/`, `docs/dev/specs/POPUP_SPEC.md` |
+| 후보 팝업 UI | 렌더러 셋(`AGENTS.md` 「핵심 불변식」), 키 처리·배치는 코어 | 명세 변경은 승인 필요 | `crates/core/unim/src/popup/`, `crates/linux/unim-popup-service/`, `crates/linux/unim-gnome-extension/popup_view.js`, `crates/windows/unim-popup-win/`, `docs/dev/specs/POPUP_SPEC.md` |
 | 한/영 상태·앱별 동작 | `mode_sharing` Global(기본)/PerApp, 앱별 기본 모드 `app_rules`, 전환 알림·알림음 | Windows Global 은 공유 메모리로 프로세스 간 공유 | `crates/core/unim/src/config.rs`, `crates/core/unim/src/mode_share.rs`, `crates/windows/unim-windows-common/src/mode_share.rs`, `crates/core/unim/src/notify.rs`, `docs/dev/specs/NOTIFY_SPEC.md` |
 | 단축키·전환키 | 전환키(`parse_switch_key`), ATF·음성 조합 단축키(`parse_atf_hotkey`), auto_english 트리거(`is_valid_auto_english_key`)는 문법이 서로 다르다 | 프런트가 특정 키(`RightAlt` 등)를 하드코딩으로 건너뛰지 않는다. 키 판정은 설정을 따른다 | `crates/core/unim/src/input_engine/press_key.rs`, `docs/dev/linux/toggle-key-frontend-config-bypass.md` |
 | 접근성 | `ignore_key_repeat`(자동 반복 억제), `toggle_announce_beep`(전환 알림음 구분). Windows 화면 읽기 프로그램 알림(`NotifyWinEvent`)은 이 설정과 무관하게 항상 보낸다, 고정 키 잔류 마스킹(`sticky_toggle_mask`) | | `crates/core/unim/src/config.rs`, `crates/linux/unim-dbus/src/beep.rs`, `crates/windows/unim-tsf/src/lang_bar.rs`, `crates/core/unim/src/input_engine/press_key.rs` |

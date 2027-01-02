@@ -127,6 +127,9 @@ for tag in "${ORDER[@]}"; do
             if [ -n '$SMOKE' ] && [ '$kind' = deb ]; then apt-get update -qq; fi
             tools/ci/build-${kind}.sh $tag $SMOKE
             cp -f ${kind}s/*.${kind} ${kind}s/SHA256SUMS-$tag /out/
+            # 기호 묶음은 배포본(--fresh)에서만 나온다.
+            rm -f /out/unim-symbols-*
+            cp -f symbols/*.tar.xz /out/ 2>/dev/null || true
         "; then
         pass+=("$tag")
     else

@@ -1,0 +1,118 @@
+name: Release
+
+# vX.Y.Z 태그를 올리면 deb·rpm·MSI 를 모두 빌드하고, 전부 성공했을 때만 릴리스를 만들어 공개한다.
+# 저장소에 릴리스 변경 잠금(immutable releases)이 켜져 있어 공개한 뒤에는 파일을 더하거나 바꿀 수 없다.
+# 그래서 초안에 모두 올리고, 이름과 크기를 대조한 다음 공개한다. 릴리스에 파일을 올리는 곳은 여기 하나다.
+#
+# 태그가 아닌 가지에서 손으로 돌리면 파일을 모으는 데까지만 하고 릴리스는 만들지 않는다(리허설).
+# 공개 전에 실패하면 실패한 잡만 다시 돌리면 된다: gh run rerun <번호> --failed
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deb:
+    uses: ./.github/workflows/linux-deb.yml
+
+  rpm:
+    uses: ./.github/workflows/linux-rpm.yml
+
+  windows:
+    uses: ./.github/workflows/windows-msi.yml
+    secrets: inherit  # SignPath 서명 토큰
+
+  publish:
+    name: Assemble and publish
+    needs: [deb, rpm, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write       # 릴리스 생성
+      id-token: write       # 출처 증명 서명
+      attestations: write   # 출처 증명 저장
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # release-body.sh 의 compare 링크용 전체 이력
+
+      - name: Read version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver=$(grep -E '^version *= *"' Cargo.toml | head -1 | sed -E 's/.*"([0-9.]+)".*/\1/')
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$ver" ]]; then
+            echo "::error::태그($GITHUB_REF_NAME) 와 워크스페이스 버전($ver) 불일치"
+            exit 1
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      # 공개하면 바꿀 수 없으므로, 서명을 쓰도록 설정했으면 서명된 MSI 만 내보낸다.
+      - name: Require the signed MSI when SignPath is configured
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' && !endsWith(needs.windows.outputs.artifact, '-signed')
+        shell: bash
+        run: |
+          echo "::error::서명된 MSI 가 없다. SIGNPATH_* 설정이 다 있는지, 요청이 제때 승인됐는지 보고 실행 전체를 다시 돌린다(gh run rerun <번호>). 실패한 잡만 다시 돌리면 서명 요청을 다시 보내지 않는다."
+          exit 1
+
+      # assemble-release.sh 의 cargo vendor 용.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Download .deb
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unim-deb-${{ steps.ver.outputs.version }}-*
+          path: release
+          merge-multiple: true
+
+      - name: Download .rpm
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unim-rpm-${{ steps.ver.outputs.version }}-*
+          path: release
+          merge-multiple: true
+
+      - name: Download MSI
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.windows.outputs.artifact }}
+          path: release
+
+      - name: Download debug symbols
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unim-symbols-*
+          path: symbols
+          merge-multiple: true
+
+      - name: Assemble release files (tools/ci/assemble-release.sh)
+        shell: bash
+        run: tools/ci/assemble-release.sh "${{ steps.ver.outputs.version }}" release symbols
+
+      - name: Build release body from CHANGELOG
+        shell: bash
+        run: tools/release-body.sh "v${{ steps.ver.outputs.version }}" > "$RUNNER_TEMP/release-body.md"
+
+      # 확인: gh attestation verify <파일> --repo from104/unim
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@v4
+        with:
+          subject-path: release/*
+
+      - name: Create draft, verify, publish (tools/ci/publish-release.sh)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/publish-release.sh "$GITHUB_REF_NAME" release "$RUNNER_TEMP/release-body.md"
