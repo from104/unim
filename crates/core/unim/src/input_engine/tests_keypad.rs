@@ -215,6 +215,48 @@ fn minus_in_the_symbol_popup_removes_only_the_initial() {
 }
 
 #[test]
+fn backspace_in_the_symbol_popup_removes_only_the_initial() {
+    // 호스트는 소비 여부와 바뀐 것을 보고 팝업을 닫고 조합을 지운다. 아무 일도 없었다고 답하면
+    // Windows 에서 팝업이 남고 되돌린 초성이 다음 글쇠에 섞였다(메모장).
+    let off = ModifierState::default();
+    for (keys, left) in [(&[KeyCode::R][..], "|"), (&[KeyCode::R, KeyCode::K, KeyCode::S, KeyCode::T][..], "간|")] {
+        let mut t = T::new("");
+        for &k in keys {
+            t.key(k, off);
+        }
+        t.key(KeyCode::F9, off);
+        assert!(t.0.popup_state().is_some());
+        while t.0.take_popup_action().is_some() {}
+        let r = t.key(KeyCode::Backspace, off);
+        assert!(r.consumed && r.preedit_changed, "{r:?}");
+        assert_eq!(t.shown(), left);
+        assert!(matches!(t.0.take_popup_action(), Some(super::PopupAction::HidePopup)));
+        assert_eq!(t.0.korean_context.has_word_text(), keys.len() > 1);
+    }
+}
+
+#[test]
+fn ctrl_backspace_in_the_symbol_popup_is_left_to_the_app() {
+    let mut t = T::new("");
+    t.key(KeyCode::R, ModifierState::default());
+    t.key(KeyCode::F9, ModifierState::default());
+    let r = t.key(KeyCode::Backspace, ModifierState { control: true, ..Default::default() });
+    assert!(!r.consumed && r.commit_changed, "{r:?}");
+    assert_eq!(t.shown(), "ㄱ|");
+}
+
+#[test]
+fn a_passing_key_that_closes_the_symbol_popup_reports_the_restored_initial() {
+    let off = ModifierState::default();
+    let mut t = T::new("");
+    t.key(KeyCode::R, off);
+    t.key(KeyCode::F9, off);
+    let r = t.key(KeyCode::Delete, off);
+    assert!(!r.consumed && r.commit_changed && r.preedit_changed, "{r:?}");
+    assert_eq!(t.shown(), "ㄱ|");
+}
+
+#[test]
 fn first_key_after_a_sticky_alt_toggle_is_kept() {
     // 고정 키를 켜고 오른쪽 Alt 로 한글로 바꾸면 다음 글쇠에 Alt 비트가 남아 온다.
     let mut c = config("ko_pad_cheonjiin");

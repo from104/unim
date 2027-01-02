@@ -287,9 +287,14 @@ fn run_list_mics() -> Vec<MicEntry> {
 // ── 설정·볼륨 ───────────────────────────────────────────────────────────
 
 fn update_cfg(f: impl FnOnce(&mut unim::config::VoiceConfig)) {
-    let mut cfg = unim::config::Config::load_from_default_path();
-    f(&mut cfg.engine.voice);
-    match cfg.save_to_default_path() {
+    use unim::config::Config;
+    // 읽기부터 저장까지 잠가, 그사이 다른 프로그램이 저장한 값을 덮지 않는다.
+    let saved = Config::lock_default_file(std::time::Duration::from_secs(1)).and_then(|_lock| {
+        let mut cfg = Config::load_from_default_path();
+        f(&mut cfg.engine.voice);
+        cfg.save_to_default_path()
+    });
+    match saved {
         Ok(()) => crate::voice_hub::send_reload_config(),
         Err(e) => logln!("voice_panel: config save failed ({e})"),
     }

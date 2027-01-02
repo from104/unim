@@ -32,7 +32,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Settings app: if you deleted a suppressed word, a user dictionary word, a Hanja user dictionary entry or a text snippet and pressed [Undo], the deleted content was lost when the file could not be written. [Undo] now comes back so you can press it again
 - Settings app: [Undo] could disappear as soon as it appeared after you deleted a text snippet
 - English input on the numeric keypad: typing an abbreviation and `..`, then pressing `0` (space), did not expand the snippet
-- Settings (Linux): when `unim-cli`, the daemon and the settings app saved at the same moment, one of the changes was lost
+- Settings: when the settings app, `unim-cli`, the input method and the voice bar saved at the same moment, one of the changes was lost
+- Windows: pressing the AutoTypeFix shortcut right after another program changed the settings, or saving from the fallback settings window inside the input method, put the changed settings back to their old values
+- Windows: Backspace in the special character popup did not close it, and the initial consonant that was not deleted got mixed in before the next letter
+- AutoTypeFix: with rule-based correction, if you typed Korean, paused for more than 5 seconds and then typed an English word without a space, the text from before the pause was deleted too. Now only that word is corrected, and it is left alone if its first key joined the previous syllable as a final consonant
 
 ## [0.5.3] 2027-01-01
 

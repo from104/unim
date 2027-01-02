@@ -284,6 +284,11 @@ impl HangulInputContext {
         self.pull.text_since_boundary = false;
     }
 
+    /// 이 낱말에 이미 확정된 앞 글자가 있는지.
+    pub(crate) fn has_word_text(&self) -> bool {
+        self.pull.text_since_boundary
+    }
+
     /// 조합기를 거치지 않고 확정된 글자(기호 등)를 알린다.
     pub(super) fn pull_note_text(&mut self) {
         self.pull.text_since_boundary = true;

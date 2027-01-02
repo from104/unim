@@ -177,11 +177,19 @@ impl InputEngine {
 
             PopupKeyResult::NotHandled => {
                 unim_log!("ENGINE", "팝업 미지원 키 {:?} → 팝업 닫고 재처리", keycode);
+                let before_len = self.commit_buffer.len();
                 self.popup_cancel();
+                let restored = self.commit_buffer.len() > before_len;
                 self.key_frame.popup_reprocessed = true;
                 // 키를 다시 처리 (재귀 방지: popup 모드가 이미 해제됨). 외곽 래퍼
                 // (`press_key` — 최근 확정 음절 버퍼 추적)는 1회만 돌도록 inner 를 부른다.
-                self.press_key_inner(keycode, modifier, config)
+                let r = self.press_key_inner(keycode, modifier, config);
+                if restored {
+                    // 앱으로 넘기는 키라도 되돌린 글의 확정과 조합 지우기는 알린다. 알리지 않으면 Windows 가
+                    // 아무 일도 없던 키로 보고 팝업과 조합을 그대로 둔다.
+                    return InputResult { preedit_changed: true, commit_changed: true, ..r };
+                }
+                r
             }
         }
     }

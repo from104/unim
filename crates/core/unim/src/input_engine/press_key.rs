@@ -159,6 +159,7 @@ impl InputEngine {
         self.recent_mark = before_len;
         let was_popup = self.candidate_mode.hanja || self.candidate_mode.special_char || self.is_emoji_popup_active();
         let cat_before = self.input_category;
+        let had_word_text = self.korean_context.has_word_text();
         // pull 경로의 대상③ 소진 표시는 "다음 키 처리"에서 내린다 — 이번 키의 한자 idle
         // 분기만 값을 본다(HANJA_WORD_SPEC §2.4b.3).
         self.sw.exhausted_key = std::mem::take(&mut self.surrounding_state.word_exhausted);
@@ -195,8 +196,23 @@ impl InputEngine {
         self.recent_track_after_key(keycode, modifier, r, before_len, was_popup, cat_before);
         self.surrounding_track_after_key(keycode, modifier, r, before_len, was_popup);
         self.snippet_track_after_key(keycode, modifier, r, before_len, was_popup);
-        if raw_key == KeyCode::KpSubtract && keycode == KeyCode::Backspace && !r.consumed {
-            return self.keypad_backspace_signal(before_len);
+        if keycode != KeyCode::Backspace || r.consumed {
+            return r;
+        }
+        // 팝업을 닫으며 되돌린 글은 아직 앱에 가지 않았다. 확정하고 앱에 지우게 하지 않고 여기서 지운다.
+        // Ctrl+Backspace 같은 단축키는 확정만 하고 앱에 맡긴다.
+        let from_pad = raw_key == KeyCode::KpSubtract;
+        let plain = !(modifier.control || modifier.alt || modifier.super_key);
+        if from_pad || (was_popup && plain) {
+            if let Some(erased) = self.erase_restored_text(before_len) {
+                if !had_word_text && self.commit_buffer.len() <= before_len {
+                    self.korean_context.note_word_boundary();
+                }
+                return erased;
+            }
+            if from_pad {
+                return self.keypad_backspace_signal();
+            }
         }
         r
     }

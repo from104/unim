@@ -185,6 +185,40 @@ pub struct Config {
     pub load_failed: bool,
 }
 
+/// `base` 와 `new` 가 다른 곳만 `target` 에 옮긴다.
+fn overlay_changes(base: &serde_json::Value, new: &serde_json::Value, target: &mut serde_json::Value) {
+    use serde_json::Value::Object;
+    if base == new {
+        return;
+    }
+    let (Object(old), Object(now), Object(out)) = (base, new, &mut *target) else {
+        *target = new.clone();
+        return;
+    };
+    for (key, value) in now {
+        match (old.get(key), out.get_mut(key)) {
+            (Some(before), Some(slot)) => overlay_changes(before, value, slot),
+            (Some(before), None) if before == value => {}
+            _ => {
+                out.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    // 빈 맵은 저장할 때 통째로 빠진다. 비운 맵도 안의 항목만 지워, 그사이 더해진 항목은 남긴다.
+    let empty = Object(serde_json::Map::new());
+    for (key, before) in old.iter().filter(|(k, _)| !now.contains_key(*k)) {
+        if let Some(slot @ Object(_)) = out.get_mut(key)
+            && before.is_object()
+        {
+            overlay_changes(before, &empty, slot);
+            if *slot != empty {
+                continue;
+            }
+        }
+        out.remove(key);
+    }
+}
+
 impl Config {
     /// 새로운 기본 설정을 생성합니다.
     #[must_use]
@@ -513,6 +547,35 @@ impl Config {
         let path = Self::default_config_path()
             .ok_or_else(|| ConfigError::IoError("설정 디렉터리를 찾을 수 없습니다.".to_string()))?;
         crate::atomic_io::lock_for_update(&path, wait).map_err(|e| ConfigError::IoError(e.to_string()))
+    }
+
+    /// 창을 열 때의 설정 `base` 에서 바뀐 항목만 디스크의 최신 설정에 얹어 저장하고, 저장한 설정을 돌려준다.
+    ///
+    /// 오래 열어 두는 설정창이 그사이 다른 프로그램이 바꾼 값을 옛 값으로 덮지 않게 한다. 목록은 통째로 한 항목이다.
+    ///
+    /// # Errors
+    ///
+    /// `wait` 안에 잠그지 못하거나, 지금 파일을 읽거나 쓰지 못하면 `ConfigError` 를 돌려준다.
+    pub fn save_changes_since(&self, base: &Self, wait: std::time::Duration) -> Result<Self, ConfigError> {
+        let _lock = Self::lock_default_file(wait)?;
+        let disk = Self::load_from_default_path();
+        // 한쪽이라도 기본값으로 대신한 것이면 섞지 않는다. 저장이 거부된다.
+        for read in [self, &disk] {
+            if read.load_failed {
+                read.save_to_default_path()?;
+            }
+        }
+        let merged = self.merged_onto(base, &disk)?;
+        merged.save_to_default_path()?;
+        Ok(merged)
+    }
+
+    /// `base` 에서 `self` 로 바뀐 항목만 `disk` 에 얹은 설정.
+    fn merged_onto(&self, base: &Self, disk: &Self) -> Result<Self, ConfigError> {
+        let json = |c: &Self| serde_json::to_value(c).map_err(|e| ConfigError::SerializeError(e.to_string()));
+        let mut merged = json(disk)?;
+        overlay_changes(&json(base)?, &json(self)?, &mut merged);
+        serde_json::from_value(merged).map_err(|e| ConfigError::ParseError(e.to_string()))
     }
 
     /// 설정을 지정된 경로에 저장합니다.

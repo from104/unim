@@ -357,6 +357,20 @@ async fn rules_fix_after_a_pause_deletes_only_the_word() {
     assert_eq!(app.screen(), "뮤process");
 }
 
+/// 쉬었다 친 첫 글쇠가 앞 글자의 받침이 되면 낱말만 떼어 지울 수 없어 고치지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rules_leave_a_word_that_joined_the_text_before_a_pause() {
+    let mut app = App::open(KO, |c| {
+        c.engine.auto_typefix.method = AtfMethod::Rules;
+        c.engine.auto_typefix.reverse_time_window_ms = 500;
+    })
+    .await;
+    app.type_keys("rk").await;
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    app.type_keys("str").await;
+    assert_eq!(app.screen(), "간ㅅㄱ");
+}
+
 /// 짧은 영어 낱말과 글쇠가 겹치는 한글은 그대로 두고, 한글로 읽히지 않는 짧은 영어는 고친다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn short_words() {

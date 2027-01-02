@@ -71,7 +71,7 @@ fn check_reverse_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
     english_layout: &str,
     blacklist: &dyn BlacklistGate,
     user_dict: &dyn UserDictGate,
-    make_sim: impl FnOnce() -> S,
+    make_sim: impl Fn() -> S,
 ) -> AtfOutcome {
     if !config.reverse || buffer.len() < 2 {
         return AtfOutcome::NoMatch;
@@ -126,8 +126,17 @@ fn check_reverse_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
         }
     }
 
+    // 쉬었다 이어 친 낱말이면 확정 글자 수에 쉬기 전 글도 들어 있다. 화면의 글과 맞추어 낱말 몫만 센다.
+    let committed_chars = if buffer.has_expired_keys() {
+        match buffer.committed_part_of(&make_sim().convert(&eng)) {
+            Some(n) => n,
+            None => return AtfOutcome::NoMatch,
+        }
+    } else {
+        buffer.committed_chars
+    };
     // 화면에 있는 글자 수 = committed 한글 음절 + preedit(있으면 1)
-    let screen_chars = u32::try_from(buffer.committed_chars).unwrap_or(u32::MAX) + u32::from(buffer.has_preedit);
+    let screen_chars = u32::try_from(committed_chars).unwrap_or(u32::MAX) + u32::from(buffer.has_preedit);
 
     if screen_chars == 0 {
         return AtfOutcome::NoMatch;
