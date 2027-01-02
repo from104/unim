@@ -24,10 +24,11 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 ### Fixed
 
 - Voice input (Linux): the speech engine in the deb and rpm packages was built without CPU acceleration (AVX2 and the like), so it was very slow without a GPU. The packages now carry computing libraries for each kind of CPU and pick the right one at run time. Older CPUs without AVX2 still work
-
-### Fixed
-
 - On Windows, password fields and the UNIM settings app typed with the Windows layout even when a non-QWERTY English layout (Dvorak, Colemak, one you made yourself and so on) was chosen. Both now use the chosen layout. What you type in a password field is never remembered or logged. The file that does this, `unim_charhook.dll`, is not loaded while you use QWERTY. If the first field you enter after starting an app is a password field, it may still use the Windows layout until you visit another text field
+- GNOME Wayland: clicking a candidate after turning the page of the Hanja or special-character popup entered the one at the same place on the first page. Right-click favorites in the Hanja popup now also apply to the candidate you click
+- Voice input (Linux): the small voice bar appeared even when the voice package (`unim-voice`) was not installed
+- The daemon's `GetConfig` and `GetConfigJson` returned the old value right after you turned numeric keypad input or AutoTypeFix on or off with a shortcut, or changed a setting with `unim-cli`
+- Ahnmatae keyboard guide: the order for tense consonants, the places of the double quotes and typography symbols, and the relation between moachigi and bidirectional combining did not match the actual behavior
 
 ## [0.5.3] 2027-01-01
 

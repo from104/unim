@@ -1,7 +1,7 @@
 // chord_buffer.rs
 //! 안마태 모아치기 — chord 윈도우 버퍼.
 //!
-//! `chord_window_ms > 0` 이고 `bidirectional_combine=true` 인 안마태 자판에서만 활성화.
+//! 모아치기를 지원하는 자판에서 `chord_window_ms > 0` 일 때만 활성화(`bidirectional_combine` 과는 독립).
 //!
 //! ## 동작 원리
 //!

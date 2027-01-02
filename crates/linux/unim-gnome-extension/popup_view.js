@@ -69,7 +69,8 @@ export class PopupView {
         this._rpc = rpc;
         this._kind = -1;
         this._visible = false;
-        this._cols = 1;     // PopupRender layout.cols 추적 (한자 compact/expanded 판별)
+        this._hanjaCompact = true; // 한자 compact 모드인가. 펼침 모드도 마지막 쪽은 cols 가 1 일 수 있어 열 머리로 가른다
+        this._page = 0;     // PopupRender layout.page — 셀 번호를 전체 후보 번호로 바꿀 때 쓴다
         this._outsideClickHandlerId = 0;   // stage captured-event id (외부 클릭 dismiss)
 
         // 루트 컨테이너 (가로 — 좌측 이모지 탭 + 본문 vbox).
@@ -209,7 +210,8 @@ export class PopupView {
     update(payload) {
         const prevKind = this._kind;
         this._kind = payload.kind;
-        this._cols = payload.layout.cols;
+        this._hanjaCompact = payload.kind === KIND_HANJA && payload.colHeaders.length === 0;
+        this._page = payload.layout.page;
 
         const { texts, layout, flags, cells, colHeaders, rowHeaders,
                 tabLabels, activeTabIndex } = payload;
@@ -281,9 +283,9 @@ export class PopupView {
         const colOffset     = tabsColOffset + (hasRowHeaders ? 1 : 0);
         const rowOffset     = hasColHeaders ? 1 : 0;
 
-        // 한자 compact 모드 (cols==1) 는 GTK ListBox `.hanja-list` 와 시각 일치를 위해
+        // 한자 compact 모드는 GTK ListBox `.hanja-list` 와 시각 일치를 위해
         // row_header 클래스를 `hanja-num` 으로 (expanded 의 grid-row-number 와 토큰 다름).
-        const isHanjaCompact = this._kind === KIND_HANJA && cols === 1;
+        const isHanjaCompact = this._hanjaCompact;
         const rowHeaderClass = isHanjaCompact ? 'hanja-num' : 'grid-row-number';
 
         // 이모지 카테고리 탭 (col 0, row rowOffset..rowOffset+N-1).
@@ -396,12 +398,9 @@ export class PopupView {
         btn.connect('clicked', () => {
             try {
                 if (this._kind === KIND_HANJA) {
-                    // column-major idx — daemon resolve_popup_owner 가 처리
-                    const idx = col * 9 + row;
-                    this._rpc.selectHanja(idx);
+                    this._rpc.selectHanja(this._candidateIndex(row, col));
                 } else if (this._kind === KIND_SPECIAL) {
-                    const idx = col * 9 + row;
-                    this._rpc.selectSpecial(idx);
+                    this._rpc.selectSpecial(this._candidateIndex(row, col));
                 } else if (this._kind === KIND_EMOJI) {
                     this._rpc.commitEmoji(text);
                 }
@@ -416,8 +415,7 @@ export class PopupView {
         if (this._kind === KIND_HANJA) {
             btn.connect('button-press-event', (target, event) => {
                 if (event.get_button() === 3) {
-                    const idx = col * 9 + row;
-                    this._rpc.toggleHanjaBookmark(idx);
+                    this._rpc.toggleHanjaBookmark(this._candidateIndex(row, col));
                     this._flashBookmark(target);
                     return Clutter.EVENT_STOP;
                 }
@@ -425,6 +423,16 @@ export class PopupView {
             });
         }
         return btn;
+    }
+
+    /**
+     * 셀 자리 → 전체 후보 번호(데몬은 쪽 안의 번호가 아니라 전체 번호를 받는다).
+     * 쪽 크기는 코어 popup_keys.rs 와 같다: 한자 compact 9, 그 밖(한자 expanded·특수문자) 81.
+     * @private
+     */
+    _candidateIndex(row, col) {
+        const pageSize = this._hanjaCompact ? 9 : 81;
+        return this._page * pageSize + col * 9 + row;
     }
 
     /**

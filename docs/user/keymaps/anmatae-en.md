@@ -14,7 +14,7 @@ The Ahnmatae keyboard (안마태 자판) is a **three-beol (3벌식)** Korean la
 - **Built-in profile name**: `ko_3bul_anmatae`
 - **Where moachigi options live**: User config (`~/.config/unim/config.json` — keys `korean.bidirectional_combine` / `korean.chord_window_ms`). The keymap JSON only carries the `supports_moachigi: true` capability flag.
 
-> **Archaic jamo (옛한글) not supported**: The original Ahnmatae layout placed archaic jamo at positions W/T/G/J/B/N (upper layer). In UNIM these positions are remapped to Korean typography symbols. Archaic jamo input is not supported in v0.3.0 and will be considered in a future release.
+> **Archaic jamo (옛한글) not supported**: The original Ahnmatae layout placed archaic jamo at positions W/T/G/J/B/N (upper layer). In UNIM these positions hold a double consonant, a compound vowel and a double final (W/J/N) and typography symbols (T/G/B). Archaic jamo input is not supported in v0.3.0 and will be considered in a future release.
 
 ---
 
@@ -56,9 +56,9 @@ The Ahnmatae layout fixes each key's phoneme region across four rows.
 ├───┼───┼───┼───┼───┼───┼───┼───┼───┼───┼───┼───┴───┘   │
 │ 「│ ㅆ│ 」│ ※ │ · │ ; │ '│ / │ [ │ ] │ { │ }          │  ← Row 2
 ├───┼───┼───┼───┼───┼───┼───┼───┼───┼───┼───┤            │
-│ ㅃ│ ㅉ│ ㄸ│ ㄲ│ " │ ㅖ│ ㅒ│ ㅢ│ ㅘ│ ㅞ│ " │            │  ← Row 3
+│ ㅃ│ ㅉ│ ㄸ│ ㄲ│ “ │ ㅖ│ ㅒ│ ㅢ│ ㅘ│ ㅞ│ " │            │  ← Row 3
 ├───┼───┼───┼───┼───┼───┼───┼───┼───┼───┴───┘            │
-│ ᆾ│ ᇀ│ ᇁ│ ᆿ│ " │ ᆻ │ ᆬ│ ᆱ│ ᆰ│ ?                     │  ← Row 4
+│ ᆾ│ ᇀ│ ᇁ│ ᆿ│ ” │ ᆻ │ ᆬ│ ᆱ│ ᆰ│ ?                     │  ← Row 4
 └───┴───┴───┴───┴───┴───┴───┴───┴───┴───┘
 ```
 
@@ -72,8 +72,8 @@ The Ahnmatae layout fixes each key's phoneme region across four rows.
 | E | `」` | U+300D | Korean closing bracket (낫표) |
 | R | `※` | U+203B | Reference mark |
 | T | `·` | U+00B7 | Middle dot (Korean punctuation) |
-| G | `"` | U+201D | Right double quotation mark |
-| B | `"` | U+201C | Left double quotation mark |
+| G | `“` | U+201C | Left double quotation mark |
+| B | `”` | U+201D | Right double quotation mark |
 
 #### Double consonants — 5 keys (initial)
 
@@ -90,7 +90,7 @@ The Ahnmatae layout fixes each key's phoneme region across four rows.
 | Key | Lower | Shift output | Codepoint | Notes |
 |-----|-------|--------------|-----------|-------|
 | H | ㅓ | `ㅖ` | U+3156 | ㅕ+ㅣ |
-| J | ㅑ | `ㅒ` | U+3152 | ㅑ+ㅣ |
+| J | ㅏ | `ㅒ` | U+3152 | ㅑ+ㅣ |
 | K | ㅣ | `ㅢ` | U+3162 | ㅡ+ㅣ |
 | L | ㅗ | `ㅘ` | U+3158 | ㅗ+ㅏ |
 | ; | ㅜ | `ㅞ` | U+315E | ㅜ+ㅔ |
@@ -125,17 +125,17 @@ Complex jamo are produced by combining two simpler jamo.
 
 | First | Second | Result |
 |-------|--------|--------|
-| ㄱ | ㄷ | ㄸ |
+| ㄷ | ㄱ | ㄸ |
 | ㄱ | ㅇ | ㄲ |
 | ㄱ | ㅎ | ㅋ |
-| ㄴ | ㅅ | ㅆ |
-| ㄷ | ㅈ | ㅉ |
+| ㅅ | ㄴ | ㅆ |
+| ㅈ | ㄷ | ㅉ |
 | ㄷ | ㅎ | ㅌ |
 | ㅂ | ㅈ | ㅃ |
 | ㅂ | ㅎ | ㅍ |
 | ㅈ | ㅎ | ㅊ |
 
-Example: `ㄱ` + `ㅎ` → `ㅋ` (aspirated), `ㄱ` + `ㄷ` → `ㄸ` (tense/doubled)
+Example: `ㄱ` + `ㅎ` → `ㅋ` (aspirated), `ㄷ` + `ㄱ` → `ㄸ` (tense/doubled)
 
 ### Vowel (Jung) Combinations
 
@@ -182,7 +182,7 @@ Selecting "Ahnmatae Keyboard (2003)" in the settings app automatically reveals t
 Within each region (cho / jung / jong), jamo combination is attempted regardless of input order.
 
 - **ON**: `(ᆯ, ᆨ)` is treated the same as `(ᆨ, ᆯ)` and produces `ᆰ` (ㄺ cluster). You can type the final consonants of "닭" (chicken) as ᆯ → ᆨ without worrying about order.
-- **OFF (default)**: Only the forward direction defined in the combinations table is recognized. Option 2 (chord window) only has meaning when this option is ON.
+- **OFF (default)**: Only the forward direction defined in the combinations table is recognized.
 
 ### Option 2 — Chord Window (ms)
 
@@ -216,7 +216,7 @@ The window is flushed by any of the following:
 
 **Setting to 0** disables chord entirely. Each jamo is processed immediately, identical to standard three-beol behavior. This is the default state.
 
-> **Option 2 only has meaning when Option 1 (Bidirectional Combine) is ON.** When both are OFF (the default), the Ahnmatae layout behaves like a standard three-beol layout.
+> **Option 2 works independently of Option 1 (Bidirectional Combine).** Jamo pressed together within the window combine in any order even when Option 1 is OFF. Option 1 controls reverse-order combination when you type one key at a time. When both are OFF (the default), the Ahnmatae layout behaves like a standard three-beol layout.
 
 ---
 
@@ -225,8 +225,9 @@ The window is flushed by any of the following:
 1. Click the tray icon → open **Settings**
 2. **Keyboard** tab → Korean layout selector → choose **"Ahnmatae Keyboard (2003)"**
 3. The **Moachigi** group appears immediately below the layout selector (both options default OFF)
-4. **Bidirectional Jamo Combine** toggle: enable this first if you want moachigi behavior. Otherwise the layout recognizes only the forward jong order, just like a standard three-beol.
-5. **Chord Window (ms)** slider: drag from 0 (OFF, default) up to 10–200ms to activate chord input. Fast typists: lower (20–30ms). Slower typists: higher (80–150ms). Recommended default is 60ms.
+4. **Moachigi** toggle: turning it on sets the chord window to 60ms and groups jamo pressed together into one syllable.
+5. **Bidirectional Jamo Combine** toggle: also recognizes reverse-order combinations when you type one key at a time. It is independent of moachigi.
+6. **Chord Window (ms)** slider: adjust between 10 and 200ms while moachigi is on. Fast typists: lower (20–30ms). Slower typists: higher (80–150ms). Recommended default is 60ms.
 
 > Switching to a different layout (e.g., 390, 391, QWERTY-style three-beol) automatically hides the Moachigi group. The user-config option values are preserved and re-applied when you switch back to Ahnmatae.
 
@@ -259,12 +260,12 @@ The window is flushed by any of the following:
 
 | Key | Output | Use |
 |-----|--------|-----|
-| Shift+B | `"` | Left double quote |
-| Shift+G | `"` | Right double quote |
-| Shift+N | `'` | Left single quote |
-| Shift+W | `'` | Right single quote |
-| Shift+J | `·` | Middle dot |
-| Shift+T | `…` | Ellipsis |
+| Shift+Q | `「` | Left corner bracket |
+| Shift+E | `」` | Right corner bracket |
+| Shift+R | `※` | Reference mark |
+| Shift+T | `·` | Middle dot |
+| Shift+G | `“` | Left double quote |
+| Shift+B | `”` | Right double quote |
 
 ---
 
@@ -325,7 +326,7 @@ The chord window is capturing `ㄱ` and `ㅎ` together and combining them into `
 
 ### Screen shows nothing while I type (chord in progress)
 
-The preedit (in-progress text) is not shown while the chord window is open. With a 50ms window this is imperceptible in practice. If you raise the slider above 100ms the delay becomes noticeable — this is expected behavior.
+When the jamo pressed together form one syllable, it appears in the preedit (in-progress text) before the chord window closes. Combinations that do not form a syllable appear after the window closes. This is expected behavior.
 
 ### I switched layouts but the Moachigi group is still visible
 
@@ -342,7 +343,7 @@ Escape during a chord discards the entire buffer — all uncommitted jamo are dr
 | Item | Status | Notes |
 |------|--------|-------|
 | Archaic jamo (옛한글) input | **Not supported** | Archaic codepoints trigger `LoadError::ArchaicJamoNotSupported`. Planned post-v0.4.0. |
-| Preedit display during chord | **Not supported** | Screen is silent while chord window is open. Imperceptible at 50ms default. |
+| Preedit display during chord | Partial | Only combinations that form one syllable appear before the window closes. |
 | Variant layouts (e.g., Sinsebeolsik-M) | **Not built-in** | Only the 2003 standard Ahnmatae layout is included. Variants can be provided as user-defined layout JSON files. |
 | Maximum jamo per chord | 8 | Immediate flush at 8 jamo. |
 

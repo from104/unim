@@ -301,7 +301,7 @@ Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
 
 | 설정 | 형 · 기본 | CLI·D-Bus 키 | 의미 |
 |---|---|---|---|
-| `engine.voice.bar_visible` | bool · true | `voice-bar-visible` · `voice_bar_visible` | 화면에 늘 떠 있는 **작은 막대**를 띄울지. false 면 작은 막대는 안 뜨고, 듣는 동안의 큰 막대만 뜬다 |
+| `engine.voice.bar_visible` | bool · true | `voice-bar-visible` · `voice_bar_visible` | 화면에 늘 떠 있는 **작은 막대**를 띄울지. false 면 작은 막대는 안 뜨고, 듣는 동안의 큰 막대만 뜬다. Linux 에서는 true 여도 `unim-voice` 가 떠 있지 않고 D-Bus 로 띄울 수도 없으면(꾸러미 미설치) 안 뜬다 |
 | `engine.voice.beep` | bool · true | `voice-beep` · `voice_beep` | 음성 입력을 켜고 끌 때 신호음. false 면 `unim_dbus::beep::announce_voice` 를 부르지 않는다 |
 | `engine.voice.microphone` | 문자열 · 빈 값 | `voice-microphone` · `voice_microphone` | 받아쓸 마이크의 PipeWire·Pulse 소스 이름. 빈 값 = 시스템 기본 |
 

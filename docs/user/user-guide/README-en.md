@@ -676,7 +676,6 @@ Here is everything the mouse can do in the popup.
 
 <!-- @platform:linux -->
 - **Right-click on a Hanja candidate**: toggles its ★ bookmark, the same as Space on the keyboard.
-- ⚠️ On GNOME Wayland, clicking a candidate from the second page on selects the one at the same place on the first page (a known defect in 0.5.3). Use the keyboard from the second page on.
 - In the special-character and emoji popups, right-click has no function.
 <!-- @endplatform -->
 <!-- @platform:windows -->

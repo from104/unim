@@ -45,6 +45,24 @@ export function voiceToggle() {
         });
 }
 
+/**
+ * unim-voice 를 D-Bus 로 띄울 수 있는지(꾸러미가 깔려 있는지) 묻는다. 깨우지 않는다.
+ * @param {function(boolean)} done - 묻지 못하면 참을 준다(있는데 숨기는 쪽이 더 나쁘다)
+ */
+export function queryVoiceActivatable(done) {
+    Gio.DBus.session.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+        'ListActivatableNames', null, GLib.VariantType.new('(as)'),
+        Gio.DBusCallFlags.NONE, 3000, null, (conn, res) => {
+            let found = true;
+            try {
+                [found] = conn.call_finish(res).deep_unpack().map((names) => names.includes(VOICE_NAME));
+            } catch (e) {
+                unimLog('VOICE', `ListActivatableNames 실패: ${e.message}`);
+            }
+            done(found);
+        });
+}
+
 export class VoiceSettings {
     /** @param {function()} onChanged - 값이 바뀌었을 때(읽기·신호) */
     constructor(onChanged) {

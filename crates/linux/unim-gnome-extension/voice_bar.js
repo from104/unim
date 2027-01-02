@@ -21,7 +21,7 @@
  * 팝업과 같은 분기(POPUP_SPEC §12.3). 모양·글·색을 바꾸면 그쪽도 함께 바꾼다.
  *
  * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized, ModelMissing}` 를 구독한다.
- * 작은 막대(마이크+톱니)는 idle 때 늘 떠 있고, 그 밖 상태에선 큰 막대가 같은 중심에서 커진다.
+ * 작은 막대(마이크+톱니)는 unim-voice 가 설치돼 있으면 idle 때 늘 떠 있고, 그 밖 상태에선 큰 막대가 같은 중심에서 커진다.
  * 끌어서 옮기면 중심 좌표를 gsettings(voice-bar-x/y)에 기억한다.
  * **키 포커스를 가져가지 않는다**(can_focus false·key focus 불변·stage grab 없음 — 누른 동안 global.get_pointer() 폴링으로 끌기·뗌을 판단) — 막대가 포커스를
  * 뺏으면 데몬의 포커스 게이트가 음성 글 커밋을 거부한다. unim-voice 가 죽으면(이름 소실) 막대를 숨긴다.
@@ -37,7 +37,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import { unimLog } from './logging.js';
 import { attachPointer, cancelPointerGesture } from './voice_pointer.js';
-import { VoiceSettings, voiceToggle } from './voice_settings.js';
+import { VoiceSettings, voiceToggle, queryVoiceActivatable } from './voice_settings.js';
 import { VoicePanel } from './voice_panel.js';
 
 const VOICE_NAME = 'org.atit.unim.Voice';
@@ -93,6 +93,9 @@ export class VoiceBar {
         this._sub = null;
         this._signalId = 0;
         this._watchId = 0;
+        this._activatableSigId = 0;
+        this._voiceFacts = { running: false, activatable: false };
+        this._installed = false;
         this._targetSigId = 0;
         this._imWatchId = 0;
         /** 받아쓴 글을 넣을 칸이 있는가 — 거짓이면 작은 막대 마이크를 사선·붉은색으로 그리고 켜지 않는다.
@@ -164,7 +167,16 @@ export class VoiceBar {
             (_c, _sender, _path, _iface, signal, params) => this._onSignal(signal, params));
         this._watchId = Gio.bus_watch_name(
             Gio.BusType.SESSION, VOICE_NAME, Gio.BusNameWatcherFlags.NONE,
-            null, () => this._onState('idle'));
+            () => this._setInstalled({ running: true }),
+            () => {
+                this._onState('idle');
+                this._setInstalled({ running: false });
+            });
+        // 꾸러미를 깔거나 지우면 버스가 알린다(지원하지 않는 버스면 다음 로그인 때 바뀐다).
+        this._activatableSigId = Gio.DBus.session.signal_subscribe(
+            'org.freedesktop.DBus', 'org.freedesktop.DBus', 'ActivatableServicesChanged',
+            '/org/freedesktop/DBus', null, Gio.DBusSignalFlags.NONE, () => this._checkInstalled());
+        this._checkInstalled();
         this._targetSigId = Gio.DBus.session.signal_subscribe(
             null, IM_IFACE, 'InputTargetChanged', IM_PATH, null, Gio.DBusSignalFlags.NONE,
             (_c, _sender, _path, _iface, _signal, params) => this._setTargetReady(params.deep_unpack()[0]));
@@ -437,10 +449,25 @@ export class VoiceBar {
         if (this._bar && this._state === 'idle' && !this._result) this._renderMini();
     }
 
-    /** 꺼짐 상태의 작은 막대: bar_visible 이 참이고 설정을 읽은 뒤에만 보인다. */
+    _checkInstalled() {
+        queryVoiceActivatable((activatable) => this._setInstalled({ activatable }));
+    }
+
+    /** unim-voice 가 떠 있지도, 띄울 수도 없으면 작은 막대를 띄우지 않는다 — 눌러도 켤 것이 없다. */
+    _setInstalled(change) {
+        if (!this._bar) return;
+        Object.assign(this._voiceFacts, change);
+        const installed = this._voiceFacts.running || this._voiceFacts.activatable;
+        if (this._installed === installed) return;
+        this._installed = installed;
+        unimLog('VOICE', `unim-voice 설치됨=${installed}`);
+        if (this._state === 'idle' && !this._result) this._renderMini();
+    }
+
+    /** 꺼짐 상태의 작은 막대: unim-voice 가 있고, bar_visible 이 참이고, 설정을 읽은 뒤에만 보인다. */
     _renderMini() {
         if (!this._mini) return;
-        if (this._settingsLoaded && this._vs.barVisible) {
+        if (this._installed && this._settingsLoaded && this._vs.barVisible) {
             this._mini.show();
             this._place();
         } else {
@@ -571,6 +598,12 @@ export class VoiceBar {
             Gio.bus_unwatch_name(this._watchId);
             this._watchId = 0;
         }
+        if (this._activatableSigId) {
+            Gio.DBus.session.signal_unsubscribe(this._activatableSigId);
+            this._activatableSigId = 0;
+        }
+        this._voiceFacts = { running: false, activatable: false };
+        this._installed = false;
         if (this._targetSigId) {
             Gio.DBus.session.signal_unsubscribe(this._targetSigId);
             this._targetSigId = 0;
