@@ -163,6 +163,9 @@ jobs:
         # C 런타임: TSF DLL 은 임의의 앱 프로세스에 올라가므로 정적으로 링크한다. 팝업·CLI 도 순수
         # Rust 라 같이 묶는다. Slint 앱 넷의 본체(unim_gui.dll)는 Skia 의 미리 빌드된 정적 런타임 판이 없어 동적으로 두고
         # MSI 가 런타임 DLL 을 함께 담는다(unim.wxs 의 Crt* 컴포넌트).
+        # 한자 사전은 바이너리에 넣지 않고(unim/hanja-file) 펼친 파일로 적는다(crates/core/unim/build.rs).
+        env:
+          UNIM_HANJA_OUT: ${{ github.workspace }}/target/${{ env.WIN_TARGET }}/dist/hanja-1.dat
         run: |
           cargo build --profile dist --target ${{ env.WIN_TARGET }} `
             -p unim-gui `
@@ -170,7 +173,7 @@ jobs:
             -p unim-typing-practice `
             -p unim-osk `
             -p unim-keymap-studio `
-            --features "unim-settings/shared,unim-typing-practice/shared,unim-osk/shared,unim-keymap-studio/shared" `
+            --features "unim/hanja-file,unim-settings/shared,unim-typing-practice/shared,unim-osk/shared,unim-keymap-studio/shared" `
             --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:RUSTFLAGS = "$env:RUSTFLAGS -Ctarget-feature=+crt-static".Trim()
@@ -180,6 +183,7 @@ jobs:
             -p unim-popup-win `
             -p unim-cli `
             -p unim-imm32 `
+            --features unim/hanja-file `
             --locked
 
       - name: cargo build (dist, 32-bit payloads — SysWOW64)
@@ -194,7 +198,7 @@ jobs:
           RUSTFLAGS: ${{ env.RUSTFLAGS }} -Ctarget-feature=+crt-static
         run: |
           call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul
-          cargo build --profile dist --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf -p unim-charhook --locked
+          cargo build --profile dist --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf -p unim-charhook --features unim/hanja-file --locked
           if errorlevel 1 exit /b 1
 
       - name: Rename IMM32 DLL → IME (both bitnesses)
@@ -216,7 +220,7 @@ jobs:
           out32="target/i686-pc-windows-msvc/dist"
           missing=0
 
-          for f in unim_tsf.dll unim_charhook.dll unim_gui.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
+          for f in hanja-1.dat unim_tsf.dll unim_charhook.dll unim_gui.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1
@@ -255,6 +259,7 @@ jobs:
         with:
           name: unim-x64-binaries
           path: |
+            target/${{ env.WIN_TARGET }}/dist/hanja-1.dat
             target/${{ env.WIN_TARGET }}/dist/unim_tsf.dll
             target/${{ env.WIN_TARGET }}/dist/unim_charhook.dll
             target/${{ env.WIN_TARGET }}/dist/unim_gui.dll

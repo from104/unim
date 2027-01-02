@@ -6288,6 +6288,7 @@ dependencies = [
  "dirs",
  "jiff",
  "libc",
+ "memmap2",
  "miniz_oxide",
  "serde",
  "serde_json",

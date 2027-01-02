@@ -32,11 +32,14 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+# 펼친 한자 사전 파일을 앱마다 복사하지 않고 메모리에 얹는다.
+memmap2 = "0.9"
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
 ] }
 
 [lib]

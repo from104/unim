@@ -87,6 +87,7 @@ $EXPECTED_FILES = @(
     @{ Rel = 'unim_charhook32.dll';                Comp = 'UnimCharhookDll32'   },
     @{ Rel = 'register-tsf.bat';                   Comp = 'RegisterScripts'     },
     @{ Rel = 'unregister-tsf.bat';                 Comp = 'RegisterScripts'     },
+    @{ Rel = 'hanja-1.dat';                        Comp = 'HanjaDictionary'     },
     @{ Rel = 'unim_gui.dll';                       Comp = 'UnimGuiDll'          },
     @{ Rel = 'unim-settings.exe';                  Comp = 'UnimTsfSettingsExe'  },
     @{ Rel = 'unim-typing-practice.exe';           Comp = 'UnimTypingPracticeExe' },
