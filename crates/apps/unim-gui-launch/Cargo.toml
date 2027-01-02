@@ -9,7 +9,8 @@ repository.workspace = true
 authors.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-libc = { workspace = true, default-features = false }
+# 워크스페이스 선언을 물려받으면서 default-features 를 끄는 것은 오래된 cargo(EL10)가 거절한다.
+libc = { version = "0.2", default-features = false }
 
 [lints]
 workspace = true
