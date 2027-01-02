@@ -151,7 +151,7 @@ vi/vim 명령 모드 진입(`Esc`), CLI 도구의 슬래시 명령(`/`) 등을
 ### 3.13 음성 입력 토글 단축키 (Linux·Windows)
 
 단축키 하나로 음성 입력(`org.atit.unim.Voice` 서비스)을 켜고 끈다. 설정
-`engine.voice.toggle_keys`(`Vec<String>`, **기본값은 모든 플랫폼 `["Ctrl+Shift+Insert"]`**(2026-12-12 Linux 도 Windows 와 통일, `crates/unim/src/config.rs`), CLI/D-Bus 키
+`engine.voice.toggle_keys`(`Vec<String>`, **기본값은 모든 플랫폼 `["Ctrl+Shift+Insert"]`**(2026-12-12 Linux 도 Windows 와 통일, `crates/core/unim/src/config.rs`), CLI/D-Bus 키
 `voice_toggle_keys`, GUI 「음성 입력」 페이지). 표기·**수정자 정확 일치** 규약은 §3.12
 ATF 토글 단축키와 같다(`InputEngine::parse_atf_hotkey` 공유 — Enter 의 정식 이름은 `Enter`,
 `Return` 아님. 수정자는 정확 일치라 Ctrl+Shift+Insert 만 매칭하고
@@ -182,7 +182,7 @@ Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert �
   ② 비밀번호 칸이 아닐 것(크로미엄 비밀번호 칸 포함 — 거절 사유 `password`), ③ 포그라운드 창이 마지막
   focus 의 창일 것, ④ 그 창의 소유 프로세스가 focus 연결의 pid 와 같을 것(UWP 프레임 호스트
   `ApplicationFrameHost.exe` 만 예외), ⑤ 글자 수가 4096 이하일 것(`MAX_COMMIT_CHARS`, 초과는 `edit_failed`).
-  기본 토글 키는 Windows 가 `Ctrl+Shift+Insert`(`crates/unim/src/config.rs` 의 플랫폼 분기 — Win 조합은 셸이,
+  기본 토글 키는 Windows 가 `Ctrl+Shift+Insert`(`crates/core/unim/src/config.rs` 의 플랫폼 분기 — Win 조합은 셸이,
   Ctrl+Alt+글자는 Word 단축키가 쓰므로 피했다), Linux 도 같은 `Ctrl+Shift+Insert` 로 통일했다(2026-12-12). Windows 의 토글은 엔진이 아니라 `unim-voice` 의 전역 `RegisterHotKey` 가 맡는다 — TSF 는 `voice_commit::setup_engine` 에서 `set_voice_hotkeys`(키 중단 설정 반영) 뒤 곧바로 `clear_voice_hotkeys` 를 불러, 엔진이 토글 조합을 소비하지 않게 한다. 마이크가 Windows 개인 정보 설정으로
   막혀 있으면 음성 막대가 안내를 띄우고 누르면 `ms-settings:privacy-microphone` 을 연다.
   **듣는 중 포커스 이동 멈춤**(듣는 중에는 `key_interrupt = stop` 일 때, 처리 중에는 늘 — Linux 와 같은 규칙): 허브 혼자 판정한다
@@ -590,7 +590,7 @@ ON-THE-SPOT(`PREEDIT_CALLBACKS`) 클라이언트는 한 키에 대한 응답을 
   클라이언트가 세션을 닫는다(그래서 **commit 전 `clear_preedit()` 호출 금지**는
   여전히 유효하다). 사이클은 focus-out / reset 에서 닫는다.
 
-구현: `crates/unim-frontends/xim/src/handler.rs` 의 `commit_then_preedit()` 와,
+구현: `crates/linux/unim-frontends/xim/src/handler.rs` 의 `commit_then_preedit()` 와,
 `crates/third_party/xim` 포크가 추가한 `preedit_clear_keep_session()`.
 검증: `tools/tests/unim-test-xim`(ON-THE-SPOT) · `tools/tests/unim-test-gtk3`(GTK XIM,
 Obsidian 과 같은 경로) · `xterm`(OVER-THE-SPOT 회귀 없음).
@@ -660,7 +660,7 @@ Obsidian 과 같은 경로) · `xterm`(OVER-THE-SPOT 회귀 없음).
 
 ### 8.6 팝업 키 처리 위임 (PopupState 통합)
 
-팝업이 활성화된 상태에서의 **키 처리**(렌더링 아님)는 `PopupState`(Rust `crates/unim/src/popup/`)에 위임.
+팝업이 활성화된 상태에서의 **키 처리**(렌더링 아님)는 `PopupState`(Rust `crates/core/unim/src/popup/`)에 위임.
 0.3.0+ 에서 팝업의 **시각적 렌더링**은 프런트엔드가 아니라 `unim-popup-service`(또는 GNOME
 extension `popup_view.js`)가 전담한다(§4.0). 아래 위임은 어디까지나 keysym → PopupKeyResult
 변환·라우팅 책임이며, 프런트엔드가 PopupState로 픽셀을 그리지는 않는다:
@@ -731,7 +731,7 @@ extension `popup_view.js`)가 전담한다(§4.0). 아래 위임은 어디까지
 
 자동 오타 교정을 특정 ASCII 입력에만 적용하지 않게 하는 사용자 사전.
 데이터 구조/파일 스키마/상태 머신의 **원본 기술**은
-[`crates/unim/src/SPEC.md §8A`](../../../crates/unim/src/SPEC.md#8a-autotypefix-억제-사전-blacklist)에 있다.
+[`crates/core/unim/src/SPEC.md §8A`](../../../crates/core/unim/src/SPEC.md#8a-autotypefix-억제-사전-blacklist)에 있다.
 본 절은 IME(프론트엔드+데몬) 관점에서 관측자가 어떤 키를 언제 기록하는지만 정의한다.
 
 ### 9.1 롤백 관측 — Pending Flag
@@ -766,10 +766,10 @@ Blacklist에 Tentative로 추가되며 **그 재시도도 함께 억제**된다.
 
 ### 9.3 설정 원본 참조
 
-- 파일 스키마·상태 머신: `crates/unim/src/SPEC.md §8A`
-- 설정 필드 범위: `crates/unim/src/SPEC.md §3.1.1 AutoTypeFixConfig`
-- CLI 설정 키: `crates/unim-cli/SPEC.md §2.3` (`unim-cli config` 서브커맨드)
-- DBus 설정 키 매핑: `crates/unim-dbus/SPEC.md §5.4`
+- 파일 스키마·상태 머신: `crates/core/unim/src/SPEC.md §8A`
+- 설정 필드 범위: `crates/core/unim/src/SPEC.md §3.1.1 AutoTypeFixConfig`
+- CLI 설정 키: `crates/apps/unim-cli/SPEC.md §2.3` (`unim-cli config` 서브커맨드)
+- DBus 설정 키 매핑: `crates/linux/unim-dbus/SPEC.md §5.4`
 
 ### 9.4 비밀번호 필드 AND-게이트
 

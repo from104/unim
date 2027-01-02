@@ -48,7 +48,7 @@
 
 ### 2.1 데몬 측 — 새 D-Bus 메서드 (unim-dbus)
 
-기존 `commit_emoji` (`crates/unim-dbus/src/service.rs:1895`, `org.atit.unim.InputMethod`)가 이미 같은 일을 한다.
+기존 `commit_emoji` (`crates/linux/unim-dbus/src/service.rs:1895`, `org.atit.unim.InputMethod`)가 이미 같은 일을 한다.
 - 마지막 포커스 컨텍스트로 `CommitText` 시그널을 redirect한다.
 - 캐시가 비면 경고만 남기고 no-op이다.
 이 로직을 **공통 헬퍼로 추출**하고 새 메서드를 추가한다.
@@ -60,10 +60,10 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
 ```
 
 필수 조건:
-1. **비밀번호 게이트**: 대상 컨텍스트의 `ContentPurpose::should_block_hangul()` (Password·Pin, `crates/unim/src/config.rs:356`)이 참이면 커밋을 거부하고 `false`를 반환한다. 음성 결과가 비밀번호 칸에 들어가면 안 된다.
+1. **비밀번호 게이트**: 대상 컨텍스트의 `ContentPurpose::should_block_hangul()` (Password·Pin, `crates/core/unim/src/config.rs:356`)이 참이면 커밋을 거부하고 `false`를 반환한다. 음성 결과가 비밀번호 칸에 들어가면 안 된다.
 2. **preedit 정리**: 조합 중인 글자가 있으면 먼저 확정(flush)하거나 비운 뒤 커밋한다. `engine_worker.rs` 의 기존 커밋 경로(~1124행)를 참고해서 순서가 꼬이지 않게 한다.
 3. emoji MRU 갱신 같은 이모지 전용 부수효과는 공통 헬퍼에서 뺀다.
-4. `crates/unim-dbus/src/client.rs` 의 클라이언트 트레잇에도 같은 메서드를 추가한다. `crates/unim-dbus/tests/p2p/` 에 테스트를 넣는다:
+4. `crates/linux/unim-dbus/src/client.rs` 의 클라이언트 트레잇에도 같은 메서드를 추가한다. `crates/linux/unim-dbus/tests/p2p/` 에 테스트를 넣는다:
    - 컨텍스트 없음 → false
    - Password 컨텍스트 → false
    - Normal 컨텍스트 → CommitText 시그널 1회
@@ -72,7 +72,7 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
 
 ### 2.2 unim-voice (새 워크스페이스 멤버)
 
-- 위치: `crates/unim-voice/` (Cargo workspace members에 추가). 바이너리 `unim-voice`.
+- 위치: `crates/voice/unim-voice/` (Cargo workspace members에 추가). 바이너리 `unim-voice`.
 - 의존성:
   - `transcribe-cpp = { version = "0.4", default-features = false, features = ["vulkan"] }`. macOS용 metal 기본 feature는 끈다.
   - `zbus`: 기존 워크스페이스 버전을 따른다.

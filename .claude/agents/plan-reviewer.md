@@ -25,7 +25,7 @@ planner 산출물을 **구현 착수 전**에 검증한다. 가정·영향 범�
 
 ### 2. 5지점 동기화 누락 (Config 관련 plan만)
 [feedback_config_3way_sync.md] 및 AGENTS.md "Settings 6곳 동기화" 원칙에 따라:
-- `crates/unim/src/config.rs` 필드·serde·기본값
+- `crates/core/unim/src/config.rs` 필드·serde·기본값
 - `unim-cli` ConfigKey enum + show/set 분기
 - `locales/{ko,en}.yml` (CLI · GUI 라벨·툴팁)
 - `unim-dbus` GetConfig/SetConfig·ConfigChanged signal

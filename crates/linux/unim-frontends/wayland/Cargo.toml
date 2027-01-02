@@ -1,0 +1,29 @@
+[package]
+name = "unim-wayland"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "UNIM Wayland Input Method Frontend"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "unim-wayland"
+path = "src/main.rs"
+
+[dependencies]
+unim = { path = "../../../core/unim" }
+unim-dbus = { path = "../../unim-dbus" }
+wayland-client.workspace = true
+wayland-protocols = { version = "0.32", features = ["staging", "unstable", "client"] }
+wayland-protocols-misc = { workspace = true, features = ["client"] }
+xkbcommon = { version = "0.8", features = ["wayland"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
+zbus = { workspace = true, features = ["tokio"] }
+mio = { version = "1", features = ["os-poll"] }
+nix = { version = "0.29", features = ["time", "fs", "mman", "signal"] }
+futures-util.workspace = true
+
+[lints]
+workspace = true

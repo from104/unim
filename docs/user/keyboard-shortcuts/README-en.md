@@ -210,9 +210,9 @@ needed). For usage details see
 - Future actions follow the same `unim-cli trigger <action>` pattern and can be registered the same way.
 
 Related docs:
-- [`crates/unim-cli/SPEC.md`](../../../crates/unim-cli/SPEC.md) — CLI specification
-- [`crates/unim-daemon/SPEC.md`](../../../crates/unim-daemon/SPEC.md) — daemon DBus interface
-- [`crates/unim-gnome-extension/SPEC.md`](../../../crates/unim-gnome-extension/SPEC.md) — GNOME extension shortcut handling
+- [`crates/apps/unim-cli/SPEC.md`](../../../crates/apps/unim-cli/SPEC.md) — CLI specification
+- [`crates/linux/unim-daemon/SPEC.md`](../../../crates/linux/unim-daemon/SPEC.md) — daemon DBus interface
+- [`crates/linux/unim-gnome-extension/SPEC.md`](../../../crates/linux/unim-gnome-extension/SPEC.md) — GNOME extension shortcut handling
 <!-- @endplatform -->
 <!-- @platform:windows -->
 ## Windows — shortcuts UNIM intercepts directly

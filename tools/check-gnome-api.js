@@ -21,7 +21,7 @@
 const GLib = imports.gi.GLib;
 const Gio  = imports.gi.Gio;
 
-const EXT_DIR = ARGV[0] || 'crates/unim-gnome-extension';
+const EXT_DIR = ARGV[0] || 'crates/linux/unim-gnome-extension';
 
 // 확장이 실제로 import 하는 GI 네임스페이스만 검사한다. Adw·Gtk 는 prefs.js
 // 전용이라 셸 프로세스가 아닌 별도 프로세스에서 도는데, 그쪽은 일반 GTK 앱과

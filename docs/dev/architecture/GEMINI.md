@@ -15,10 +15,10 @@
 
 # Development Conventions
 
-* The core logic is isolated in the root `crates/unim/src/` directory. Any changes to the fundamental input logic should be made there.
+* The core logic is isolated in the root `crates/core/unim/src/` directory. Any changes to the fundamental input logic should be made there.
 * The GNOME extension communicates with the Rust engine by executing the `unim-cli` binary as a subprocess. This provides a stable and sandbox-friendly integration.
 * The `Makefile` is the source of truth for the standard build and installation process.
-* **Debian Versioning**: The package version (e.g., `0.0.1`) follows the version in the `crates/unim/src/` crate. If only packaging files (`packaging/debian/*`) change, increment the revision only (e.g., `0.0.1-1` → `0.0.1-2`).
+* **Debian Versioning**: The package version (e.g., `0.0.1`) follows the version in the `crates/core/unim/src/` crate. If only packaging files (`packaging/debian/*`) change, increment the revision only (e.g., `0.0.1-1` → `0.0.1-2`).
 * **문서 작성 언어**: Walkthrough, 계획(Implementation Plan), 작업 목록(Task) 등 문서는 **한글로 작성**합니다.
 * **⚠️ Zero Tolerance (경고·테스트 실패 절대 불허)**:
   - `cargo build --workspace`에서 **경고(warning) 0개**를 유지해야 합니다. 단 1개의 경고도 허용하지 않습니다.
@@ -33,7 +33,7 @@
 
 ## 개요
 
-UNIM의 설정 항목(`crates/unim/src/config.rs`)이 변경될 때는 **모든 관련 컴포넌트에 동일한 설정이 반영**되어야 합니다.
+UNIM의 설정 항목(`crates/core/unim/src/config.rs`)이 변경될 때는 **모든 관련 컴포넌트에 동일한 설정이 반영**되어야 합니다.
 Phase 1~7 설정 개편(2026-04) 이후 일반 설정은 `~/.config/unim/config.json` 단일 소스이며,
 GSettings(gschema)는 **GNOME Shell 의존 키만** 남겨졌습니다(18→6키). 일반 사용자 설정은 GTK GUI
 (`unim-gui-gtk --settings`)가 유일한 창구이고, Qt 트레이·GNOME Extension `prefs.js`는 이 GUI로 리다이렉트합니다.
@@ -42,28 +42,28 @@ GSettings(gschema)는 **GNOME Shell 의존 키만** 남겨졌습니다(18→6키
 
 | 컴포넌트 | 파일 위치 | 역할 |
 | -------- | --------- | ---- |
-| **설정 코어** | `crates/unim/src/config.rs`·`crates/unim/src/config/*.rs` | 설정 구조체 및 직렬화 정의 (Source of Truth) |
-| **unim-cli (CLI)** | `crates/unim-cli/src/config/registry.rs` | 설정 키 표 `KEYS`(이름·받는 값·읽기·쓰기 한 줄) |
-| **로케일** | `crates/unim-cli/locales/app.yml` | CLI 문구 (키마다 ko·en 나란히) |
-| **unim-dbus** | `crates/unim-dbus/src/config_kv.rs` | key-기반 레거시 `get_config`/`set_config` 디스패치. YAML/JSON 엔드포인트는 serde로 전체 구조체를 자동 처리하므로 신규 필드는 자동 반영됨 |
+| **설정 코어** | `crates/core/unim/src/config.rs`·`crates/core/unim/src/config/*.rs` | 설정 구조체 및 직렬화 정의 (Source of Truth) |
+| **unim-cli (CLI)** | `crates/apps/unim-cli/src/config/registry.rs` | 설정 키 표 `KEYS`(이름·받는 값·읽기·쓰기 한 줄) |
+| **로케일** | `crates/apps/unim-cli/locales/app.yml` | CLI 문구 (키마다 ko·en 나란히) |
+| **unim-dbus** | `crates/linux/unim-dbus/src/config_kv.rs` | key-기반 레거시 `get_config`/`set_config` 디스패치. YAML/JSON 엔드포인트는 serde로 전체 구조체를 자동 처리하므로 신규 필드는 자동 반영됨 |
 | **unim-gui 설정** | `unim-gui-gtk/src/gtk_ui.rs` | GTK GUI 위젯 바인딩 (유일한 GUI 창구) |
 
-GNOME Shell 의존 키(예: indicator 토글 등)만 `crates/unim-gnome-extension/prefs.js` +
+GNOME Shell 의존 키(예: indicator 토글 등)만 `crates/linux/unim-gnome-extension/prefs.js` +
 `*.gschema.xml`도 함께 업데이트합니다. 그 외 일반 설정은 gschema에 추가하지 마세요.
 
 > **사용자 데이터 파일은 5지점 동기 대상이 아닙니다.**
 > AutoTypeFix 억제 사전 `~/.config/unim/typefix-blacklist.json`은 설정이 아닌
-> 사용자 데이터이며 `crates/unim/src/typefix_blacklist.rs`가 관리합니다. 데몬이 mtime
+> 사용자 데이터이며 `crates/core/unim/src/typefix_blacklist.rs`가 관리합니다. 데몬이 mtime
 > 감시로 자동 리로드하므로 5지점 체크리스트에 포함되지 않습니다.
 
 ## 설정 항목 추가/변경 시 체크리스트
 
-1. [ ] `crates/unim/src/config.rs` — 설정 구조체에 새 필드 추가 (+ `clamp_ranges()` 방어 시 범위 확인)
-2. [ ] `crates/unim-cli/src/config/registry.rs` — `KEYS` 표에 한 줄 추가 (`config show`·`get`·`set`·`unset`·`keys` 가 이 표에서 나옴)
-3. [ ] `crates/unim-cli/locales/app.yml` — `key.<이름>` 설명을 ko·en 으로 추가 (빠지면 시험이 실패)
-4. [ ] `crates/unim-dbus/src/config_kv.rs` — 레거시 key 디스패치가 필요한 경우 매칭 업데이트 (YAML/JSON은 자동)
+1. [ ] `crates/core/unim/src/config.rs` — 설정 구조체에 새 필드 추가 (+ `clamp_ranges()` 방어 시 범위 확인)
+2. [ ] `crates/apps/unim-cli/src/config/registry.rs` — `KEYS` 표에 한 줄 추가 (`config show`·`get`·`set`·`unset`·`keys` 가 이 표에서 나옴)
+3. [ ] `crates/apps/unim-cli/locales/app.yml` — `key.<이름>` 설명을 ko·en 으로 추가 (빠지면 시험이 실패)
+4. [ ] `crates/linux/unim-dbus/src/config_kv.rs` — 레거시 key 디스패치가 필요한 경우 매칭 업데이트 (YAML/JSON은 자동)
 5. [ ] `unim-gui-gtk/src/gtk_ui.rs` — GTK GUI 위젯 및 바인딩 추가
-6. [ ] (GNOME Shell 전용 키일 때만) `crates/unim-gnome-extension/prefs.js` + `*.gschema.xml`
+6. [ ] (GNOME Shell 전용 키일 때만) `crates/linux/unim-gnome-extension/prefs.js` + `*.gschema.xml`
 7. [ ] (AutoTypeFix 관련 설정일 때) Blacklist 파일 핫리로드 로직이 새 설정과 독립적으로 동작하는지 확인
 
 ## DBus API (Phase 2)
@@ -72,24 +72,24 @@ GNOME Shell 의존 키(예: indicator 토글 등)만 `crates/unim-gnome-extensio
 | --- | -------- | ---- |
 | `GetConfigYaml()` | → `s` | 전체 Config를 YAML로 반환 (파일 포맷과 동일) |
 | `GetConfigJson()` | → `s` | 전체 Config를 JSON으로 반환 (JS 친화) |
-| `GetQuickMenu(korean_ui)` | `b` → `s` | 메뉴용 자판·음성 모델 목록과 현재 값(JSON, `crates/unim/src/quick_menu.rs`) |
+| `GetQuickMenu(korean_ui)` | `b` → `s` | 메뉴용 자판·음성 모델 목록과 현재 값(JSON, `crates/core/unim/src/quick_menu.rs`) |
 | `SetConfigYaml(yaml)` | `s` → | YAML 파싱 → clamp → 저장 → `ConfigChangedJson` 방출 |
 | `ConfigChangedJson` signal | `s` | 변경 후 전체 Config JSON payload |
 | `GetConfig`/`SetConfig`/`ConfigChanged` (legacy) | key/value | gtk3/4, qt5/6, gnome-ext, tests 호환용으로 **병존 유지** |
 
 ## 마이그레이션 (Phase 6)
 
-`unim-daemon` 기동 시 1회성 루틴(`crates/unim-daemon/src/migration.rs`)이 legacy GSettings
+`unim-daemon` 기동 시 1회성 루틴(`crates/linux/unim-daemon/src/migration.rs`)이 legacy GSettings
 값을 `config.json`로 이관합니다. 가드 파일 `~/.config/unim/.migrated-v2`가 존재하거나
 `dconf` 미설치 환경이면 스킵됩니다. 이관 성공 후에만 가드를 touch하여 재실행을 방지합니다.
 
 ## 예시: `mode_sharing` 설정 추가 시
 
 ```text
-crates/unim/src/config/mode.rs          → ModeSharingMode enum 정의
-crates/unim-cli/src/config/registry.rs → KEYS 표에 mode-sharing 한 줄 추가
-crates/unim-cli/locales/app.yml    → key.mode-sharing 설명 (ko·en)
-crates/unim-dbus/src/config_kv.rs  → get_config("mode_sharing"), set_config(...) 처리 (레거시만)
+crates/core/unim/src/config/mode.rs          → ModeSharingMode enum 정의
+crates/apps/unim-cli/src/config/registry.rs → KEYS 표에 mode-sharing 한 줄 추가
+crates/apps/unim-cli/locales/app.yml    → key.mode-sharing 설명 (ko·en)
+crates/linux/unim-dbus/src/config_kv.rs  → get_config("mode_sharing"), set_config(...) 처리 (레거시만)
 unim-gui-gtk/gtk_ui.rs      → ComboRow 추가
 ```
 
@@ -124,11 +124,11 @@ unim_log!("DAEMON", "연결 수: {}", count);
 | 모듈명 | 컴포넌트 |
 | ------ | -------- |
 | `ENGINE` | `src/input_engine.rs` |
-| `HANGUL` | `crates/unim/src/hangul/*.rs` |
+| `HANGUL` | `crates/core/unim/src/hangul/*.rs` |
 | `DAEMON` | `unim-daemon` |
 | `DBUS` | `unim-dbus` |
-| `XIM` | `crates/unim-frontends/xim` |
-| `WAYLAND` | `crates/unim-frontends/wayland` |
+| `XIM` | `crates/linux/unim-frontends/xim` |
+| `WAYLAND` | `crates/linux/unim-frontends/wayland` |
 | `CLI` | `unim-cli` |
 | `INDICATOR` | `unim-gui` |
 
@@ -186,8 +186,8 @@ unimError('INDICATOR', `DBus 연결 실패: ${e.message}`);
 
 | 언어 | 로깅 구현 파일 |
 | ---- | -------------- |
-| Rust | `crates/unim/src/logging.rs` |
-| JavaScript | `crates/unim-gnome-extension/logging.js` |
+| Rust | `crates/core/unim/src/logging.rs` |
+| JavaScript | `crates/linux/unim-gnome-extension/logging.js` |
 | C/C++ | 각 컴포넌트의 소스 파일 내 `unim_log_message()` 함수 |
 
 ---

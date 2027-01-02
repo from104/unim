@@ -166,7 +166,7 @@ def get_config(key: str) -> str:
     return out.strip("(),'\" ")
 
 
-# 데몬 엔진은 설정 파일을 2초 간격으로만 다시 본다(crates/unim/src/config.rs reload_if_changed).
+# 데몬 엔진은 설정 파일을 2초 간격으로만 다시 본다(crates/core/unim/src/config.rs reload_if_changed).
 CONFIG_SETTLE_S = 2.2
 _config_changed_at = 0.0
 
@@ -196,7 +196,7 @@ def wait_config_settled() -> None:
 # 실행 등) 알림 단언은 전부 건너뛴다 — 실제 알림 서버가 따로 있을 수 있다.
 # 데몬은 `gnome-shell-notify` 등록자가 없으니(확장 없음) fdo 직접 경로를 탄다.
 
-# 데몬 fdo 호출이 항상 달고 가는 값 (crates/unim-dbus/src/notify_task.rs fdo_hints 와 같아야 한다)
+# 데몬 fdo 호출이 항상 달고 가는 값 (crates/linux/unim-dbus/src/notify_task.rs fdo_hints 와 같아야 한다)
 FDO_EXPECT = {
     "app_name": "UNIM",
     "app_icon": "unim-korean",

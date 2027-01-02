@@ -416,7 +416,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 
 ### 증상
 
-`crates/unim-frontends/wayland`로 동작하는 popup(컴포지터: GNOME mutter, KWin, Sway 등)에서 ◀/▶ 버튼이 시각적으로 분명히 그려지는데 마우스 좌클릭에 반응이 없다.
+`crates/linux/unim-frontends/wayland`로 동작하는 popup(컴포지터: GNOME mutter, KWin, Sway 등)에서 ◀/▶ 버튼이 시각적으로 분명히 그려지는데 마우스 좌클릭에 반응이 없다.
 
 ### 원인
 
@@ -436,7 +436,7 @@ Wayland popup은 `zwp_input_popup_surface_v2` 위에 그려진다. 이 surface�
 
 ### 증상
 
-XIM(`crates/unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(스마일·동물·음식 …)과 ◀/▶ 페이지 버튼이 같은 영역 근처에 동시에 표시된다. "어느 게 누른 거지?" 헷갈린다.
+XIM(`crates/linux/unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(스마일·동물·음식 …)과 ◀/▶ 페이지 버튼이 같은 영역 근처에 동시에 표시된다. "어느 게 누른 거지?" 헷갈린다.
 
 ### 원인 / 정상 여부
 

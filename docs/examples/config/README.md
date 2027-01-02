@@ -54,6 +54,6 @@ unim-cli config show
 
 ## 관련 문서
 
-- 구조체·범위 원본: [`../../../crates/unim/src/SPEC.md §3`](../../../crates/unim/src/SPEC.md)
+- 구조체·범위 원본: [`../../../crates/core/unim/src/SPEC.md §3`](../../../crates/core/unim/src/SPEC.md)
 - AutoTypeFix 동작: [`../../dev/architecture/IME_BEHAVIOR.md §9`](../../dev/architecture/IME_BEHAVIOR.md)
 - 설정 동기화(개발자용): [`docs/dev/architecture/GEMINI.md`](../../dev/architecture/GEMINI.md)

@@ -26,18 +26,18 @@
 
 | 파일 | D1 IMM32 | D2 TSF inline | D3 PARITY | D4 docs | 충돌? |
 |---|---|---|---|---|---|
-| `crates/unim-windows-common/src/activation.rs` | **편집(대)** | — | — | — | 단독 |
-| `crates/unim-imm32/build.rs` | **편집** | — | — | — | 단독 |
-| `crates/unim-imm32/unim_imm32.rc` (신규) | **신규** | — | — | — | 단독 |
-| `crates/unim-imm32/src/register.rs` | **편집** | — | — | — | 단독 |
-| `crates/unim-imm32/src/globals.rs` | **편집** | — | — | — | 단독 |
-| `crates/unim-imm32/src/input.rs` | 편집(소/주석) | — | — | — | 단독 |
+| `crates/windows/unim-windows-common/src/activation.rs` | **편집(대)** | — | — | — | 단독 |
+| `crates/windows/unim-imm32/build.rs` | **편집** | — | — | — | 단독 |
+| `crates/windows/unim-imm32/unim_imm32.rc` (신규) | **신규** | — | — | — | 단독 |
+| `crates/windows/unim-imm32/src/register.rs` | **편집** | — | — | — | 단독 |
+| `crates/windows/unim-imm32/src/globals.rs` | **편집** | — | — | — | 단독 |
+| `crates/windows/unim-imm32/src/input.rs` | 편집(소/주석) | — | — | — | 단독 |
 | `packaging/windows/wix/unim.wxs` | **편집** | — | — | — | 단독 |
-| `crates/unim-tsf/src/composition.rs` | — | **불변식 가드(무변경)** | 불변식 의존 | 참조만 | **핫스팟** |
-| `crates/unim-tsf/src/text_service.rs` | — | **불변식 가드(무변경)** | 불변식 의존 | 참조만 | **핫스팟** |
-| `crates/unim-tsf/src/key_handler.rs` | — | 불변식 가드 | **편집(1줄, unused import)** | 참조만 | 경미 |
-| `crates/unim-tsf/src/synth_input.rs` | (dead code 재사용 금지 경계) | 불변식 가드 | 참조만 | 참조만 | 격리필요 |
-| `crates/unim-tsf/src/auto_typefix.rs` | (코어 공유, 사본 아님) | — | 검증대상 | 참조만 | 공유코어 |
+| `crates/windows/unim-tsf/src/composition.rs` | — | **불변식 가드(무변경)** | 불변식 의존 | 참조만 | **핫스팟** |
+| `crates/windows/unim-tsf/src/text_service.rs` | — | **불변식 가드(무변경)** | 불변식 의존 | 참조만 | **핫스팟** |
+| `crates/windows/unim-tsf/src/key_handler.rs` | — | 불변식 가드 | **편집(1줄, unused import)** | 참조만 | 경미 |
+| `crates/windows/unim-tsf/src/synth_input.rs` | (dead code 재사용 금지 경계) | 불변식 가드 | 참조만 | 참조만 | 격리필요 |
+| `crates/windows/unim-tsf/src/auto_typefix.rs` | (코어 공유, 사본 아님) | — | 검증대상 | 참조만 | 공유코어 |
 | `docs/dev/windows/*.md` (5종) | — | — | — | **편집** | 단독 |
 
 ### 핵심 판정

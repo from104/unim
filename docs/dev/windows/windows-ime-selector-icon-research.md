@@ -14,9 +14,9 @@
 | IconIndex 값 | `set_reg_dword(hkey_lp, &name_icon_index, 0)` → `IconIndex = 0 (REG_DWORD)` 직접 기록 | `register.rs:132,138` |
 | IconFile | `set_reg_value(..., &dll_path)` → DLL 자기 경로(`...\unim_tsf.dll`) 직접 기록 | `register.rs:131,137` |
 | LP 레지스트리 경로 | `HKLM\SOFTWARE\Microsoft\CTF\TIP\{CLSID}\LanguageProfile\0x{LangID}\{ProfileGUID}` | `register.rs:122-126` |
-| 리소스 임베드 | **없음.** `crates/unim-tsf/build.rs` **파일 자체가 존재하지 않음** (No such file). winres/embed-resource/winresource crate 미사용, `.rc`/`.def` 없음, `Cargo.toml`에 `[build-dependencies]` 없음 | `crates/unim-tsf/Cargo.toml`, build.rs 부재 확인 |
+| 리소스 임베드 | **없음.** `crates/windows/unim-tsf/build.rs` **파일 자체가 존재하지 않음** (No such file). winres/embed-resource/winresource crate 미사용, `.rc`/`.def` 없음, `Cargo.toml`에 `[build-dependencies]` 없음 | `crates/windows/unim-tsf/Cargo.toml`, build.rs 부재 확인 |
 | crate 타입 | `crate-type = ["cdylib"]` | `Cargo.toml` |
-| 동적 한/영 표시기 | `lang_bar.rs` 가 `ITfLangBarItemButton::GetIcon`(409행) 으로 GDI 런타임 렌더(가/A), 실패 시 NULL HICON — IME 선택기와 별개 표면 | `crates/unim-tsf/src/lang_bar.rs:56-58,409` |
+| 동적 한/영 표시기 | `lang_bar.rs` 가 `ITfLangBarItemButton::GetIcon`(409행) 으로 GDI 런타임 렌더(가/A), 실패 시 NULL HICON — IME 선택기와 별개 표면 | `crates/windows/unim-tsf/src/lang_bar.rs:56-58,409` |
 
 결론: **DLL에 아이콘 리소스가 0개인데 레지스트리에 `IconFile=dll, IconIndex=0` 으로 직접 기록** → Windows가 해당 위치(파일 0번째 아이콘)에서 아이콘을 못 찾음. (build.rs 부재이므로 아이콘 임베드는 build.rs **신규 생성**부터 시작해야 함.)
 
@@ -103,7 +103,7 @@
 [build-dependencies]
 winresource = "0.1"
 ```
-2. `crates/unim-tsf/build.rs` (**현재 파일 부재 → 신규 생성**. UNIM 은 DEF/winres 미사용이므로 순수 신규):
+2. `crates/windows/unim-tsf/build.rs` (**현재 파일 부재 → 신규 생성**. UNIM 은 DEF/winres 미사용이므로 순수 신규):
 ```rust
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -161,7 +161,7 @@ fn main() {
   https://docs.rs/winresource
 - ExtractIconEx (음수=리소스 ID 셸 규약 근거):
   https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexw
-- UNIM 소스(직접 확인): `crates/unim-tsf/src/register.rs` (81-90), `crates/unim-tsf/build.rs`, `crates/unim-tsf/src/langbar.rs`
+- UNIM 소스(직접 확인): `crates/windows/unim-tsf/src/register.rs` (81-90), `crates/windows/unim-tsf/build.rs`, `crates/windows/unim-tsf/src/langbar.rs`
 
 ## 확증/추측 구분 요약
 - 확증: pchIconFile/uIconIndex 정의(1차 본문), UNIM가 IconIndex=0·아이콘 0개 등록(소스), 선택기=정적(API 구조), 모드 동적=langbar GetIcon(API), winresource 임베드 절차(crate 문서).

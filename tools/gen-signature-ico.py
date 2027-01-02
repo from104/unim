@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""langbar/IME-선택 아이콘(crates/unim-tsf/icons/unim-signature.ico) 재생성.
+"""langbar/IME-선택 아이콘(crates/windows/unim-tsf/icons/unim-signature.ico) 재생성.
 
 `docs/assets/unim-logo v2.svg` 의 "un" 모노그램 글리프만 **투명 배경**으로 멀티해상도
 .ico 로 굽는다. 배경 둥근타일(bgGradient rect)과 드롭섀도(filter)는 제거 — langbar/
@@ -24,7 +24,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SVG = ROOT / "docs" / "assets" / "unim-logo v2.svg"
-OUT = ROOT / "crates" / "unim-tsf" / "icons" / "unim-signature.ico"
+OUT = ROOT / "crates" / "windows" / "unim-tsf" / "icons" / "unim-signature.ico"
 
 RENDER = 1024                                  # Chrome 래스터 해상도
 ICO_SIZES = [256, 128, 64, 48, 40, 32, 24, 20, 16]

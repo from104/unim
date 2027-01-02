@@ -209,9 +209,9 @@ journalctl --user -u unim-daemon -f
 - 향후 추가될 액션은 `unim-cli trigger <action>` 형태로 동일하게 등록할 수 있습니다.
 
 관련 문서:
-- [`crates/unim-cli/SPEC.md`](../../../crates/unim-cli/SPEC.md) — CLI 명세
-- [`crates/unim-daemon/SPEC.md`](../../../crates/unim-daemon/SPEC.md) — 데몬 DBus 인터페이스
-- [`crates/unim-gnome-extension/SPEC.md`](../../../crates/unim-gnome-extension/SPEC.md) — GNOME 확장 단축키 처리
+- [`crates/apps/unim-cli/SPEC.md`](../../../crates/apps/unim-cli/SPEC.md) — CLI 명세
+- [`crates/linux/unim-daemon/SPEC.md`](../../../crates/linux/unim-daemon/SPEC.md) — 데몬 DBus 인터페이스
+- [`crates/linux/unim-gnome-extension/SPEC.md`](../../../crates/linux/unim-gnome-extension/SPEC.md) — GNOME 확장 단축키 처리
 <!-- @endplatform -->
 <!-- @platform:windows -->
 ## Windows — UNIM이 직접 가로채는 단축키

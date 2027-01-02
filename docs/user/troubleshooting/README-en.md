@@ -413,7 +413,7 @@ The period (`.`) key has to reach the popup while it is open for the 9 ↔ 81 to
 
 ### Symptom
 
-On `crates/unim-frontends/wayland` popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.
+On `crates/linux/unim-frontends/wayland` popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.
 
 ### Cause
 
@@ -433,7 +433,7 @@ Wayland popups are drawn on `zwp_input_popup_surface_v2`. For pointer events to 
 
 ### Symptom
 
-In XIM (`crates/unim-frontends/xim`) the emoji popup shows category tabs (smileys, animals, food, …) along the top *and* ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.
+In XIM (`crates/linux/unim-frontends/xim`) the emoji popup shows category tabs (smileys, animals, food, …) along the top *and* ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.
 
 ### Cause / status
 

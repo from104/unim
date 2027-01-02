@@ -352,4 +352,4 @@ Escape during a chord discards the entire buffer — all uncommitted jamo are dr
 
 - Ahnmatae, Kim Jin-hyung (2003), "Design of a Moachigi Hangul Input Keyboard"
 - UNIM layout profile v3 schema: `docs/dev/architecture/LAYOUT_PROFILE_V3.md`
-- Layout JSON: `crates/unim/src/keystroke/keymap/ko_3bul_anmatae.json`
+- Layout JSON: `crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json`

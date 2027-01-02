@@ -408,7 +408,7 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 > ```
 > On and off are announced with different pitches.
 >
-> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`crates/unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
+> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`crates/linux/unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 > **Accessibility — screen readers and the toggle sound**: on Windows, a Korean/English switch **is announced to screen readers (NVDA, Narrator)**, and the text you are composing along with the candidate window are exposed so a screen reader can read them.

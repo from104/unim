@@ -14,30 +14,30 @@
 
 | 컴포넌트 | 경로 | 언어 | 역할 |
 | -------- | ---- | ---- | ---- |
-| **Core Engine** | `crates/unim/src/` | Rust | 한글 조합/분해 로직, 설정, 키맵 |
-| **C-API** | `crates/unim-capi/` | Rust (FFI) | Core를 C/C++에서 사용하기 위한 래퍼 |
-| **DBus Daemon** | `crates/unim-daemon/` | Rust | 중앙 엔진 서버 (unim-daemon) |
-| **DBus Library** | `crates/unim-dbus/` | Rust | DBus 서비스/클라이언트 구현 |
-| **CLI** | `crates/unim-cli/` | Rust | 한↔영 변환 + `config` 서브커맨드 통합 명령줄 도구 |
-| **GUI Common** | `crates/unim-gui-common/` | Rust | DBus 통신, 트레이 공통 로직 |
+| **Core Engine** | `crates/core/unim/src/` | Rust | 한글 조합/분해 로직, 설정, 키맵 |
+| **C-API** | `crates/core/unim-capi/` | Rust (FFI) | Core를 C/C++에서 사용하기 위한 래퍼 |
+| **DBus Daemon** | `crates/linux/unim-daemon/` | Rust | 중앙 엔진 서버 (unim-daemon) |
+| **DBus Library** | `crates/linux/unim-dbus/` | Rust | DBus 서비스/클라이언트 구현 |
+| **CLI** | `crates/apps/unim-cli/` | Rust | 한↔영 변환 + `config` 서브커맨드 통합 명령줄 도구 |
+| **GUI Common** | `crates/apps/unim-gui-common/` | Rust | DBus 통신, 트레이 공통 로직 |
 | **GUI GTK** | `unim-gui-gtk/` | Rust | GTK 기반 시스템 트레이, 설정 UI |
-| **Popup Service** | `crates/unim-popup-service/` | Rust+GTK4 | 한자·특수문자·이모지 팝업 단일 렌더러 (D-Bus auto-activation) |
-| **GTK3 IM Module** | `crates/unim-frontends/gtk3/` | C | GTK3 입력 모듈 |
-| **GTK4 IM Module** | `crates/unim-frontends/gtk4/` | C | GTK4 입력 모듈 |
-| **GTK Common** | `crates/unim-frontends/gtk-common/` | C | GTK3/4 공통 코드 (한자 팝업 등) |
-| **Qt5 Plugin** | `crates/unim-frontends/qt5/` | C++ | Qt5 입력 플러그인 |
-| **Qt6 Plugin** | `crates/unim-frontends/qt6/` | C++ | Qt6 입력 플러그인 |
-| **Qt Common** | `crates/unim-frontends/qt-common/` | C++ | Qt5/6 공통 코드 |
-| **XIM Frontend** | `crates/unim-frontends/xim/` | Rust | X11 XIM 프로토콜 프론트엔드 |
-| **Wayland Frontend** | `crates/unim-frontends/wayland/` | Rust | Wayland 프론트엔드 |
-| **GNOME Extension** | `crates/unim-gnome-extension/` | JavaScript | GNOME Shell IM (키 가로채기, 팝업, 인디케이터) |
+| **Popup Service** | `crates/linux/unim-popup-service/` | Rust+GTK4 | 한자·특수문자·이모지 팝업 단일 렌더러 (D-Bus auto-activation) |
+| **GTK3 IM Module** | `crates/linux/unim-frontends/gtk3/` | C | GTK3 입력 모듈 |
+| **GTK4 IM Module** | `crates/linux/unim-frontends/gtk4/` | C | GTK4 입력 모듈 |
+| **GTK Common** | `crates/linux/unim-frontends/gtk-common/` | C | GTK3/4 공통 코드 (한자 팝업 등) |
+| **Qt5 Plugin** | `crates/linux/unim-frontends/qt5/` | C++ | Qt5 입력 플러그인 |
+| **Qt6 Plugin** | `crates/linux/unim-frontends/qt6/` | C++ | Qt6 입력 플러그인 |
+| **Qt Common** | `crates/linux/unim-frontends/qt-common/` | C++ | Qt5/6 공통 코드 |
+| **XIM Frontend** | `crates/linux/unim-frontends/xim/` | Rust | X11 XIM 프로토콜 프론트엔드 |
+| **Wayland Frontend** | `crates/linux/unim-frontends/wayland/` | Rust | Wayland 프론트엔드 |
+| **GNOME Extension** | `crates/linux/unim-gnome-extension/` | JavaScript | GNOME Shell IM (키 가로채기, 팝업, 인디케이터) |
 
 ## 아키텍처 흐름
 
 ```text
 사용자 키 입력
     ↓
-[IM Module / Frontend] ──DBus──→ [unim-daemon] ──→ [Core Engine (crates/unim/src/)]
+[IM Module / Frontend] ──DBus──→ [unim-daemon] ──→ [Core Engine (crates/core/unim/src/)]
     ↑                                                      ↓
     └──── DBus Signal (commit/preedit) ←──────────────────┘
 ```
@@ -124,7 +124,7 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 
 ### 할당자
 
-- [crates/unim-daemon/src/main.rs](../../../crates/unim-daemon/src/main.rs) 의 `#[global_allocator] tikv_jemallocator::Jemalloc` 지정은 **제거·교체 금지**
+- [crates/linux/unim-daemon/src/main.rs](../../../crates/linux/unim-daemon/src/main.rs) 의 `#[global_allocator] tikv_jemallocator::Jemalloc` 지정은 **제거·교체 금지**
 - [tools/unim-daemon.service](../../../tools/unim-daemon.service) 의 `Environment=MALLOC_ARENA_MAX=2` 도 유지 (C 라이브러리 경로 이중 차단)
 - `main()` 안의 60초 주기 `libc::malloc_trim(0)` 태스크 유지
 
@@ -141,12 +141,12 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 
 `connection.object_server().at(path, handler).await` 로 등록한 모든 핸들러는 대응하는 `remove::<T, _>(path).await` 경로가 존재해야 한다. 현재 대상:
 
-- [crates/unim-dbus/src/service/input_context.rs](../../../crates/unim-dbus/src/service/input_context.rs) `InputContextHandler::destroy`
-- [crates/unim-dbus/src/ibus_compat/ibus_context.rs](../../../crates/unim-dbus/src/ibus_compat/ibus_context.rs) `IBusInputContextHandler::destroy`
+- [crates/linux/unim-dbus/src/service/input_context.rs](../../../crates/linux/unim-dbus/src/service/input_context.rs) `InputContextHandler::destroy`
+- [crates/linux/unim-dbus/src/ibus_compat/ibus_context.rs](../../../crates/linux/unim-dbus/src/ibus_compat/ibus_context.rs) `IBusInputContextHandler::destroy`
 
 핸들러가 남으면 zbus 내부 라우팅 테이블이 세션 수명 동안 계속 커진다.
 
-**주의 — InputContext 는 직렬**: `org.atit.unim.InputContext` 는 `SetSurroundingText`→`GetHanjaCandidates` 도착 순서 보장을 위해 `#[interface(spawn = false)]`(메서드별 태스크 끔)이다 — `crates/unim-dbus/SPEC.md` §4.4, 시험 `crates/unim-dbus/tests/p2p/field_state.rs`.
+**주의 — InputContext 는 직렬**: `org.atit.unim.InputContext` 는 `SetSurroundingText`→`GetHanjaCandidates` 도착 순서 보장을 위해 `#[interface(spawn = false)]`(메서드별 태스크 끔)이다 — `crates/linux/unim-dbus/SPEC.md` §4.4, 시험 `crates/linux/unim-dbus/tests/p2p/field_state.rs`.
 
 ### 진단 명령 (의심 시)
 
@@ -165,9 +165,9 @@ print(f'big_anon_arenas={c}')"
 ## 개발 규약
 
 - **`Makefile`**이 빌드/설치 프로세스의 소스 오브 트루스다
-- Core 로직은 `crates/unim/src/`에 **엄격히 격리** — UI·플랫폼 의존성 금지
+- Core 로직은 `crates/core/unim/src/`에 **엄격히 격리** — UI·플랫폼 의존성 금지
 - 프론트엔드는 DBus(`unim-daemon` 경유)로만 엔진과 통신. 직접 메모리 공유 금지
-- C/C++에서 Core 접근은 반드시 `crates/unim-capi/` FFI 레이어 경유
+- C/C++에서 Core 접근은 반드시 `crates/core/unim-capi/` FFI 레이어 경유
 - **문서·기획·walkthrough는 한국어**, **Git commit 메시지는 영어** (예: `feat: Add Wayland popup support`)
 - 로깅은 `unim_log!` (Rust) / `unim_log_message()` (C/C++) / `unimLog()`·`unimError()` (JS) 사용. `println!`, `log::*`, `console.log` 금지. 자세한 규칙·포맷은 [GEMINI.md](GEMINI.md) 참조
 - 설정 변경 시 **5지점 동기화** 규칙 준수 — [GEMINI.md의 Settings Synchronization](GEMINI.md) 참조
@@ -202,17 +202,17 @@ print(f'big_anon_arenas={c}')"
 
 ## 핵심 파일
 
-- **엔진 로직**: `crates/unim/src/input_engine/` - 한글/영어 키 처리, 모드 전환, 팝업 키 네비게이션
-- **한글 조합**: `crates/unim/src/hangul/` - 2벌식/3벌식 조합 로직
-- **키맵**: `crates/unim/src/keystroke/` - 키보드 레이아웃 매핑
-- **설정**: `crates/unim/src/config.rs`, `crates/unim/src/config/` - 설정 구조체 (Source of Truth)
+- **엔진 로직**: `crates/core/unim/src/input_engine/` - 한글/영어 키 처리, 모드 전환, 팝업 키 네비게이션
+- **한글 조합**: `crates/core/unim/src/hangul/` - 2벌식/3벌식 조합 로직
+- **키맵**: `crates/core/unim/src/keystroke/` - 키보드 레이아웃 매핑
+- **설정**: `crates/core/unim/src/config.rs`, `crates/core/unim/src/config/` - 설정 구조체 (Source of Truth)
 - **자동 오타 교정**: `src/auto_typefix.rs` - forward/reverse 교정기
-- **AutoTypeFix 억제 사전**: `crates/unim/src/typefix_blacklist.rs` - Tentative/Confirmed/Inactive 3상태 블랙리스트, 재시도 기반 자동 학습, mtime 핫리로드
-- **로깅**: `crates/unim/src/logging.rs` - 통합 로깅 매크로
-- **엔진 워커**: `crates/unim-dbus/src/engine_worker.rs`, `crates/unim-dbus/src/engine_worker/` - FocusIn/Out, Reset, ProcessKey 요청 처리
-- **DBus 서비스**: `crates/unim-dbus/src/service.rs`, `crates/unim-dbus/src/service/` - DBus 메서드/시그널, 팝업 시그널 발행
-- **GNOME 키 핸들러**: `crates/unim-gnome-extension/key_handler.js` - 키 큐 패턴, 재진입 방지
-- **GNOME IM**: `crates/unim-gnome-extension/unim_input_method.js` - Clutter InputMethod 서브클래스
+- **AutoTypeFix 억제 사전**: `crates/core/unim/src/typefix_blacklist.rs` - Tentative/Confirmed/Inactive 3상태 블랙리스트, 재시도 기반 자동 학습, mtime 핫리로드
+- **로깅**: `crates/core/unim/src/logging.rs` - 통합 로깅 매크로
+- **엔진 워커**: `crates/linux/unim-dbus/src/engine_worker.rs`, `crates/linux/unim-dbus/src/engine_worker/` - FocusIn/Out, Reset, ProcessKey 요청 처리
+- **DBus 서비스**: `crates/linux/unim-dbus/src/service.rs`, `crates/linux/unim-dbus/src/service/` - DBus 메서드/시그널, 팝업 시그널 발행
+- **GNOME 키 핸들러**: `crates/linux/unim-gnome-extension/key_handler.js` - 키 큐 패턴, 재진입 방지
+- **GNOME IM**: `crates/linux/unim-gnome-extension/unim_input_method.js` - Clutter InputMethod 서브클래스
 
 ## 에이전트 및 스킬 (.claude/)
 

@@ -30,7 +30,7 @@
 | `register_keys` | [`Ctrl+Shift+F8`] | 등록 창 단축키 (`parse_atf_hotkey` 문법) |
 | `undo_keys` | [`Shift+Backspace`] | 되돌리기 단축키 |
 
-## 엔진 API (`crates/unim/src/input_engine/snippet_track.rs`)
+## 엔진 API (`crates/core/unim/src/input_engine/snippet_track.rs`)
 
 엔진은 키마다 늘어난 확정 글(`commit_buffer`)을 꼬리 버퍼에 붙여 문서를 따라간다. 모아치기 idle flush 와 외부 한/영 전환 flush 도 반영한다.
 

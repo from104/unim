@@ -39,7 +39,7 @@ model: opus
 
 ### 6. 릴리스 관리
 - 버전 bump: Cargo.toml workspace.package.version 단일 source of truth
-- 동기화 대상: `crates/unim-gnome-extension/metadata.json`, `packaging/debian/changelog`, `packaging/arch/PKGBUILD`
+- 동기화 대상: `crates/linux/unim-gnome-extension/metadata.json`, `packaging/debian/changelog`, `packaging/arch/PKGBUILD`
 - 태그: `git tag -a v0.x.y -m "Release 0.x.y"` (PM 승인 후)
 - docs/CHANGELOG-en.md / docs/CHANGELOG.md 동기화
 

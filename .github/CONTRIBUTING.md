@@ -30,28 +30,28 @@ UNIM은 커널 수준의 안정성을 지향하는 핵심 시스템 소프트웨
 
 UNIM은 고성능과 확장을 위해 **3계층 구조 + popup-service 사이드카**를 사용합니다. 코드를 수정할 때는 다음 설계 철학을 준수해야 합니다.
 
-1. **엔진의 완전한 고립 (crates/unim/src/)**
-   - 한글의 조합, 분해 로직 및 엔진 핵심 데이터는 모두 `crates/unim/src/` (Rust 라이브러리) 내부에 위치합니다. UI 종속성, 플랫폼 전용 API 등은 절대로 여기에 위치할 수 없습니다.
+1. **엔진의 완전한 고립 (crates/core/unim/src/)**
+   - 한글의 조합, 분해 로직 및 엔진 핵심 데이터는 모두 `crates/core/unim/src/` (Rust 라이브러리) 내부에 위치합니다. UI 종속성, 플랫폼 전용 API 등은 절대로 여기에 위치할 수 없습니다.
 2. **DBus 중앙 집중형 통신**
    - 애플리케이션 프론트엔드(GTK, Qt, Wayland, XIM)와 엔진은 직접적인 메모리 공유 없이 `unim-daemon` 프로세스를 거쳐 DBus(`org.atit.unim.InputMethod`)로 통신합니다.
 3. **팝업 단일 SoT — popup-service (0.3.0+)**
    - 한자·특수문자·이모지 팝업의 view-model 생성은 daemon이, 렌더링은 `unim-popup-service`(GTK4) 또는 GNOME extension(`popup_view.js`)이 담당합니다.
    - 팝업 관련 시그널/메서드를 daemon에 직접 추가하지 마세요. `org.atit.unim.Popup` 인터페이스를 통해 forward합니다.
    - `PopupRender` payload가 단일 view-model SoT입니다. 렌더러는 이 payload만 소비합니다.
-4. **안전한 C-API 래핑 (crates/unim-capi/)**
+4. **안전한 C-API 래핑 (crates/core/unim-capi/)**
    - Rust 코어를 C/C++ 모듈 등 외부에서 직접 가져와야 할 경우에는 FFI 기반의 `unim-capi` 래퍼 계층만을 이용해야 합니다.
 
 ## ⚙️ 설정 항목 추가/변경 가이드라인
 
-단일 환경 설정(`crates/unim/src/config.rs`)은 다양한 시스템과 UI에 공유됩니다. 설정 값을 변경하거나 새로 추가할 때는 **모든 관련 컴포넌트를 동기화**해야 합니다.
+단일 환경 설정(`crates/core/unim/src/config.rs`)은 다양한 시스템과 UI에 공유됩니다. 설정 값을 변경하거나 새로 추가할 때는 **모든 관련 컴포넌트를 동기화**해야 합니다.
 
 | 컴포넌트 | 파일 위치 | 동기화 사항 |
 | -------- | --------- | ----------- |
-| **설정 코어** | `crates/unim/src/config.rs`·`crates/unim/src/config/*.rs` | 설정 구조체 추가 및 직렬화 정의 (Source of Truth) |
-| **CLI 설정 도구** | `crates/unim-cli/src/args.rs`·`config_set.rs`·`config_show.rs` (`config` 서브커맨드) | `ConfigKey` enum, setter dispatch, `locales/*.yml` 반영 |
-| **DBus 서비스** | `crates/unim-dbus/src/service.rs` | `get_config`/`set_config` 등 메서드 업데이트 |
+| **설정 코어** | `crates/core/unim/src/config.rs`·`crates/core/unim/src/config/*.rs` | 설정 구조체 추가 및 직렬화 정의 (Source of Truth) |
+| **CLI 설정 도구** | `crates/apps/unim-cli/src/args.rs`·`config_set.rs`·`config_show.rs` (`config` 서브커맨드) | `ConfigKey` enum, setter dispatch, `locales/*.yml` 반영 |
+| **DBus 서비스** | `crates/linux/unim-dbus/src/service.rs` | `get_config`/`set_config` 등 메서드 업데이트 |
 | **GUI 설정 창** | `unim-gui-gtk/src/settings_dialog.rs` | UI 슬라이더·스위치 위젯 바인딩 |
-| **GNOME Extension** | `crates/unim-gnome-extension/prefs.js` | GNOME Shell 전용 설정 항목에만 추가 |
+| **GNOME Extension** | `crates/linux/unim-gnome-extension/prefs.js` | GNOME Shell 전용 설정 항목에만 추가 |
 
 새로운 설정 항목을 추가할 때는 위 체크리스트를 활용하세요. **5지점 중 하나라도 누락되면 설정이 동기화되지 않습니다.**
 
@@ -75,7 +75,7 @@ UNIM은 고성능과 확장을 위해 **3계층 구조 + popup-service 사이드
 ## 📝 문서화
 
 1. **기능 명세 (`SPEC.md`) 갱신**
-   - 모듈의 아키텍처나 주요 작동 방식이 바뀌면, 해당 모듈 디렉토리(예: `crates/unim-frontends/gtk4/`)의 `SPEC.md`를 즉시 반영해야 합니다.
+   - 모듈의 아키텍처나 주요 작동 방식이 바뀌면, 해당 모듈 디렉토리(예: `crates/linux/unim-frontends/gtk4/`)의 `SPEC.md`를 즉시 반영해야 합니다.
 2. **언어**
    - 개발 계획(Implementation Plan), 작업 목록, Walkthrough 등의 기여 문서는 **한글** 작성을 기본으로 합니다.
    - 단, `git commit` 메시지는 `git-sync` 관례에 따라 **영문**으로 작성하는 것을 권장합니다 (예: `feat: Add Wayland popup support`).
@@ -95,14 +95,14 @@ UNIM은 고성능과 확장을 위해 **3계층 구조 + popup-service 사이드
 
 **6지점 sync 체크리스트** (신기능·팝업 관련 변경 시):
 
-- [ ] `crates/unim/src/config.rs` — 설정 구조체
-- [ ] `crates/unim-cli/src/args.rs`·`config_set.rs`·`config_show.rs` — ConfigKey enum
-- [ ] `crates/unim-cli/locales/{ko,en}.yml` — CLI 라벨
-- [ ] `crates/unim-dbus/src/service.rs` — DBus 디스패치
+- [ ] `crates/core/unim/src/config.rs` — 설정 구조체
+- [ ] `crates/apps/unim-cli/src/args.rs`·`config_set.rs`·`config_show.rs` — ConfigKey enum
+- [ ] `crates/apps/unim-cli/locales/{ko,en}.yml` — CLI 라벨
+- [ ] `crates/linux/unim-dbus/src/service.rs` — DBus 디스패치
 - [ ] `unim-gui-gtk/src/settings_dialog.rs` — GUI 위젯
 - [ ] `docs/dev/specs/POPUP_SPEC.md` — 팝업 명세 (팝업 변경 시)
-- [ ] `crates/unim-gnome-extension/popup_view.js` — GNOME 렌더러 (GNOME 팝업 변경 시)
-- [ ] `crates/unim-popup-service/src/` — popup-service 렌더러 (팝업 변경 시)
+- [ ] `crates/linux/unim-gnome-extension/popup_view.js` — GNOME 렌더러 (GNOME 팝업 변경 시)
+- [ ] `crates/linux/unim-popup-service/src/` — popup-service 렌더러 (팝업 변경 시)
 
 ## 🛠️ 개발 환경 설정 및 빌드
 

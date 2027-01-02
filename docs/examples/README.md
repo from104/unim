@@ -23,11 +23,11 @@ cargo run --example mk_korean
 
 | 파일 | 목적 | 핵심 API |
 |------|------|---------|
-| [`input_simulation_2bul.rs`](../../crates/unim/examples/input_simulation_2bul.rs) | 두벌식 조합 시뮬레이션 — 도깨비불 현상 포함 | `HangulComposer2Bul`, `JamoEnum::{Cho, Jung}` |
-| [`input_simulation_3bul.rs`](../../crates/unim/examples/input_simulation_3bul.rs) | 세벌식 조합 시뮬레이션 — 초/중/종 명시 입력 | `HangulComposer3Bul`, `JamoEnum::{Cho, Jung, Jong}` |
-| [`jamo_pattern_search.rs`](../../crates/unim/examples/jamo_pattern_search.rs) | 자모 단위 퍼지 검색(자동완성·필터링 응용) | `HangulChar`, `JamoEnum`, `Cho::to_char()` |
-| [`mk_korean.rs`](../../crates/unim/examples/mk_korean.rs) | 유니코드 한글 11,172음절 전수 생성 | `HangulChar::from_jamo_sequences`, `CHOSEONG_NUMBER` 등 |
-| [`string_processing.rs`](../../crates/unim/examples/string_processing.rs) | 문자열의 각 음절을 초/중/종 자모로 분해 | `HangulChar::from_char`, `to_jamo_tuple` |
+| [`input_simulation_2bul.rs`](../../crates/core/unim/examples/input_simulation_2bul.rs) | 두벌식 조합 시뮬레이션 — 도깨비불 현상 포함 | `HangulComposer2Bul`, `JamoEnum::{Cho, Jung}` |
+| [`input_simulation_3bul.rs`](../../crates/core/unim/examples/input_simulation_3bul.rs) | 세벌식 조합 시뮬레이션 — 초/중/종 명시 입력 | `HangulComposer3Bul`, `JamoEnum::{Cho, Jung, Jong}` |
+| [`jamo_pattern_search.rs`](../../crates/core/unim/examples/jamo_pattern_search.rs) | 자모 단위 퍼지 검색(자동완성·필터링 응용) | `HangulChar`, `JamoEnum`, `Cho::to_char()` |
+| [`mk_korean.rs`](../../crates/core/unim/examples/mk_korean.rs) | 유니코드 한글 11,172음절 전수 생성 | `HangulChar::from_jamo_sequences`, `CHOSEONG_NUMBER` 등 |
+| [`string_processing.rs`](../../crates/core/unim/examples/string_processing.rs) | 문자열의 각 음절을 초/중/종 자모로 분해 | `HangulChar::from_char`, `to_jamo_tuple` |
 
 > 모든 Core 예제는 2026-02-24 작성. API 변경 시 동반 검증이 필요하므로
 > 코어 공개 API 변경 PR에서는 `cargo run --example` 수동 실행으로 컴파일 가능성을 확인한다.
@@ -51,6 +51,6 @@ Core 전용 예제 외에 계층별 하위 디렉토리를 두어 C-API·DBus·�
 ## 관련 문서
 
 - [`../../README.md`](../../README.md) — 프로젝트 전반
-- [`../../crates/unim/src/SPEC.md`](../../crates/unim/src/SPEC.md) — Core 엔진 API 상세
-- [`../../crates/unim-capi/SPEC.md`](../../crates/unim-capi/SPEC.md) — C-API FFI 명세
-- [`../../crates/unim-dbus/SPEC.md`](../../crates/unim-dbus/SPEC.md) — DBus 인터페이스 (클라이언트 예제 작성 시 참조)
+- [`../../crates/core/unim/src/SPEC.md`](../../crates/core/unim/src/SPEC.md) — Core 엔진 API 상세
+- [`../../crates/core/unim-capi/SPEC.md`](../../crates/core/unim-capi/SPEC.md) — C-API FFI 명세
+- [`../../crates/linux/unim-dbus/SPEC.md`](../../crates/linux/unim-dbus/SPEC.md) — DBus 인터페이스 (클라이언트 예제 작성 시 참조)

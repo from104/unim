@@ -38,9 +38,9 @@ busctl --user call org.atit.unim.InputMethod \
 
 ## 참조
 
-- DBus 인터페이스 전체 명세: [`../../../crates/unim-dbus/SPEC.md`](../../../crates/unim-dbus/SPEC.md)
+- DBus 인터페이스 전체 명세: [`../../../crates/linux/unim-dbus/SPEC.md`](../../../crates/linux/unim-dbus/SPEC.md)
 - 설정 키 목록: `unim-cli config keys` (D-Bus 키는 `-` 대신 `_` 를 씀, 이름이 다른 것도 있음)
-- 데몬 구조: [`../../../crates/unim-daemon/SPEC.md`](../../../crates/unim-daemon/SPEC.md)
+- 데몬 구조: [`../../../crates/linux/unim-daemon/SPEC.md`](../../../crates/linux/unim-daemon/SPEC.md)
 
 ## 기여
 

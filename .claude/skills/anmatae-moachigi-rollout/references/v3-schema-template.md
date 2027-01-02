@@ -175,7 +175,7 @@ fn merge_moachigi(base: MoachigiSpec, overrides: &[MoachigiOverride]) -> Moachig
 
 | 지점 | 영향 |
 |------|------|
-| crates/unim/src/config.rs | **무영향** — `korean.custom_layout`, `korean.active_rule_sets` 기존 필드 재사용 |
+| crates/core/unim/src/config.rs | **무영향** — `korean.custom_layout`, `korean.active_rule_sets` 기존 필드 재사용 |
 | unim-cli config 서브커맨드 | **무영향** — 기존 ConfigKey 재사용 |
 | unim-cli locales/*.yml | **무영향** |
 | unim-dbus service.rs | **무영향** |

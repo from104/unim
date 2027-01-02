@@ -13,7 +13,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXT_DIR="${1:-$ROOT/crates/unim-gnome-extension}"
+EXT_DIR="${1:-$ROOT/crates/linux/unim-gnome-extension}"
 
 if ! command -v gjs >/dev/null; then
     echo "⏭️  gjs 가 없어 GNOME API 대조를 건너뛴다 (gjs 패키지 필요)."

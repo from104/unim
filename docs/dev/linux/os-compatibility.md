@@ -61,7 +61,7 @@ return GLib.getenv('XDG_SESSION_TYPE') === 'wayland'; // 그 밖
 
 ### 2. 셸이 올라가면 `shell-version` 을 늘린다
 
-`crates/unim-gnome-extension/metadata.json` 의 배열에 새 메이저를 넣지 않으면 셸이
+`crates/linux/unim-gnome-extension/metadata.json` 의 배열에 새 메이저를 넣지 않으면 셸이
 `OUT OF DATE` 로 **로드 자체를 거부한다**. 늘리기 전에 아래 검사를 통과시킨다 —
 버전만 늘리고 API 가 깨져 있으면 1번 사고를 그대로 재현한다.
 
@@ -121,7 +121,7 @@ LTS 가 바뀌면 그 잡의 이미지 태그를 올리고, 기존 러너 잡은
 
 ## 알려진 흠
 
-- **GTK4 4.22 의 deprecation 3건** — `crates/unim-frontends/gtk4/src/immodule.c` 의
+- **GTK4 4.22 의 deprecation 3건** — `crates/linux/unim-frontends/gtk4/src/immodule.c` 의
   `gdk_x11_display_get_xdisplay`·`gdk_x11_surface_get_xid`. 빌드는 통과하지만
   경고가 난다. 대체 API 가 X11 창 ID 취득과 얽혀 있어 조사가 필요하다.
 - **`tools/tests/common` 의 CMake 구성 실패** — clangd 컴파일 데이터베이스에서만

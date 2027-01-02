@@ -29,7 +29,7 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 ```bash
 # workspace Cargo.toml
 version = "X.Y.Z"
-# crates/unim-voice-engines/{sherpa-onnx,tinyasr}/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
+# crates/voice/unim-voice-engines/{sherpa-onnx,tinyasr}/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
 
 # docs/CHANGELOG-en.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
 # docs/CHANGELOG.md: 동일 처리
@@ -38,8 +38,8 @@ version = "X.Y.Z"
 
 # packaging/rpm/unim.spec — Version: X.Y.Z + %changelog 새 항목(날짜 요일 일치 확인)
 # packaging/arch/PKGBUILD — pkgver=X.Y.Z (source=()/sha256sums=() 도 버전에 맞춰 확인)
-# crates/unim-imm32/unim_imm32.rc — FILEVERSION/PRODUCTVERSION(콤마 표기) + 문자열 버전 4곳
-# crates/unim-gnome-extension/metadata.json — version(정수 아님, 문자열)
+# crates/windows/unim-imm32/unim_imm32.rc — FILEVERSION/PRODUCTVERSION(콤마 표기) + 문자열 버전 4곳
+# crates/linux/unim-gnome-extension/metadata.json — version(정수 아님, 문자열)
 
 # WiX GUID/버전 재생성 — 빠뜨리면 windows-msi 의 check-wxi-guids 가 실패한다
 make wxi-guids
@@ -244,8 +244,8 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
 
 ```bash
 V=X.Y.Z; D=unim-voice-engine-tinyasr-$V-source
-git archive --prefix="$D/" "v$V" Cargo.toml LICENSE packaging/legal/NOTICE packaging/legal/LICENSES/tinyasr.LICENSE crates/unim-voice-api crates/unim-voice-ipc crates/unim-voice-engines/tinyasr | tar x -C /tmp
-(cd "/tmp/$D/crates/unim-voice-engines/tinyasr" && mkdir .cargo && cargo vendor --locked > .cargo/config.toml)
+git archive --prefix="$D/" "v$V" Cargo.toml LICENSE packaging/legal/NOTICE packaging/legal/LICENSES/tinyasr.LICENSE crates/voice/unim-voice-api crates/voice/unim-voice-ipc crates/voice/unim-voice-engines/tinyasr | tar x -C /tmp
+(cd "/tmp/$D/crates/voice/unim-voice-engines/tinyasr" && mkdir .cargo && cargo vendor --locked > .cargo/config.toml)
 tar cJf "$D.tar.xz" -C /tmp "$D"
 gh release upload "v$V" "$D.tar.xz"
 ```

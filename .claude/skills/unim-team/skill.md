@@ -134,7 +134,7 @@ TeamCreate로 6인 팀이 동시 활성화된 같은 turn 안에서, 살아있�
 - `git push --force` / `git reset --hard` / `git clean -fdx` 절대 금지
 - `rm -rf` 임의 디렉토리 절대 금지
 - 디버그 매크로는 `unim_log!()` (println/eprintln 금지)
-- 5지점 동기화 (config 변경 시): crates/unim/src/config.rs / unim-cli ConfigKey / unim-dbus / GUI 위젯 / GNOME prefs
+- 5지점 동기화 (config 변경 시): crates/core/unim/src/config.rs / unim-cli ConfigKey / unim-dbus / GUI 위젯 / GNOME prefs
 
 ## 메인 직접 처리 가능 영역
 

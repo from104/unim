@@ -29,7 +29,7 @@ done
 # 예전에는 $HOME/.local/share 의 설치본을 로드했는데, 그건 마지막으로
 # `make install-gnome-extension` 한 시점의 사본이라 방금 고친 코드를 검사하지
 # 않는다(2026-09-20 실측: 한 달 가까이 묵은 사본을 통과시키고 있었다).
-if [ ! -d "$ROOT/crates/unim-gnome-extension" ]; then
+if [ ! -d "$ROOT/crates/linux/unim-gnome-extension" ]; then
     echo "⏭️  unim-gnome-extension 디렉터리가 없어 건너뛴다."
     exit 0
 fi
@@ -40,7 +40,7 @@ DAEMON_BIN="$ROOT/target/release/unim-daemon"
 # prefs.js 는 셸 안에서 로드되지 않아(별도 프로세스) 아래 런타임 스모크가 보지 못한다.
 # 구문 오류만이라도 여기서 잡는다. node 가 없으면 건너뛴다.
 if command -v node >/dev/null; then
-    for f in "$ROOT"/crates/unim-gnome-extension/*.js; do
+    for f in "$ROOT"/crates/linux/unim-gnome-extension/*.js; do
         node --check "$f" 2>/dev/null || { echo "❌ 구문 오류: $f"; node --check "$f" 2>&1 | head -5; exit 1; }
     done
 fi

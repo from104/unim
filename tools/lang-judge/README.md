@@ -1,6 +1,6 @@
-# 한/영 판정 모델 (`crates/unim/src/data/lang_judge.bin`)
+# 한/영 판정 모델 (`crates/core/unim/src/data/lang_judge.bin`)
 
-방금 친 낱말이 한글·영어·영어+조사·명령 가운데 무엇인지 가리는 모델의 학습 방법과 측정값. 실행 코드는 `crates/unim/src/lang_judge/`, 자동 오타 교정에 붙인 곳은 `crates/unim/src/auto_typefix/judged.rs` 다.
+방금 친 낱말이 한글·영어·영어+조사·명령 가운데 무엇인지 가리는 모델의 학습 방법과 측정값. 실행 코드는 `crates/core/unim/src/lang_judge/`, 자동 오타 교정에 붙인 곳은 `crates/core/unim/src/auto_typefix/judged.rs` 다.
 
 ## 구조
 

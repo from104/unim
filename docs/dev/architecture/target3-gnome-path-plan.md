@@ -43,11 +43,11 @@
 `unimProbe` 는 `isDevelopMode()` 일 때만 출력한다(logging.js:179). 평문은 찍지 않는다.
 
 **변경 지점**
-1. `crates/unim-gnome-extension/unim_input_method.js:478` `vfunc_reset` 첫 줄에 `unimProbe('reset', …)` 를 추가한다
+1. `crates/linux/unim-gnome-extension/unim_input_method.js:478` `vfunc_reset` 첫 줄에 `unimProbe('reset', …)` 를 추가한다
    - 필드: `btn=${probePointerButtons()} shift=0|1 preedit_len popup=0|1 over_win=0|1 direct=0|1`
    - `over_win`: 포인터가 포커스 창 frame rect 안이고, `global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE,x,y)` 의 조상에 `Meta.WindowActor` 가 있으면 1
    - `direct`: :576 `vfunc_set_cursor_location` 의 cursor-jump 경로(:588-613)에서 직접 호출한 경우 1. 인자나 플래그로 구별한다
-2. `crates/unim-gnome-extension/key_handler.js:550-557` `_watchPrimaryOwner` 콜백의 두 번째 인자 `owner` 를 받아 PROBE `primary_owner` 를 찍는다
+2. `crates/linux/unim-gnome-extension/key_handler.js:550-557` `_watchPrimaryOwner` 콜백의 두 번째 인자 `owner` 를 받아 PROBE `primary_owner` 를 찍는다
    - 필드: `null=0|1 mimes=${(sel.get_mimetypes(Meta.SelectionType.SELECTION_PRIMARY)||[]).length}`
    - mimetype **개수만** 찍는다. 내용·mime 이름은 찍지 않는다
 3. 한자키 PROBE `hanja_key` (key_handler.js 의 `_handleKeyPress` :932, `_handleVfuncKey` :335, `_processQueuedEntry` :626 에서 processKey 직전, `this._hanjaKeysyms.has(keyval)` 일 때)
@@ -60,7 +60,7 @@
 **테스트**: `make check-gnome-api`(Makefile:577), `make test-gnome-logic`(Makefile:583) 통과
 
 ### S0b — 빈 preedit 왕복 실험 (develop 모드 전용 + LO 창 한정)
-**변경 지점** — `crates/unim-gnome-extension/unim_input_method.js` 에 `pokeSurroundingReport()` 를 신설한다
+**변경 지점** — `crates/linux/unim-gnome-extension/unim_input_method.js` 에 `pokeSurroundingReport()` 를 신설한다
 
 - **발동 조건(모두 충족)**
   - `this._hasFocus`
@@ -103,7 +103,7 @@
 
 ### S1 — 명세 개정 (승인 필요, 문서만)
 S2~S5 중 M1 에서 살아남은 항목의 명세 문안만 반영한다(§4 초안). 구현 커밋보다 **먼저** 한다(`e41cd24` 관례).
-- 대상 파일: `docs/dev/specs/HANJA_WORD_SPEC.md` §2.4b.6(L257)·§2.4b.7(L294)·§2.4b.8(L329)·§2.10.1(L421)·§4.6, `crates/unim-gnome-extension/SPEC.md` §2.8, `crates/unim-dbus/SPEC.md` §6.1 (kind 표)
+- 대상 파일: `docs/dev/specs/HANJA_WORD_SPEC.md` §2.4b.6(L257)·§2.4b.7(L294)·§2.4b.8(L329)·§2.10.1(L421)·§4.6, `crates/linux/unim-gnome-extension/SPEC.md` §2.8, `crates/linux/unim-dbus/SPEC.md` §6.1 (kind 표)
 - 버전을 v1.8 로 올리고 결정 기록을 남긴다
 
 ### S2 — 빈 preedit 왕복 정식화 (확장만)
@@ -122,8 +122,8 @@ S2~S5 중 M1 에서 살아남은 항목의 명세 문안만 반영한다(§4 초
 
 ### S3 — nosur 도 보류 (엔진)
 **변경 지점**
-1. `crates/unim/src/input_engine/types.rs:285~` `SurroundingWordCarry` 에 `had_report: bool` 을 추가한다. push 전용, 평문이 아닌 1비트다
-2. `crates/unim/src/input_engine/surrounding_word.rs`
+1. `crates/core/unim/src/input_engine/types.rs:285~` `SurroundingWordCarry` 에 `had_report: bool` 을 추가한다. push 전용, 평문이 아닌 1비트다
+2. `crates/core/unim/src/input_engine/surrounding_word.rs`
    - `sw_note_report`(:397-413) 에서 push 면 `sw_had_report = true`
    - FocusIn·FIELD_FOCUS 표시와 `sw_drop_push_state` 에서 false
    - carry/restore(:508-540) 에 포함한다. 인-플레이스 `reset()` 은 지우지 않는다
@@ -137,7 +137,7 @@ S2~S5 중 M1 에서 살아남은 항목의 명세 문안만 반영한다(§4 초
    }
    ```
    - 재판정(`resume`, `sw_no_defer`)은 `allow_defer=false` 라 두 번째 보류는 없다. 판정 순서(§2.4b.7 끝)는 바뀌지 않는다
-4. `crates/unim-dbus/src/engine_worker.rs` 는 수정할 필요가 없다. Defer 응답과 `arm_defer`(service.rs:2962) 가 reason 과 무관하게 동작한다. 로그 이유 코드 `defer reason=nosur` 만 추가된다
+4. `crates/linux/unim-dbus/src/engine_worker.rs` 는 수정할 필요가 없다. Defer 응답과 `arm_defer`(service.rs:2962) 가 reason 과 무관하게 동작한다. 로그 이유 코드 `defer reason=nosur` 만 추가된다
 - **안전**
   - 보류는 "판정을 미루는 것" 일 뿐이다. 재판정은 새 보고로 텍스트가 채워진 뒤의 정상 판정이고, 보고가 없으면 종전처럼 nosur 이모지로 간다
   - 보고를 받은 적 없는 필드(문맥 미지원 앱)는 보류하지 않으므로 이모지 지연이 생기지 않는다
@@ -155,7 +155,7 @@ S2~S5 중 M1 에서 살아남은 항목의 명세 문안만 반영한다(§4 초
 
 > **구현 결과 (2026-11-13, opus 검증 반영)**: 아래의 POINTER_PLAIN/SELECT 분류는 쓰지 않는다. 눌린 곳이 글 영역인지 알 수 없어(스크롤바·헤더바도 `over_win=1`) PLAIN 이 선택 플래그를 모두 풀면, 선택 anchor 를 보고하지 않는 GTK4 에서 선택 글자를 잃을 수 있다. 그래서 앱 표면 눌림은 새 힌트 **kind 8 `POINTER_APP`** 하나로 보낸다. 엔진은 낡음 표시·보류 취소만 하고, 선택 플래그는 원인이 FocusIn·FieldFocus 뿐일 때만 푼다. 선택이 생기고 풀리는 판단은 PRIMARY(kind 4·7)에 맡긴다. S3 의 `had_report` 도 "비어 있지 않은 보고를 마지막으로 받았다" 로 좁혔다. 명세는 HANJA_WORD_SPEC v1.8 이 기준이다.
 **변경 지점**
-1. `crates/unim-gnome-extension/unim_input_method.js:478` `vfunc_reset` 에서 다음 조건을 모두 만족하면 `this._onAppPointerPress?.({button, shift, x, y, nowMs})` 를 부른다
+1. `crates/linux/unim-gnome-extension/unim_input_method.js:478` `vfunc_reset` 에서 다음 조건을 모두 만족하면 `this._onAppPointerPress?.({button, shift, x, y, nowMs})` 를 부른다
    - `direct=0`
    - 버튼 마스크에 BUTTON1/2/3 중 하나
    - `over_win=1`
@@ -178,8 +178,8 @@ S2~S5 중 M1 에서 살아남은 항목의 명세 문안만 반영한다(§4 초
 
 ### S5 — PRIMARY 비어 있음 힌트 kind 7 (엔진 + 확장 + 명세)
 **변경 지점**
-1. `crates/unim/src/input_engine/types.rs:269-276` 에 `SURROUNDING_HINT_PRIMARY_EMPTY: u32 = 7` 을 추가한다
-2. `crates/unim/src/input_engine/surrounding_word.rs`
+1. `crates/core/unim/src/input_engine/types.rs:269-276` 에 `SURROUNDING_HINT_PRIMARY_EMPTY: u32 = 7` 을 추가한다
+2. `crates/core/unim/src/input_engine/surrounding_word.rs`
    - 원인 누적 비트 `sel_cause_bits: u8` 을 신설한다
    - `set_sel_flag`(:245-248) 에서 OR 하고, `clear_sel_flag`(:250-253) 에서 0 으로 한다
    - carry 에 포함한다(types.rs carry 구조체)
@@ -195,7 +195,7 @@ S2~S5 중 M1 에서 살아남은 항목의 명세 문안만 반영한다(§4 초
      ```
    - stale 은 건드리지 않는다. 보류(`sw_cancel_defer`)도 하지 않는다. 이 힌트는 한자키 직전에 오기 때문이다
    - `sw_last_select_ms` 를 지우지 않는다. 그래서 R6 veto 는 보수적으로 남는다
-3. `crates/unim-gnome-extension/pointer_hints.js:23-28` 에 `HINT_PRIMARY_EMPTY = 7` 을 추가한다
+3. `crates/linux/unim-gnome-extension/pointer_hints.js:23-28` 에 `HINT_PRIMARY_EMPTY = 7` 을 추가한다
    - `key_handler.js` 의 S0a-3 위치(한자키 processKey 직전)에서 다음 조건이면 `_sendHint(HINT_PRIMARY_EMPTY)` 를 보낸다
      - `get_mimetypes(PRIMARY)` 길이가 0
      - `_lastOwnerChangedMs` 로부터 100ms 이상 지남

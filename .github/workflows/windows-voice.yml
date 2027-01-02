@@ -99,7 +99,7 @@ jobs:
           set -euo pipefail
           # AppContainer 안에서 돌아 옆 폴더의 CRT DLL 을 못 읽을 수 있다(설치 폴더를 바꾼 경우). 실행 파일에 넣는다.
           export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
-          (cd crates/unim-voice-engines/tinyasr && cargo build --release --locked --target-dir ../../../target/tinyasr)
+          (cd crates/voice/unim-voice-engines/tinyasr && cargo build --release --locked --target-dir ../../../../target/tinyasr)
           cp target/tinyasr/release/unim-voice-engine-tinyasr.exe target/release/
 
       # dynamic-backends 빌드의 unim-voice.exe 는 transcribe.dll 을 불러야 뜨고, ggml 은

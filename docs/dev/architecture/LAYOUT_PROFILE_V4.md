@@ -42,7 +42,7 @@ v3(`LAYOUT_PROFILE_V3.md`)의 상위 집합. v4 필드를 하나라도 적으면
 
 유효값은 위 결과와 "활성 조합에 대상이 있음"의 논리곱이다. 옛 키 `engine.korean.vowel_pull.unpack_lone_on_space` 는 읽기 전용이다. 로드 때 `true` 이고 새 키가 없으면 `on` 으로 옮긴다(`layout` 을 명시했으면 새 키가 이긴다). `false` 는 옮기지 않는다. 설정 앱이 전체 설정을 저장하며 기본값 `false` 를 남겼을 수 있어, `off` 로 옮기면 자판 필드를 막기 때문이다.
 
-연결 지점: `crates/unim/src/config.rs`(`UnpackLoneDouble`), `crates/unim/src/input_engine/mod.rs`(`build_korean_context`), `crates/unim/src/input_engine/engine.rs`(자판·설정 재구성 시 값 이월), `crates/unim-dbus/src/service.rs`(`korean_unpack_lone_double`)·`engine_worker.rs`(컨텍스트 지문), `unim-cli`(`korean-unpack-lone-double`), `unim-settings`(자판 페이지 콤보), `crates/unim-tsf/src/settings_dialog.rs`, 키맵 스튜디오 기본 탭 스위치.
+연결 지점: `crates/core/unim/src/config.rs`(`UnpackLoneDouble`), `crates/core/unim/src/input_engine/mod.rs`(`build_korean_context`), `crates/core/unim/src/input_engine/engine.rs`(자판·설정 재구성 시 값 이월), `crates/linux/unim-dbus/src/service.rs`(`korean_unpack_lone_double`)·`engine_worker.rs`(컨텍스트 지문), `unim-cli`(`korean-unpack-lone-double`), `unim-settings`(자판 페이지 콤보), `crates/windows/unim-tsf/src/settings_dialog.rs`, 키맵 스튜디오 기본 탭 스위치.
 
 ### 2.4 판정 (`HangulInputContext::unpack_lone_double`)
 

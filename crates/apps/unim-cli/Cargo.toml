@@ -1,0 +1,38 @@
+[package]
+name = "unim-cli"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "UNIM Korean/English keyboard converter and settings manager"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "unim-cli"
+path = "src/main.rs"
+
+[dependencies]
+unim = { path = "../../core/unim" }
+unim-dbus = { path = "../../linux/unim-dbus" }
+# GPU 조사 헬퍼(voice_devices)만 쓴다 — 트레이(ksni)는 끈다.
+unim-gui-common = { path = "../unim-gui-common", default-features = false }
+clap = { workspace = true, features = ["derive"] }
+rust-i18n.workspace = true
+dialoguer = "0.11"
+serde_json.workspace = true
+# 오타 안내("혹시 …?"). clap 이 이미 쓰는 크레이트라 새로 내려받는 것이 없다.
+strsim = "0.11"
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+zbus = { workspace = true, features = ["tokio"] }
+
+# VERSIONINFO 임베드(build.rs) — MSI 에 실리는 다른 exe 와 같은 방식.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# OS 표시 언어 판정(출력 언어)만 쓴다.
+unim-windows-common = { path = "../../windows/unim-windows-common" }
+
+[lints]
+workspace = true
