@@ -187,7 +187,8 @@ say "만들었다: $SITE ($(du -sh "$PUB" | cut -f1))"
 [[ $DEPLOY -eq 1 ]] || exit 0
 
 # ── 배포와 확인 ─────────────────────────────────────────────────────────────
-(cd "$SITE" && npx --yes wrangler@4.177.0 deploy)
+# CI=1 과 빈 입력: 터미널이 없을 때 물음을 기다리며 멈추지 않게 한다.
+(cd "$SITE" && CI=1 npx --yes wrangler@4.177.0 deploy </dev/null)
 say "올라간 것을 확인한다"
 cd "$PUB"
 find . -type f -printf '%P\n' | while read -r p; do
