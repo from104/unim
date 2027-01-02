@@ -238,6 +238,24 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
 
 ---
 
+### apt·dnf 저장소 올리기
+
+`unim.atit.dev/linux` 의 저장소는 릴리스 자산이 다 붙은 뒤(deb·rpm 의 publish 잡 성공 뒤) 릴리스를 만드는 기기(gofu)에서 올린다. 올려야 등록한 사용자가 `apt upgrade`·`dnf upgrade` 로 새 버전을 받는다.
+
+```bash
+tools/linux-repo/publish.sh vX.Y.Z            # 만들기만. 결과는 build/linux-repo/site
+tools/linux-repo/publish.sh vX.Y.Z --deploy   # 만들고 배포 (공개되는 일이라 승인 뒤에)
+```
+
+- 색인과 서명만 Cloudflare Worker `unim-linux-repo` 에 올리고 꾸러미는 GitHub 릴리스에서 받게 한다. 그래서 **저장소가 가리키는 릴리스의 자산을 지우거나 바꾸면 업데이트가 깨진다.** 바꿨으면 다시 올린다.
+- 랜딩 페이지(Worker `unim-landing`)와 따로 배포한다. `/linux/*` 경로만 이 Worker 가 맡는다.
+- 저장소에는 최신 정식 버전만 둔다. 되돌려야 하면 사용자는 `UNIM_VERSION` 으로 고정 설치한다.
+- 배포판 기준선은 릴리스의 `SHA256SUMS-<배포판><버전>` 에서 읽으므로 CI 매트릭스에 더하면 따라온다. 새 Fedora 기준선이 나오기 전까지 그보다 새 Fedora 네 판과 rawhide 는 가장 새 기준선으로 넘긴다(`_redirects`).
+- 서명 열쇠는 gofu 의 `~/.config/unim-repo-signing/`(GNUPGHOME, 지문 `3A00B18EE3314EFE0927DBFDF1E8358946C021CC`)에만 있다. GitHub 에 올리지 않는다. 잃어버리면 새 열쇠로 바꾸고, 등록한 사용자는 모두 `install.sh` 를 다시 실행해야 한다.
+- rpm 파일에는 서명이 없다. `repomd.xml` 의 서명과 그 안의 체크섬으로 검증한다(`gpgcheck=0`, `repo_gpgcheck=1`).
+
+---
+
 ### TinyASR 엔진 소스 묶음
 
 `unim-voice-engine-tinyasr` 는 GPL-3.0 이상이라 실행 파일과 같은 곳에서 소스를 함께 낸다(NOTICE 6절).

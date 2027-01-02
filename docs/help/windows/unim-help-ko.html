@@ -345,6 +345,7 @@ Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 <div class="tablewrap"><table><thead><tr><th>파일</th><th>역할</th></tr></thead><tbody>
 <tr><td><code>unim_tsf.dll</code></td><td>64비트 앱용 입력기 본체 (TSF TIP)</td></tr>
 <tr><td><code>unim_tsf32.dll</code></td><td>32비트 앱용 입력기 본체 — 카카오톡·한컴 등</td></tr>
+<tr><td><code>unim_gui.dll</code></td><td>아래 네 앱이 함께 쓰는 화면 라이브러리</td></tr>
 <tr><td><code>unim-settings.exe</code></td><td>설정 창 (§5 참고)</td></tr>
 <tr><td><code>unim-osk.exe</code></td><td>화면 키보드와 숫자패드 배열 창 (§5.13, §4.8)</td></tr>
 <tr><td><code>unim-keymap-studio.exe</code></td><td>키맵 스튜디오 (자판 편집)</td></tr>
@@ -1563,7 +1564,7 @@ $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/m
 </ol>
 <p><code>-Check</code>(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · <code>-Update</code>(최신으로 갱신) · <code>-Force</code> 옵션이 있다.</p>
 <blockquote>
-<p>한계: MSI 자체가 미서명이라 SmartScreen 경고는 그대로다(Q25). 또 <code>SHA256SUMS-msi</code> 가 MSI와 **같은 출처(GitHub Releases)**에 있으므로, 전송 무결성은 보장되지만 출처 인증은 GitHub의 TLS 신뢰에 의존한다 — 리눅스판과 같은 한계다.</p>
+<p>한계: MSI 자체가 미서명이라 SmartScreen 경고는 그대로다(Q25). 또 <code>SHA256SUMS-msi</code> 가 MSI와 **같은 출처(GitHub Releases)**에 있으므로, 전송 무결성은 보장되지만 출처 인증은 GitHub의 TLS 신뢰에 의존한다 — 리눅스판을 저장소 없이 내려받을 때와 같은 한계다.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q27-windows에서-unim을-완전히-제거하려면">Q27. Windows에서 UNIM을 완전히 제거하려면?</h3>

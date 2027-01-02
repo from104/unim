@@ -4,10 +4,14 @@
 # ============================================================================
 #
 # 용도 / Purpose:
-#   GitHub Releases 에 게시된 UNIM 패키지를 내려받아 설치한다 — apt 기반은
-#   .deb 를 apt 로, dnf 기반(Fedora)은 .rpm 을 dnf 로 (감지 후 자동 분기).
-#   Downloads UNIM's published packages from GitHub Releases and installs them:
-#   .deb via apt on apt-based distros, .rpm via dnf on Fedora (auto-detected).
+#   서명된 UNIM 저장소(unim.atit.dev/linux)를 등록하고 거기서 설치한다. 한 번
+#   등록하면 새 버전은 `apt upgrade`·`dnf upgrade` 로 함께 올라간다.
+#   저장소를 쓸 수 없는 환경(기준선을 모르는 배포판, rpm-ostree, 버전 고정,
+#   --no-repo)에서는 GitHub Releases 의 패키지를 한 번에 내려받아 설치한다.
+#   Registers the signed UNIM repository (unim.atit.dev/linux) and installs from
+#   it, so later versions arrive with `apt upgrade` / `dnf upgrade`. Where the
+#   repository cannot be used (unrecognized distro baseline, rpm-ostree, a pinned
+#   version, --no-repo) it downloads the packages from GitHub Releases instead.
 #
 # 사용법 / Usage:
 #   curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
@@ -33,14 +37,21 @@
 #                  Tag to install (e.g. v0.4.0 or 0.4.0). Defaults to latest release.
 #   UNIM_BASE_URL  릴리스 자산 베이스 URL 오버라이드 (테스트/미러 전용).
 #                  Override for the release-asset base URL (testing / mirrors only).
+#   UNIM_REPO_URL  패키지 저장소 URL 오버라이드 (테스트 전용).
+#                  Override for the package repository URL (testing only).
 #
 # 안전 / Safety:
-#   이 스크립트는 mktemp 임시 디렉토리와 패키지 매니저(apt/dnf) 트랜잭션 외에는
-#   시스템을 건드리지 않는다. 모든 패키지는 SHA256 체크섬으로 검증되며, 검증
-#   실패 시 아무것도 설치하지 않고 중단한다 (부분 설치 없음).
-#   This script touches nothing outside a mktemp working directory and the
-#   package-manager (apt/dnf) transaction. Every package is SHA256-verified;
-#   on mismatch it aborts without installing anything (no partial installs).
+#   이 스크립트는 mktemp 임시 디렉토리, 저장소 등록 파일
+#   (/etc/apt/sources.list.d/unim.sources 또는 /etc/yum.repos.d/unim.repo 와
+#   /etc/pki/rpm-gpg/RPM-GPG-KEY-unim),
+#   패키지 매니저(apt/dnf) 트랜잭션 외에는 시스템을 건드리지 않는다. 저장소는
+#   GPG 서명으로, 직접 받은 패키지는 SHA256 체크섬으로 검증하며, 검증 실패 시
+#   아무것도 설치하지 않고 중단한다 (부분 설치 없음).
+#   This script touches nothing outside a mktemp working directory, the repository
+#   entry (/etc/apt/sources.list.d/unim.sources, or /etc/yum.repos.d/unim.repo plus
+#   /etc/pki/rpm-gpg/RPM-GPG-KEY-unim) and the package-manager (apt/dnf) transaction. The repository is verified by its
+#   GPG signature and direct downloads by SHA256; on mismatch it aborts without
+#   installing anything (no partial installs).
 #
 # 대상 / Target (amd64/x86_64):
 #   .deb — Ubuntu 24.04 (noble) 이상 / Debian 13 (trixie) 이상
@@ -85,6 +96,8 @@ info() {
 REPO="from104/unim"
 API_LATEST="https://api.github.com/repos/${REPO}/releases/latest"
 RELEASE_BASE="${UNIM_BASE_URL:-https://github.com/${REPO}/releases/download}"
+# 서명된 apt·dnf 저장소 (tools/linux-repo/publish.sh 가 만든다).
+REPO_URL="${UNIM_REPO_URL:-https://unim.atit.dev/linux}"
 
 # 릴리스 자산 파일명 검증 정규식 (경로 탈출 가드) — 패키지 종류별.
 DEB_ASSET_RE='^unim[A-Za-z0-9._+~-]*\.deb$'
@@ -101,6 +114,14 @@ VOICE_TTY="${UNIM_TTY:-/dev/tty}"  # 질문을 읽을 터미널 (테스트용 �
 INSTALL_MODE=""
 MANIFEST=""
 ASSET_RE=""
+
+# 저장소 설치: check_distro_version 이 기준선(REPO_TAG, 예: ubuntu24.04)을, prepare_repo 가
+# 나머지를 정한다. USE_REPO 가 0 이면 꾸러미를 직접 내려받는다.
+REPO_TAG=""
+USE_REPO=0
+NO_REPO=0        # --no-repo
+REPO_DEST=""     # 등록 파일을 둘 곳
+RPM_KEY_DEST="/etc/pki/rpm-gpg/RPM-GPG-KEY-unim"  # dnf 용 공개 열쇠 (apt 는 등록 파일에 들어 있다)
 
 # 동작 모드: install(기본) | update | check. parse_args 가 결정.
 ACTION="install"
@@ -166,6 +187,7 @@ ubuntu_version_of() {
 		oracular)  echo "24.10" ;;
 		plucky)    echo "25.04" ;;
 		questing)  echo "25.10" ;;
+		resolute)  echo "26.04" ;;
 	esac
 }
 
@@ -323,6 +345,7 @@ check_distro_version() {
 	local picked=""
 	if picked=$(pick_manifest "$base" "$ver"); then
 		MANIFEST="$picked"
+		REPO_TAG="${picked#SHA256SUMS-}"
 		info "배포판 빌드 선택: ${pretty} ${ver} → ${MANIFEST#SHA256SUMS-}" \
 		     "Selected distro build: ${pretty} ${ver} → ${MANIFEST#SHA256SUMS-}"
 		# 기준선 목록에 정확히 없는 버전(비 LTS 우분투 25.x, 최신 Fedora 등)은
@@ -415,6 +438,39 @@ guard_environment() {
 		# --update/--check 경로에서 불필요한 암호 경고를 띄우지 않도록).
 		SUDO="sudo"
 	fi
+}
+
+# ── 1b. 저장소 준비 → USE_REPO, TAG, REPO_DEST (전역) ───────────────────────
+# 저장소를 쓸 수 있으면 등록 파일을 작업 폴더에 받아 두고 버전도 저장소에서 읽는다.
+# 저장소에 닿지 않으면 아무것도 바꾸지 않고 직접 내려받는 길로 넘어간다.
+prepare_repo() {
+	[[ -n $REPO_TAG && $NO_REPO -eq 0 && $FORCE -eq 0 ]] || return 0
+	[[ -z ${UNIM_VERSION:-} && -z ${UNIM_BASE_URL:-} ]] || return 0
+
+	local file ver
+	case "$INSTALL_MODE" in
+		apt) file="apt/${REPO_TAG}.sources"; REPO_DEST="/etc/apt/sources.list.d/unim.sources" ;;
+		dnf) file="rpm/${REPO_TAG}.repo";    REPO_DEST="/etc/yum.repos.d/unim.repo" ;;
+		*) return 0 ;;
+	esac
+
+	info "UNIM 저장소 확인 중..." "Checking the UNIM repository..."
+	if ver="$(curl -fsL --retry 2 --connect-timeout 15 "${REPO_URL}/VERSION")" &&
+	   [[ $ver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+	   curl -fsL --retry 2 --connect-timeout 15 -o "${WORKDIR}/repo-file" "${REPO_URL}/${file}" &&
+	   curl -fsL --retry 2 --connect-timeout 15 -o "${WORKDIR}/repo-key" "${REPO_URL}/unim.asc"; then
+		USE_REPO=1
+		TAG="v${ver}"
+	else
+		info "저장소를 쓸 수 없어 GitHub 릴리스에서 직접 내려받습니다." \
+		     "The repository is unavailable; downloading directly from GitHub Releases instead."
+	fi
+}
+
+# 지금 기준선의 저장소가 이미 등록돼 있는가. 배포판을 올려 기준선이 바뀌었거나
+# 배포판 업그레이드가 저장소를 꺼 두었으면 내용이 달라 다시 등록한다.
+repo_registered() {
+	cmp -s "${WORKDIR}/repo-file" "$REPO_DEST"
 }
 
 # ── 2. 버전 결정 → TAG (전역) ───────────────────────────────────────────────
@@ -588,6 +644,72 @@ install_rpms_ostree() {
 	fi
 }
 
+# ── 5d. 저장소를 등록하고 거기서 설치 ────────────────────────────────────────
+# 설치에 실패하면 등록 파일을 처음 상태로 되돌린다.
+restore_repo_file() {
+	if [[ -f "${WORKDIR}/repo-file.old" ]]; then
+		# shellcheck disable=SC2086  # $SUDO 는 root 일 때 빈 문자열이어야 하므로 의도적으로 비인용
+		$SUDO install -m 0644 "${WORKDIR}/repo-file.old" "$REPO_DEST"
+	else
+		# shellcheck disable=SC2086
+		$SUDO rm -f "$REPO_DEST"
+	fi
+}
+
+install_from_repo() {
+	local latest="$1"
+	# unim 은 나머지 구성 전부에 의존하는 메타 패키지다.
+	local pkgs=(unim)
+	[[ $WITH_VOICE -eq 1 ]] && pkgs+=(unim-voice)
+
+	info "저장소 등록: ${REPO_DEST} (${REPO_TAG})" "Registering the repository: ${REPO_DEST} (${REPO_TAG})"
+	[[ -f $REPO_DEST ]] && cp "$REPO_DEST" "${WORKDIR}/repo-file.old"
+	# shellcheck disable=SC2086  # $SUDO 는 root 일 때 빈 문자열이어야 하므로 의도적으로 비인용
+	$SUDO install -m 0644 "${WORKDIR}/repo-file" "$REPO_DEST"
+	if [[ $INSTALL_MODE == "dnf" ]]; then
+		# shellcheck disable=SC2086
+		$SUDO install -D -m 0644 "${WORKDIR}/repo-key" "$RPM_KEY_DEST"
+	fi
+
+	local ok=1
+	if [[ $INSTALL_MODE == "apt" ]]; then
+		# 고장난 다른 저장소 때문에 막히지 않도록 update 실패는 넘기고, UNIM 저장소를
+		# 읽었는지만 따로 본다.
+		# shellcheck disable=SC2086
+		$SUDO apt-get update -qq || true
+		if ! apt-cache madison unim | grep -F "${REPO_URL}/apt" | grep -F " ${latest}-" >/dev/null; then
+			restore_repo_file
+			err "등록한 저장소를 읽지 못했습니다. 네트워크를 확인하고 다시 실행하거나, 저장소 없이 설치하세요: install.sh --no-repo" \
+			    "Could not read the registered repository. Check your network and retry, or install without it: install.sh --no-repo"
+		fi
+		info "UNIM 패키지 설치 중..." "Installing UNIM packages..."
+		# shellcheck disable=SC2086
+		$SUDO apt-get install -y "${pkgs[@]}" || ok=0
+	else
+		info "UNIM 패키지 설치 중..." "Installing UNIM packages..."
+		# 버전을 적어야 dnf4·dnf5 모두 이미 깔린 구버전을 올린다.
+		# shellcheck disable=SC2086
+		$SUDO dnf install -y --refresh "${pkgs[@]/%/-${latest}}" || ok=0
+	fi
+	if [[ $ok -eq 0 || "$(installed_version)" != "$latest" ]]; then
+		restore_repo_file
+		err "저장소에서 설치하지 못했습니다. 위 메시지를 확인한 뒤 다시 실행하거나, 저장소 없이 설치하세요: install.sh --no-repo" \
+		    "Installing from the repository failed. Check the messages above and retry, or install without it: install.sh --no-repo"
+	fi
+}
+
+# 이후 업데이트 방법 안내
+print_repo_hint() {
+	[[ $USE_REPO -eq 1 ]] || return 0
+	if [[ $INSTALL_MODE == "apt" ]]; then
+		msg "  · 새 버전은 시스템 업데이트와 함께 올라갑니다: sudo apt update && sudo apt upgrade" \
+		    "  · New versions arrive with system updates: sudo apt update && sudo apt upgrade"
+	else
+		msg "  · 새 버전은 시스템 업데이트와 함께 올라갑니다: sudo dnf upgrade" \
+		    "  · New versions arrive with system updates: sudo dnf upgrade"
+	fi
+}
+
 # ── 설치된 UNIM 버전 조회 (미설치면 빈 문자열) ──────────────────────────────
 # 기준 패키지는 unim-common — 모든 구성이 의존하는 코어라 항상 함께 설치된다.
 installed_version() {
@@ -625,6 +747,7 @@ print_success() {
 		msg "  · 불변 시스템에서는 재부팅해야 새 배포가 적용됩니다: systemctl reboot" \
 		    "  · On atomic systems the new deployment applies after a reboot: systemctl reboot"
 	fi
+	print_repo_hint
 	echo
 }
 
@@ -659,6 +782,7 @@ print_update_success() {
 	fi
 	msg "  · 설정은 그대로 유지됩니다 (~/.config/unim/)." \
 	    "  · Your settings are preserved (~/.config/unim/)."
+	print_repo_hint
 	echo
 }
 
@@ -715,7 +839,10 @@ usage() {
 	    "  --check     report installed vs latest version only (changes nothing)"
 	echo
 	msg "옵션:" "Options:"
-	msg "  --force     이미 최신이어도 다시 설치" "  --force     reinstall even if already up to date"
+	msg "  --force     이미 최신이어도 다시 설치 (GitHub 릴리스에서 직접 받음)" \
+	    "  --force     reinstall even if already up to date (downloads from GitHub Releases)"
+	msg "  --no-repo   저장소를 등록하지 않고 GitHub 릴리스에서 패키지를 한 번에 내려받아 설치" \
+	    "  --no-repo   do not register the repository; download the packages from GitHub Releases instead"
 	msg "  --with-voice  음성 입력 패키지(unim-voice)도 설치 — 묻지 않음 (이미 최신이면 --force 와 함께)" \
 	    "  --with-voice  also install the voice-input package unim-voice, without asking (add --force if already up to date)"
 	msg "  --no-voice    음성 입력을 설치하지 않음 — 묻지 않음 (이미 깔린 음성 입력은 본체와 버전을 맞추려고 함께 업데이트)" \
@@ -724,8 +851,8 @@ usage() {
 	    "                (with neither, you are asked [y/N] once before installing; no terminal = not asked, skipped; already installed = updated without asking)"
 	msg "  -h, --help  이 도움말" "  -h, --help  show this help"
 	echo
-	msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러)" \
-	    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror)"
+	msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러) — 둘 다 저장소를 쓰지 않음" \
+	    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror) — either one bypasses the repository"
 }
 
 # ── 인자 파싱 ───────────────────────────────────────────────────────────────
@@ -736,6 +863,7 @@ parse_args() {
 			--check|check)     ACTION="check" ;;
 			--install|install) ACTION="install" ;;
 			--force|-f)        FORCE=1 ;;
+			--no-repo)         NO_REPO=1 ;;
 			--with-voice)      VOICE_CHOICE="yes" ;;
 			--no-voice)        VOICE_CHOICE="no" ;;
 			-h|--help|help)    usage; exit 0 ;;
@@ -766,7 +894,11 @@ main() {
 
 	# TAG 결정 (모든 동작이 최신/지정 버전을 알아야 한다)
 	TAG=""
-	resolve_version
+	# 작업 디렉토리 + 정리 트랩
+	WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/unim-install.XXXXXX")"
+	trap 'rm -rf "$WORKDIR"' EXIT INT TERM
+	prepare_repo
+	[[ $USE_REPO -eq 1 ]] || resolve_version
 	local latest="${TAG#v}"
 
 	# ── check: 조회만 하고 종료 ──────────────────────────────────────────
@@ -792,6 +924,11 @@ main() {
 			info "UNIM 이 설치되어 있지 않아 새로 설치합니다." \
 			     "UNIM is not installed yet — performing a fresh install."
 			ACTION="install"
+		elif [[ $installed == "$latest" && $USE_REPO -eq 1 ]] && ! repo_registered; then
+			info "이미 최신 버전입니다 (${installed}). 앞으로 시스템 업데이트로 받도록 저장소를 등록합니다." \
+			     "Already up to date (${installed}). Registering the repository so future versions arrive with system updates."
+			# 등록만 하는 길이라 음성 설치는 묻지 않는다.
+			VOICE_CHOICE="${VOICE_CHOICE:-no}"
 		elif [[ $installed == "$latest" && $FORCE -eq 0 ]]; then
 			info "이미 최신 버전입니다 (${installed}). 다시 설치하려면 --force 를 쓰세요." \
 			     "Already up to date (${installed}). Use --force to reinstall anyway."
@@ -811,19 +948,22 @@ main() {
 		     "You may be prompted for your sudo password during installation."
 	fi
 
-	# 작업 디렉토리 + 정리 트랩
-	WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/unim-install.XXXXXX")"
-	trap 'rm -rf "$WORKDIR"' EXIT INT TERM
+	if [[ $USE_REPO -eq 1 ]]; then
+		install_from_repo "$latest"
+	else
+		download_assets "$TAG" "$WORKDIR"
+		verify_checksums "$WORKDIR"
+		case "$INSTALL_MODE" in
+			rpm-ostree) install_rpms_ostree "$WORKDIR" ;;
+			dnf)        install_rpms "$WORKDIR" ;;
+			*)          install_debs "$WORKDIR" ;;
+		esac
+	fi
 
-	download_assets "$TAG" "$WORKDIR"
-	verify_checksums "$WORKDIR"
-	case "$INSTALL_MODE" in
-		rpm-ostree) install_rpms_ostree "$WORKDIR" ;;
-		dnf)        install_rpms "$WORKDIR" ;;
-		*)          install_debs "$WORKDIR" ;;
-	esac
-
-	if [[ $ACTION == "update" ]]; then
+	if [[ $ACTION == "update" && $installed == "$latest" && $USE_REPO -eq 1 ]]; then
+		info "저장소를 등록했습니다 (UNIM ${latest})." "Repository registered (UNIM ${latest})."
+		print_repo_hint
+	elif [[ $ACTION == "update" ]]; then
 		print_update_success "$installed" "$latest"
 	else
 		print_success "$TAG"

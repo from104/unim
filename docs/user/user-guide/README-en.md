@@ -36,11 +36,13 @@
 ### 2.1 Install
 
 <!-- @platform:linux -->
-> **🐧 Linux** — supported: **Ubuntu 24.04 (noble) or newer / equivalent Debian, amd64.** The release `.deb`s are built on noble.
+> **🐧 Linux** — supported: **Ubuntu 24.04 or newer, Debian 13 or newer, Fedora 43 or newer, RHEL 10 family (needs EPEL), amd64.**
 
 #### Method 1 — automatic install script (recommended)
 
-A single line downloads every UNIM `.deb` from GitHub Releases and installs them via `apt`. Every `.deb` is **SHA256-verified**, isolated in a `mktemp` working directory, and external runtime dependencies are resolved automatically. On any checksum mismatch it aborts without installing anything (no partial install).
+A single line registers the signed UNIM repository (`unim.atit.dev/linux`) and installs via `apt` or `dnf`. New versions then arrive with `sudo apt upgrade` or `sudo dnf upgrade`. After upgrading Ubuntu or Debian to a new release, run the command below once more to switch the repository to that release (Fedora switches by itself).
+
+On distributions that cannot use the repository, on image-based systems (`rpm-ostree`), with a pinned version and with `--no-repo`, it downloads the packages from GitHub Releases instead. The repository is verified by its **GPG signature** and downloaded packages by **SHA256 checksum**. On a mismatch it aborts without installing anything (no partial install).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash

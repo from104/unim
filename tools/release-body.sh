@@ -79,19 +79,21 @@ cat <<EOF
 
 ---
 
-### 설치 / Install (Ubuntu 24.04+ / Debian, amd64)
+### 설치 / Install (Ubuntu 24.04+ / Debian 13+ / Fedora 43+ / RHEL 10, amd64)
 
 \`\`\`bash
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 \`\`\`
 
+UNIM 저장소를 등록했으면 \`sudo apt upgrade\` 나 \`sudo dnf upgrade\` 로 올라갑니다(릴리스 직후에는 저장소에 아직 없을 수 있습니다). / With the UNIM repository registered, this version arrives with \`sudo apt upgrade\` or \`sudo dnf upgrade\` (the repository may lag shortly after a release).
+
 버전 고정 / pin a version:
 
 \`\`\`bash
-UNIM_VERSION=${TAG} curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | UNIM_VERSION=${TAG} bash
 \`\`\`
 
-수동 설치 / manual: [SHA256SUMS](https://github.com/from104/unim/releases/download/${TAG}/SHA256SUMS) 로 검증 후 \`sudo apt install ./unim*.deb\`.
+수동 설치 / manual: [SHA256SUMS](https://github.com/from104/unim/releases/download/${TAG}/SHA256SUMS) 로 검증 후 \`sudo apt install ./unim*.deb\` (Ubuntu 24.04). 다른 배포판은 \`SHA256SUMS-<배포판>\` 의 파일을 씁니다. / Ubuntu 24.04; for other distributions use the files listed in \`SHA256SUMS-<distro>\`.
 
 ### 설치 / Install (Windows 10/11, x64)
 

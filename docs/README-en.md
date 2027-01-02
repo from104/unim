@@ -65,6 +65,10 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 ```
 
+This registers the signed UNIM repository (`unim.atit.dev/linux`), so new versions arrive with
+`sudo apt upgrade` or `sudo dnf upgrade`. Where the repository cannot be used, and with `--no-repo`,
+it downloads the packages from GitHub Releases instead.
+
 **Windows 10/11** (x64), in PowerShell:
 
 ```powershell
