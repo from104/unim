@@ -22,6 +22,7 @@ pub struct Rect {
 }
 
 impl Rect {
+    #[must_use]
     pub fn contains(self, (x, y): (i32, i32)) -> bool {
         (self.x..self.x + self.w).contains(&x) && (self.y..self.y + self.h).contains(&y)
     }
@@ -31,6 +32,7 @@ impl Rect {
 const MARGIN: i32 = 8;
 
 /// 정해진 자리의 왼쪽 위 좌표.
+#[must_use]
 pub fn dock_position(area: Rect, size: (i32, i32), dock: Dock) -> (i32, i32) {
     let (w, h) = size;
     let bottom = area.y + area.h - h - MARGIN;
@@ -44,6 +46,7 @@ pub fn dock_position(area: Rect, size: (i32, i32), dock: Dock) -> (i32, i32) {
 }
 
 /// 끌어 옮긴 자리를 화면 안으로 되돌린다 — 화면 구성이 바뀌어도 도구 단추를 잃지 않는다.
+#[must_use]
 pub fn keep_inside(area: Rect, size: (i32, i32), pos: (i32, i32)) -> (i32, i32) {
     let fit = |p: i32, start: i32, len: i32, size: i32| p.min(start + len - size).max(start);
     (fit(pos.0, area.x, area.w, size.0), fit(pos.1, area.y, area.h, size.1))

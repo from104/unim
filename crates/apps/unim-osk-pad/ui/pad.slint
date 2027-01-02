@@ -1,0 +1,105 @@
+// 숫자패드 창. 글쇠 모양과 색은 화면 키보드와 함께 쓰는 `unim-osk-common/ui/cell.slint` 에 있다.
+
+import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { Backing, CellBox, CellView, Icon, Label, Pointer, Skin } from "../../unim-osk-common/ui/cell.slint";
+
+export { CellView }
+
+// 실제 숫자패드로 한글을 칠 때 보는 배열. 바탕만 비치고 글자는 비치지 않는다.
+export component PadWindow inherits Window {
+    in property <[CellView]> cells;
+    in property <length> unit: 48px;
+    in property <length> view-width: 248px;
+    in property <length> view-height: 344px;
+    in property <float> text-scale: 1;
+    in property <string> ui-font;
+    in property <string> latin-font;
+    in property <bool> high-contrast <=> Skin.contrast;
+    in property <float> solid <=> Skin.solid;
+    // 바탕을 비치게 그릴 수 있다. 아니면 창 전체의 불투명도로 비치게 한다(Rust).
+    in property <bool> blends;
+    // 작은 단추만 남긴 상태.
+    in property <bool> folded;
+    in property <string> layout-name;
+    in property <string> show-name;
+    in property <string> pill-icon;
+
+    callback pointer <=> touch.pointer;
+    callback activate(int);
+    callback unfold();
+
+    property <length> u: root.unit / 48;
+
+    title: "UNIM";
+    no-frame: true;
+    always-on-top: true;
+    width: root.view-width;
+    height: root.view-height;
+    background: root.blends ? transparent : Skin.body;
+    default-font-family: root.ui-font;
+
+    public function set-dark(d: bool) {
+        Theme.dark = d;
+    }
+
+    Rectangle {
+        background: Skin.body;
+        border-radius: !root.blends ? 0px : root.folded ? self.height / 2 : 14 * root.u;
+        border-width: 1px;
+        border-color: Skin.edge;
+        opacity: root.folded ? 1 : Skin.body-solid;
+    }
+
+    if !root.folded: Rectangle {
+        // 머리 줄은 글쇠처럼 덜 비치게 해, 뒤에 글이 있어도 자판 이름이 읽힌다.
+        Backing {
+            x: 6 * root.u;
+            y: 6 * root.u;
+            width: parent.width - 12 * root.u;
+            height: 35 * root.u;
+            border-radius: 9 * root.u;
+        }
+        for c[i] in root.cells: CellBox {
+            x: c.x;
+            y: c.y;
+            width: c.w;
+            height: c.h;
+            c: c;
+            unit: root.unit;
+            text-scale: root.text-scale;
+            font: root.ui-font;
+            latin-font: root.latin-font;
+            activated => {
+                root.activate(i);
+            }
+        }
+    }
+
+    if root.folded: HorizontalLayout {
+        alignment: center;
+        spacing: 8 * root.u;
+        accessible-role: button;
+        accessible-label: root.show-name;
+        accessible-action-default => {
+            root.unfold();
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 18 * root.u;
+                height: 18 * root.u;
+                commands: root.pill-icon;
+                ink: Skin.ink;
+            }
+        }
+        Label {
+            vertical-alignment: center;
+            text: root.layout-name;
+            font-size: 14 * root.u * min(root.text-scale, 1.3);
+            font-weight: 700;
+            color: Skin.ink;
+        }
+    }
+
+    touch := Pointer { }
+}

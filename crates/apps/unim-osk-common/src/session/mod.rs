@@ -8,8 +8,6 @@ use std::time::Duration;
 
 use crate::core::real_keys::Stroke;
 
-pub mod gamepad;
-
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(windows)]

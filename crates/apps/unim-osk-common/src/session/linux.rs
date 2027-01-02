@@ -55,11 +55,13 @@ fn call(conn: &Connection, dest: &str, c: Command) -> bool {
 }
 
 /// 이미 떠 있는 화면 키보드에 명령을 넘긴다. 떠 있는 것이 없으면 거짓.
+#[must_use]
 pub fn send_to_running(c: Command) -> bool {
     Connection::session().is_ok_and(|conn| has_owner(&conn, name()) && call(&conn, name(), c))
 }
 
 /// 이미 떠 있는가.
+#[must_use]
 pub fn is_running() -> bool {
     Connection::session().is_ok_and(|conn| has_owner(&conn, name()))
 }
@@ -72,11 +74,13 @@ fn has_owner(conn: &Connection, name: &str) -> bool {
 }
 
 /// GNOME Wayland 에서는 확장이 우리를 띄워야 글쇠를 보낼 수 있다. 확장에 부탁하고 결과를 돌려준다.
+#[must_use]
 pub fn ask_gnome_extension(c: Command) -> bool {
     Connection::session().is_ok_and(|conn| call(&conn, "org.gnome.Shell", c))
 }
 
 /// 확장에 숨은 채로 기다려 달라고 부탁한다(로그인할 때 저절로 띄우기).
+#[must_use]
 pub fn ask_gnome_extension_to_wait() -> bool {
     Connection::session()
         .is_ok_and(|conn| conn.call_method(Some("org.gnome.Shell"), path(), Some(NAME), "Wait", &()).is_ok())
@@ -90,6 +94,7 @@ pub fn report_visible(visible: bool) {
 }
 
 /// 이 세션이 GNOME Wayland 인가.
+#[must_use]
 pub fn gnome_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
         && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|p| p == "GNOME"))
@@ -178,7 +183,10 @@ fn read_keys(conn: &Connection) {
     }
 }
 
-/// 단일 인스턴스 이름을 얻고 명령을 받기 시작한다. `Err(true)` 는 이미 다른 인스턴스가 있다는 뜻이다.
+/// 단일 인스턴스 이름을 얻고 명령을 받기 시작한다.
+///
+/// # Errors
+/// 이름을 얻지 못했을 때. `true` 는 이미 다른 인스턴스가 있다는 뜻이다.
 pub fn start() -> Result<Instance, bool> {
     let build = || -> zbus::Result<Connection> { connection::Builder::session()?.serve_at(path(), Service)?.build() };
     let conn = build().map_err(|_| false)?;
@@ -358,6 +366,7 @@ fn real_key(line: &str) -> Option<(u16, Stroke)> {
 
 /// 켜짐·꺼짐만 읽는 길. X11 은 서버에 묻고, Wayland 는 키보드 표시등을 읽는다(앱에 알려 주는 공통 규약이
 /// 없다). 표시등이 없으면 `None` — 켜진 것으로 치고 `NumLock` 두 번은 쓸 수 없다.
+#[must_use]
 pub fn num_lock_reader() -> Option<Box<dyn FnMut() -> Option<bool>>> {
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xproto::{ConnectionExt as _, KeyButMask};
@@ -379,6 +388,7 @@ pub fn num_lock_reader() -> Option<Box<dyn FnMut() -> Option<bool>>> {
 }
 
 /// 숫자패드용 키패드 자판을 바꾼다. 데몬이 저장하고 모두에게 알린다.
+#[must_use]
 pub fn set_keypad_layout(name: &str) -> bool {
     Connection::session()
         .and_then(|conn| {
@@ -419,6 +429,9 @@ pub fn system_look() -> (bool, f32) {
 const AUTOSTART: &str = "io.github.from104.unim.ScreenKeyboard.desktop";
 
 /// 로그인할 때 저절로 띄우기를 켜거나 끈다.
+///
+/// # Errors
+/// 자동 시작 등록을 고치지 못했을 때.
 pub fn set_autostart(on: bool, background: bool) -> std::io::Result<()> {
     let dir = dirs_config().ok_or_else(|| std::io::Error::other("no config directory"))?.join("autostart");
     let file = dir.join(AUTOSTART);

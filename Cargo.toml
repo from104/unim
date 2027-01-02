@@ -39,6 +39,8 @@ members = [
     "crates/apps/unim-keymap-studio",
     "crates/apps/unim-typing-practice",
     "crates/apps/unim-osk",
+    "crates/apps/unim-osk-common",
+    "crates/apps/unim-osk-pad",
     "crates/apps/unim-gui-common",
     "crates/apps/unim-keymap-common",
     # dev: 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).

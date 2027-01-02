@@ -40,6 +40,7 @@ pub fn remote_command(code: usize) {
     post(Event::Command(command));
 }
 
+#[must_use]
 pub fn send_to_running(c: Command) -> bool {
     let code = match c {
         Command::Show => 1,
@@ -72,6 +73,7 @@ pub fn real_key(value: usize) {
 pub fn watch_keys(_on: bool) {}
 
 /// 이미 떠 있는가. 창은 숨어 있는 동안 없으므로 뮤텍스로 본다.
+#[must_use]
 pub fn is_running() -> bool {
     // SAFETY: 이름만 넘기는 호출. 연 것은 바로 닫는다.
     unsafe {
@@ -88,6 +90,7 @@ fn instance_name() -> windows::core::PCWSTR {
 
 /// 켜짐·꺼짐만 읽는다.
 #[allow(clippy::unnecessary_wraps, reason = "Linux 쪽과 모양을 맞춘다")]
+#[must_use]
 pub fn num_lock_reader() -> Option<Box<dyn FnMut() -> Option<bool>>> {
     Some(Box::new(|| {
         let mut msg = MSG::default();
@@ -105,6 +108,10 @@ pub fn report_visible(_visible: bool) {}
 /// 프로세스가 끝날 때까지 쥐고 있는다(닫지 않아도 운영체제가 푼다).
 pub struct Instance(#[allow(dead_code, reason = "쥐고 있기만 한다")] HANDLE);
 
+/// 단일 인스턴스 이름을 얻고 명령을 받기 시작한다.
+///
+/// # Errors
+/// 이름을 얻지 못했을 때. `true` 는 이미 다른 인스턴스가 있다는 뜻이다.
 pub fn start() -> Result<Instance, bool> {
     // SAFETY: 이름만 넘기는 호출. 바로 뒤에 마지막 오류를 읽는다.
     unsafe {
@@ -140,11 +147,13 @@ pub fn watch() {
 }
 
 /// 숫자패드용 키패드 자판을 바꾼다. TSF 는 설정 파일의 시각을 보고 다시 읽는다.
+#[must_use]
 pub fn set_keypad_layout(name: &str) -> bool {
     unim::quick_menu::save_choice(unim::quick_menu::QuickKind::Keypad, name).is_ok()
 }
 
 /// 접근성 관련 시스템 설정: (고대비, 글자 배율).
+#[must_use]
 pub fn system_look() -> (bool, f32) {
     let mut hc = HIGHCONTRASTW { cbSize: unim_num::size_u32::<HIGHCONTRASTW>(), ..Default::default() };
     // SAFETY: 크기를 채운 구조체를 넘긴다.
@@ -175,6 +184,10 @@ pub fn system_look() -> (bool, f32) {
     (contrast, if ok { unim_num::u32_to_f32(value) / 100.0 } else { 1.0 })
 }
 
+/// 로그인할 때 저절로 띄우기를 켜거나 끈다.
+///
+/// # Errors
+/// 자동 시작 등록을 고치지 못했을 때.
 pub fn set_autostart(on: bool, _background: bool) -> std::io::Result<()> {
     const RUN: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const VALUE: windows::core::PCWSTR = w!("UnimScreenKeyboard");

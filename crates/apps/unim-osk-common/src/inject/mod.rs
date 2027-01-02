@@ -17,7 +17,7 @@ const NUM_LOCK: u16 = 69;
 /// 글쇠 사이 간격. 한꺼번에 밀어 넣으면 놓치는 앱이 있다.
 const GAP: Duration = Duration::from_millis(2);
 
-pub trait KeySink: Send {
+pub(crate) trait KeySink: Send {
     /// 글쇠 하나를 누르거나 뗀다.
     fn key(&mut self, event: KeyEvent) -> Result<(), String>;
     /// 묶음을 다 보냈다.

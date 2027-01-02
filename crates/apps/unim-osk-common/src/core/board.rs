@@ -93,6 +93,7 @@ pub enum Action {
 }
 
 impl Action {
+    #[must_use]
     pub fn is_static(self) -> bool {
         matches!(self, Self::Label(_) | Self::Value(_))
     }
@@ -115,6 +116,7 @@ pub struct Cell {
 
 impl Cell {
     /// 누르고 있으면 되풀이하는 칸인가.
+    #[must_use]
     pub fn repeats(&self) -> bool {
         // 한/영·한자는 되풀이하면 상태가 뒤집히거나 창이 깜박인다.
         matches!(self.action, Action::Key(c) if !matches!(c, 122 | 123 | 58 | 69 | 70 | 1))
@@ -168,6 +170,7 @@ pub struct Bar<'a> {
 
 /// 키패드 자판의 자리가 보낼 숫자패드 글쇠. `by_digit` 는 엔진 설정 `keypad_arrangement` 가 `digit`,
 /// 곧 숫자패드의 1·2·3 이 휴대폰의 맨 윗줄 구실을 하는가이다.
+#[must_use]
 pub fn pad_code(row: u8, col: u8, by_digit: bool) -> u16 {
     if row >= 3 {
         return [55, 82, 83][usize::from(col.min(2))];
@@ -178,6 +181,7 @@ pub fn pad_code(row: u8, col: u8, by_digit: bool) -> u16 {
 }
 
 /// 숫자패드 글쇠에 적힌 글자.
+#[must_use]
 pub fn pad_digit(code: u16) -> &'static str {
     match code {
         71 => "7",
@@ -288,12 +292,14 @@ const HOLD: Action = Action::HoldModifiers;
 const SWITCH: Action = Action::SwitchWindow;
 
 /// 도구 줄에 이름을 옆으로 적을 만큼 넓지 않은 판인가.
+#[must_use]
 pub fn is_narrow(kind: BoardKind) -> bool {
     matches!(kind, BoardKind::OneHand | BoardKind::Numpad)
 }
 
 /// 판을 만든다.
 #[allow(clippy::too_many_lines, reason = "판마다의 배열표를 한눈에 본다")]
+#[must_use]
 pub fn build(kind: BoardKind, bar: &Bar) -> Board {
     use Modifier::{Alt, Ctrl, Shift, Super};
     let width = match kind {
@@ -512,6 +518,7 @@ pub const SETTINGS_ROWS: usize = 5;
 
 /// 설정 화면. 왼쪽에 쪽 이름, 오른쪽에 줄마다 이름과 바꾸는 단추. `items` 는 이 쪽에 보일 항목 번호와 모양이다.
 #[allow(clippy::many_single_char_names, reason = "좌표와 폭이다")]
+#[must_use]
 pub fn settings(items: &[(usize, Control)], pages: &[&'static str], bar: &Bar) -> Board {
     const WIDTH: f32 = 14.5;
     const NAV_W: f32 = px(148.0);
@@ -597,6 +604,7 @@ pub fn settings(items: &[(usize, Control)], pages: &[&'static str], bar: &Bar) -
 }
 
 /// 숫자패드 팝업에서 글쇠 대신 한글 자판의 목록을 편 모습. 창의 크기와 머리 줄은 그대로다.
+#[must_use]
 pub fn numpad_choices(count: usize) -> Board {
     let mut board = numpad_popup();
     board.cells.retain(|c| c.group == TOOLS);
@@ -612,6 +620,7 @@ pub fn numpad_choices(count: usize) -> Board {
 }
 
 /// 숫자패드 팝업: 실제 숫자패드와 같은 모양. 머리 줄에는 옮기기·자판 이름·숨기기가 있다.
+#[must_use]
 pub fn numpad_popup() -> Board {
     const P: f32 = px(8.0);
     const HEAD: f32 = px(46.0);
@@ -648,12 +657,14 @@ pub fn numpad_popup() -> Board {
 }
 
 /// 숫자패드 글쇠가 맡은 키패드 자판의 자리. 자리가 없는 글쇠면 `None`.
+#[must_use]
 pub fn pad_place(code: u16, by_digit: bool) -> Option<(u8, u8)> {
     (0..4).flat_map(|r| (0..3).map(move |c| (r, c))).find(|(r, c)| pad_code(*r, *c, by_digit) == code)
 }
 
 impl Board {
     /// 점에 있는 칸. 글쇠 사이나 가장자리의 빈 곳은 가까운 칸으로 친다.
+    #[must_use]
     pub fn hit(&self, x: f32, y: f32) -> Option<usize> {
         self.cells
             .iter()
@@ -671,6 +682,7 @@ impl Board {
 
     /// 잡고 끌면 창이 옮겨지는 곳인가: 도구 줄에서 단추가 아닌 곳. 숫자패드 팝업의 자판 이름은 단추이면서
     /// 제목이라 함께 넣는다. 누름과 달리 가까운 칸으로 치지 않는다.
+    #[must_use]
     pub fn grip(&self, x: f32, y: f32) -> bool {
         (0.0..self.bar).contains(&y)
             && self

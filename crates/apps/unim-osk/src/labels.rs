@@ -3,12 +3,9 @@
 use std::collections::HashMap;
 
 use rust_i18n::t;
-use unim::config::{Config, KeypadArrangement};
-use unim::keystroke::profile::keypad_english;
-use unim::keystroke::profile::{
-    KeyMeta, KeypadProfile, LayoutProfile, PadPos, ProfileRegistry, build_key_meta_char_map,
-};
+use unim::keystroke::profile::{KeyMeta, LayoutProfile, build_key_meta_char_map};
 use unim_keymap_common::board::{ROLE_JONG, ROLE_JUNG, char_key, jamo_display, profile_labels};
+use unim_osk_common::labels::jamo_name;
 
 /// 갈마들이 자판에서 보는 차례.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -131,116 +128,6 @@ impl Layouts {
     }
 }
 
-/// 설정에서 고른 키패드 자판(숫자패드로 치는 천지인·나랏글 등).
-#[derive(Default)]
-pub struct Keypad {
-    profile: Option<KeypadProfile>,
-    pub by_digit: bool,
-}
-
-impl Keypad {
-    pub fn load(config: &Config) -> Self {
-        let k = &config.engine.korean;
-        Self {
-            profile: ProfileRegistry::new().find_keypad(config.engine.keypad_layout()),
-            by_digit: k.keypad_arrangement == KeypadArrangement::Digit,
-        }
-    }
-
-    /// 숫자패드로 글자를 치는가.
-    pub fn on(&self) -> bool {
-        self.profile.is_some()
-    }
-
-    pub fn name(&self, korean: bool) -> Option<String> {
-        if !korean {
-            return Some(keypad_english::ENGLISH_KEYPAD_LABEL.to_string());
-        }
-        Some(self.profile.as_ref()?.display_name(&rust_i18n::locale()))
-    }
-
-    /// 고를 수 있는 한글 자판: (이름, 보이는 이름, 지금 쓰는가).
-    pub fn choices(&self) -> Vec<(String, String, bool)> {
-        let reg = ProfileRegistry::new();
-        let now = self.profile.as_ref().map(|p| p.name.as_str());
-        let shown = |n: String| {
-            let label = reg.find_keypad(&n)?.display_name(&rust_i18n::locale());
-            let chosen = now == Some(n.as_str());
-            Some((n, label, chosen))
-        };
-        reg.keypad_names().into_iter().filter_map(shown).collect()
-    }
-
-    pub fn label(&self, row: u8, col: u8, korean: bool) -> Option<String> {
-        if !korean {
-            let label = keypad_english::label(PadPos { row, col });
-            return Some(if label.is_empty() { t!("pad_space").into_owned() } else { label.to_string() });
-        }
-        self.profile.as_ref().map(|p| p.label(PadPos { row, col })).filter(|l| !l.is_empty())
-    }
-}
-
-/// 키패드 글쇠의 읽는 이름: 「기역 키읔 쌍기역, 7」.
-pub fn pad_a11y_name(label: &str, digit: &str) -> String {
-    let jamo = |c: char| ('ㄱ'..='ㆎ').contains(&c);
-    let spoken = if label.chars().all(jamo) {
-        let one = |c: char| if c == 'ㆍ' { t!("a11y_dot").into_owned() } else { jamo_name(&c.to_string(), 0) };
-        label.chars().map(one).collect::<Vec<_>>().join(" ")
-    } else {
-        label.to_string()
-    };
-    format!("{spoken}, {digit}")
-}
-
-/// 자모의 이름. 화면 읽기 프로그램은 낱자를 건너뛰거나 엉뚱하게 읽는 일이 잦다.
-fn jamo_name(text: &str, role: i32) -> String {
-    const NAMES: [(char, &str); 19] = [
-        ('ㄱ', "기역"),
-        ('ㄲ', "쌍기역"),
-        ('ㄴ', "니은"),
-        ('ㄷ', "디귿"),
-        ('ㄸ', "쌍디귿"),
-        ('ㄹ', "리을"),
-        ('ㅁ', "미음"),
-        ('ㅂ', "비읍"),
-        ('ㅃ', "쌍비읍"),
-        ('ㅅ', "시옷"),
-        ('ㅆ', "쌍시옷"),
-        ('ㅇ', "이응"),
-        ('ㅈ', "지읒"),
-        ('ㅉ', "쌍지읒"),
-        ('ㅊ', "치읓"),
-        ('ㅋ', "키읔"),
-        ('ㅌ', "티읕"),
-        ('ㅍ', "피읖"),
-        ('ㅎ', "히읗"),
-    ];
-    const VOWELS: &str = "아애야얘어에여예오와왜외요우워웨위유으의이";
-    /// 받침(U+11A8~U+11C2)을 이루는 낱자.
-    const FINALS: [&str; 27] = [
-        "ㄱ", "ㄲ", "ㄱㅅ", "ㄴ", "ㄴㅈ", "ㄴㅎ", "ㄷ", "ㄹ", "ㄹㄱ", "ㄹㅁ", "ㄹㅂ", "ㄹㅅ", "ㄹㅌ", "ㄹㅍ", "ㄹㅎ",
-        "ㅁ", "ㅂ", "ㅂㅅ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
-    ];
-    let name = |c: char| NAMES.iter().find(|(j, _)| *j == c).map(|(_, n)| *n);
-    let mut it = text.chars();
-    let (Some(c), None) = (it.next(), it.next()) else {
-        return text.to_string();
-    };
-    let u = c as u32;
-    match u {
-        0x314F..=0x3163 => VOWELS.chars().nth((u - 0x314F) as usize).map_or_else(|| text.to_string(), String::from),
-        0x11A8..=0x11C2 => {
-            let parts: Vec<&str> = FINALS[(u - 0x11A8) as usize].chars().filter_map(name).collect();
-            t!("a11y_final", name = parts.join(" ")).into_owned()
-        }
-        _ => match name(c) {
-            Some(n) if role == ROLE_JONG => t!("a11y_final", name = n).into_owned(),
-            Some(n) => n.to_string(),
-            None => text.to_string(),
-        },
-    }
-}
-
 /// 글자키의 화면 읽기용 이름: 「기역, 시프트 쌍기역, r」.
 pub fn a11y_name(f: &Face, korean: bool) -> String {
     let pair = |lower: String, upper: String| match (lower.is_empty(), upper.is_empty()) {
@@ -260,6 +147,8 @@ pub fn a11y_name(f: &Face, korean: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    use unim::keystroke::profile::ProfileRegistry;
+
     use super::*;
 
     fn layouts(ko: &str) -> Layouts {
@@ -278,21 +167,5 @@ mod tests {
         assert_eq!(a11y_name(&l.face(b'1', Turn::Cho), true), "1, 시프트 !");
         assert_eq!(a11y_name(&l.face(b'k', Turn::Cho), false), "k, 아");
         assert!(!l.uses_galma());
-        assert_eq!(jamo_name("\u{11B0}", ROLE_JONG), "받침 리을 기역");
-        assert_eq!(pad_a11y_name("ㄱㅋㄲ", "4"), "기역 키읔 쌍기역, 4");
-        assert_eq!(pad_a11y_name("획추가", "*"), "획추가, *");
-    }
-
-    #[test]
-    fn keypad_layouts_to_choose_from() {
-        let mut config = Config::default();
-        assert!(Keypad::default().choices().iter().all(|c| !c.2));
-        config.engine.set_keypad_layout("ko_pad_sky");
-        let all = Keypad::load(&config).choices();
-        let names: Vec<_> = all.iter().map(|c| (c.0.as_str(), c.2)).collect();
-        assert_eq!(names, [("ko_pad_cheonjiin", false), ("ko_pad_naratgul", false), ("ko_pad_sky", true)]);
-        let pad = Keypad::load(&config);
-        assert_eq!(pad.label(0, 0, true).as_deref(), Some("ㄱㅋㄲ"));
-        assert!(!Keypad::default().on() && Keypad::default().label(0, 0, true).is_none());
     }
 }

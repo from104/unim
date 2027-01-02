@@ -30,6 +30,7 @@ pub struct Scanner {
 }
 
 impl Scanner {
+    #[must_use]
     pub fn new(tree: ScanTree, auto_ms: Option<Ms>, now: Ms) -> Self {
         let tree = tree
             .into_iter()
@@ -134,6 +135,7 @@ impl Scanner {
     }
 
     /// 지금 밝힐 칸들. 멈췄으면 비어 있다.
+    #[must_use]
     pub fn highlighted(&self) -> Vec<usize> {
         if self.stopped || self.tree.is_empty() {
             return Vec::new();
@@ -145,6 +147,7 @@ impl Scanner {
         }
     }
 
+    #[must_use]
     pub fn needs_tick(&self) -> bool {
         self.auto_ms.is_some() && !self.stopped
     }

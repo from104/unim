@@ -87,6 +87,7 @@ pub struct Settings {
 
 impl SwitchKey {
     /// 화면 키보드가 스스로 보내는 글쇠와 겹치는지 보는 evdev 번호.
+    #[must_use]
     pub fn evdev(self) -> Option<u16> {
         match self {
             Self::Off => None,
@@ -165,6 +166,7 @@ pub enum Item {
 }
 
 /// 설정 화면의 쪽. 한 쪽은 다섯 줄까지다.
+#[must_use]
 pub fn pages() -> Vec<Vec<Item>> {
     use Item as I;
     let mut start = vec![I::ReduceMotion, I::Autostart];
@@ -191,6 +193,7 @@ pub const PAGE_NAMES: [&str; 6] =
     ["@page_board", "@page_dwell", "@page_press", "@page_switch", "@page_look", "@page_start"];
 
 /// 일반 글쇠를 스위치로 쓸 수 있는 곳인가 — 전역 등록이 되는 Windows 와 X11 세션뿐이다.
+#[must_use]
 pub fn switch_key_available() -> bool {
     cfg!(windows) || (std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some())
 }
@@ -222,7 +225,7 @@ fn pick<T: Copy>(value: &mut T, n: usize, list: &[T]) {
 const SCALE: &[u32] = &[75, 90, 100, 115, 130, 150, 175, 200, 250, 300];
 const OPACITY: &[u32] = &[50, 60, 70, 80, 90, 100];
 const TEXT: &[u32] = &[80, 90, 100, 115, 130, 150, 175, 200];
-/// 글자 크기 100% 가 그림(`ui/osk.slint`)에 적힌 크기의 몇 배인가.
+/// 글자 크기 100% 가 그림(`ui/cell.slint`)에 적힌 크기의 몇 배인가.
 const BASE_TEXT: f32 = 0.8;
 const HOLD: &[u32] = &[0, 100, 200, 300, 500, 700, 1000, 1500, 2000];
 const DEBOUNCE: &[u32] = &[0, 100, 200, 300, 400, 500, 700, 1000];
@@ -233,6 +236,7 @@ const SCAN: &[u32] = &[300, 500, 700, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 
 
 impl Item {
     /// 번역 열쇠.
+    #[must_use]
     pub fn key(self) -> &'static str {
         match self {
             Self::Dwell => "set_dwell",
@@ -286,6 +290,7 @@ fn on_off(v: bool) -> Shown {
 }
 
 impl Settings {
+    #[must_use]
     pub fn shown(&self, item: Item) -> Shown {
         match item {
             Item::Dwell => on_off(self.dwell),
@@ -320,6 +325,7 @@ impl Settings {
     }
 
     /// 이 항목을 바꾸는 단추의 모양.
+    #[must_use]
     pub fn control(item: Item) -> Control {
         match item {
             Item::Board => Control::Segments(BOARDS.len()),
@@ -391,15 +397,18 @@ impl Settings {
     }
 
     /// 화면에 적을 글자의 배율. `system` 은 시스템의 글자 배율이다.
+    #[must_use]
     pub fn text_scale(&self, system: f32) -> f32 {
         (BASE_TEXT * system * unim_num::u32_to_f32(self.text_pct) / 100.0).clamp(0.6, 1.6)
     }
 
     /// 고대비로 그릴 것인가. `system` 은 시스템 고대비가 켜졌는가이다.
+    #[must_use]
     pub fn high_contrast(&self, system: bool) -> bool {
         self.theme == Theme::HighContrast || (self.theme == Theme::System && system)
     }
 
+    #[must_use]
     pub fn pointer(&self) -> PointerConfig {
         PointerConfig {
             on_press: self.on_press,
@@ -434,6 +443,7 @@ impl Settings {
     }
 
     /// 파일이 없으면 기본값. 읽지 못하는 파일은 `.bad` 로 옮겨 두고 기본값으로 시작한다.
+    #[must_use]
     pub fn load() -> Self {
         let Some(path) = file() else {
             return Self::default();
@@ -451,6 +461,10 @@ impl Settings {
         }
     }
 
+    /// 설정 파일에 적는다.
+    ///
+    /// # Errors
+    /// 설정 폴더가 없거나 파일을 쓰지 못했을 때.
     pub fn save(&self) -> std::io::Result<()> {
         let path = file().ok_or_else(|| std::io::Error::other("no config directory"))?;
         let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
@@ -459,6 +473,7 @@ impl Settings {
 }
 
 /// 바탕을 따로 비치게 그릴 수 없을 때 창 전체의 불투명도(%). 화면의 `Skin.key-solid` 와 같은 식이다.
+#[must_use]
 pub fn whole_opacity(percent: u32) -> u32 {
     100 - 100u32.saturating_sub(percent) * 47 / 100
 }

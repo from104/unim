@@ -85,6 +85,7 @@ pub struct Pointer {
 }
 
 impl Pointer {
+    #[must_use]
     pub fn new(config: PointerConfig) -> Self {
         Self { config, press: None, hover: None, last_fire: None, guard_until: 0, settle_until: 0, anchor: None }
     }
@@ -225,6 +226,7 @@ impl Pointer {
     }
 
     /// 머묾 고리: 칸과 찬 정도(0~1).
+    #[must_use]
     pub fn dwell_progress(&self, now: Ms) -> Option<(usize, f32)> {
         if !self.config.dwell || self.press.is_some() || now < self.guard_until {
             return None;
@@ -236,11 +238,13 @@ impl Pointer {
     }
 
     /// 지금 눌려 있는 칸.
+    #[must_use]
     pub fn pressed_cell(&self) -> Option<usize> {
         self.press.filter(|p| p.inside).map(|p| p.target.cell)
     }
 
     /// `tick` 을 불러야 하는 상태인가.
+    #[must_use]
     pub fn needs_tick(&self) -> bool {
         self.press.is_some() || (self.config.dwell && self.hover.is_some_and(|h| h.wait(&self.config).is_some()))
     }

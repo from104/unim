@@ -6483,10 +6483,26 @@ dependencies = [
  "i-slint-backend-winit",
  "libc",
  "rust-i18n",
+ "slint",
+ "slint-build",
+ "unim",
+ "unim-keymap-common",
+ "unim-num",
+ "unim-osk-common",
+ "unim-osk-pad",
+ "windows",
+]
+
+[[package]]
+name = "unim-osk-common"
+version = "0.5.3"
+dependencies = [
+ "i-slint-backend-winit",
+ "libc",
+ "rust-i18n",
  "serde",
  "serde_json",
  "slint",
- "slint-build",
  "unim",
  "unim-dbus",
  "unim-keymap-common",
@@ -6499,6 +6515,21 @@ dependencies = [
  "x11rb 0.13.2",
  "xkbcommon 0.8.0",
  "zbus",
+]
+
+[[package]]
+name = "unim-osk-pad"
+version = "0.5.3"
+dependencies = [
+ "i-slint-backend-winit",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "unim",
+ "unim-num",
+ "unim-osk-common",
 ]
 
 [[package]]

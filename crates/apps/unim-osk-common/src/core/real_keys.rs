@@ -57,6 +57,7 @@ impl RealKeys {
     }
 
     /// 비추는 것이 있는가. 있으면 때맞춰 다시 그려야 한다.
+    #[must_use]
     pub fn any(&self) -> bool {
         !self.0.is_empty()
     }
