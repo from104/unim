@@ -323,10 +323,11 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <h3 id="user-guide--2-quick-start-5-minutes">2. Quick Start (5 minutes)</h3>
 <h4 id="user-guide--21-install">2.1 Install</h4>
 <blockquote>
-<p><strong>🐧 Linux</strong> — supported: <strong>Ubuntu 24.04 (noble) or newer / equivalent Debian, amd64.</strong> The release <code>.deb</code>s are built on noble.</p>
+<p><strong>🐧 Linux</strong> — supported: <strong>Ubuntu 24.04 or newer, Debian 13 or newer, Fedora 43 or newer, RHEL 10 family (needs EPEL), amd64.</strong></p>
 </blockquote>
 <h5 id="user-guide--method-1--automatic-install-script-recommended">Method 1 — automatic install script (recommended)</h5>
-<p>A single line downloads every UNIM <code>.deb</code> from GitHub Releases and installs them via <code>apt</code>. Every <code>.deb</code> is <strong>SHA256-verified</strong>, isolated in a <code>mktemp</code> working directory, and external runtime dependencies are resolved automatically. On any checksum mismatch it aborts without installing anything (no partial install).</p>
+<p>A single line registers the signed UNIM repository (<code>unim.atit.dev/linux</code>) and installs via <code>apt</code> or <code>dnf</code>. New versions then arrive with <code>sudo apt upgrade</code> or <code>sudo dnf upgrade</code>. After upgrading Ubuntu or Debian to a new release, run the command below once more to switch the repository to that release (Fedora switches by itself).</p>
+<p>On distributions that cannot use the repository, on image-based systems (<code>rpm-ostree</code>), with a pinned version and with <code>--no-repo</code>, it downloads the packages from GitHub Releases instead. The repository is verified by its <strong>GPG signature</strong> and downloaded packages by <strong>SHA256 checksum</strong>. On a mismatch it aborts without installing anything (no partial install).</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>To pin a specific version:</p>
@@ -338,7 +339,7 @@ less install.sh &amp;&amp; bash install.sh
 </code></pre>
 <h5 id="user-guide--method-2--manual-download-from-releases">Method 2 — manual download from Releases</h5>
 <p>Grab every <code>unim*_&lt;version&gt;-1_{amd64,all}.deb</code> plus <code>SHA256SUMS</code> from <a href="https://github.com/from104/unim/releases">Releases</a> into the same directory, verify, and install.</p>
-<pre><code class="language-bash"># Verify checksums (12 packages; 13 with the optional voice input package unim-voice)
+<pre><code class="language-bash"># Verify checksums (13 packages; 14 with the optional voice input package unim-voice)
 # --ignore-missing: skip packages you did not download (e.g. unim-voice)
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -1685,13 +1686,13 @@ unim-cli config set korean-layout my
 <h3 id="faq--q9-2-is-the-one-line-installsh-safe">Q9-2. Is the one-line <code>install.sh</code> safe?</h3>
 <p><code>curl -fsSL .../install.sh | bash</code> is convenient, but it does mean "run an entire unseen script," which can be unnerving. The UNIM installer has four safety guards:</p>
 <ol>
-<li><strong>SHA256 checksum verification</strong> — the <code>SHA256SUMS</code> shipped in the release acts as the manifest; every downloaded <code>.deb</code> is verified against it. On any mismatch it <strong>aborts before the install step</strong> (no partial install).</li>
-<li><strong>Temp-directory isolation</strong> — all downloads land in a <code>mktemp</code> working directory that a <code>trap</code> removes automatically on success, failure, or interrupt. Nothing is left on your system.</li>
+<li><strong>Signature and checksum verification</strong> — when installing from the UNIM repository, <code>apt</code> or <code>dnf</code> verifies the repository's GPG signature. When downloading without it, every package is verified against the per-distribution <code>SHA256SUMS-*</code> shipped in the release. On any mismatch it <strong>aborts before the install step</strong> (no partial install).</li>
+<li><strong>Temp-directory isolation</strong> — all downloads land in a <code>mktemp</code> working directory that a <code>trap</code> removes automatically on success, failure, or interrupt. Besides the packages, only the repository entry is left on your system (<code>/etc/apt/sources.list.d/unim.sources</code>, or <code>/etc/yum.repos.d/unim.repo</code> and the public key <code>/etc/pki/rpm-gpg/RPM-GPG-KEY-unim</code>); <code>--no-repo</code> skips that too.</li>
 <li><strong>apt transaction</strong> — installation uses <code>apt install</code>, not <code>dpkg -i</code>, so even external runtime dependencies are resolved inside apt's atomic transaction; a failure leaves no partial install.</li>
 <li><strong>Fully public script</strong> — the script is published verbatim on the <a href="https://github.com/from104/unim/blob/main/install.sh">main branch</a>. You can download it first with <code>curl ... -o install.sh</code> and read it before running.</li>
 </ol>
 <blockquote>
-<p>Limitation: because <code>SHA256SUMS</code> lives at the <strong>same origin (GitHub Releases)</strong> as the <code>.deb</code>s, transfer integrity is guaranteed but origin authenticity relies on trusting GitHub's TLS. GPG/minisign signing is future work. For minimal trust, use Method 2 (manual download) and verify each file yourself.</p>
+<p>Limitation: the repository's public key is fetched over HTTPS from <code>unim.atit.dev</code> on first registration, so that first step relies on trusting the site's TLS. When downloading without the repository, <code>SHA256SUMS-*</code> lives at the <strong>same origin (GitHub Releases)</strong> as the packages, so origin authenticity relies on trusting GitHub's TLS. For minimal trust, use Method 2 (manual download) and verify each file yourself.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q10-migration-notes-from-01x-to-020">Q10. Migration notes from 0.1.x to 0.2.0?</h3>

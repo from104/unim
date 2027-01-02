@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
+- Signed apt and dnf repository at `unim.atit.dev/linux`. The one-line installer registers it, so new versions arrive with `apt upgrade` or `dnf upgrade`. On an existing installation, run `install.sh --update` once to register it. Distributions that cannot use the repository still get a direct download, which `--no-repo` also selects.
 - Undo an automatic correction with `Backspace`. Delete back to the corrected spot and press it once more to get back what you typed and the Korean/English mode you were in. It works even if you typed a few more letters before noticing, for up to 15 presses. Holding the key down, or moving the cursor first, only deletes
 - Typing without the Korean/English key. Each time you finish a word with Space, it is set to the likelier language. It works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. Turn it on under Typo Correction in the settings app or with `unim-cli config set auto-typefix-keyless true`. It is off by default
 - Build provenance for every release file, showing it was built by GitHub Actions in this repository. Check it with `gh attestation verify <file> --repo from104/unim`. Files of a published release are locked and cannot be replaced
