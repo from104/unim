@@ -6288,6 +6288,7 @@ dependencies = [
  "dirs",
  "jiff",
  "libc",
+ "miniz_oxide",
  "serde",
  "serde_json",
  "serde_norway",
@@ -6391,6 +6392,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "unim-gui"
+version = "0.5.3"
+dependencies = [
+ "embed-resource",
+ "libc",
+ "unim-keymap-studio",
+ "unim-osk",
+ "unim-settings",
+ "unim-typing-practice",
+]
+
+[[package]]
 name = "unim-gui-common"
 version = "0.5.3"
 dependencies = [
@@ -6407,6 +6420,13 @@ dependencies = [
  "unim-num",
  "windows",
  "zbus",
+]
+
+[[package]]
+name = "unim-gui-launch"
+version = "0.5.3"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -6466,6 +6486,7 @@ dependencies = [
  "slint",
  "slint-build",
  "unim",
+ "unim-gui-launch",
  "unim-keymap-common",
  "unim-num",
  "unim-windows-common",
@@ -6486,6 +6507,7 @@ dependencies = [
  "slint",
  "slint-build",
  "unim",
+ "unim-gui-launch",
  "unim-keymap-common",
  "unim-num",
  "unim-osk-common",
@@ -6588,6 +6610,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-gui-common",
+ "unim-gui-launch",
  "unim-keymap-common",
  "unim-num",
  "unim-windows-common",
@@ -6620,6 +6643,7 @@ dependencies = [
  "slint-build",
  "unim",
  "unim-dbus",
+ "unim-gui-launch",
  "unim-keymap-common",
  "unim-num",
  "unim-windows-common",

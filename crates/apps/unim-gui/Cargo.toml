@@ -1,0 +1,29 @@
+[package]
+name = "unim-gui"
+version.workspace = true
+edition = "2024"
+rust-version = "1.95"  # slint 1.19 요구
+description = "Shared library holding the UNIM GUI apps and their drawing engine (Slint, Skia)"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doc = false
+
+[dependencies]
+unim-keymap-studio = { path = "../unim-keymap-studio" }
+unim-osk = { path = "../unim-osk" }
+unim-settings = { path = "../unim-settings" }
+unim-typing-practice = { path = "../unim-typing-practice" }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
+[lints]
+workspace = true

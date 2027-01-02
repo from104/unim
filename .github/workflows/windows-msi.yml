@@ -90,6 +90,8 @@ jobs:
             -p unim-keymap-studio `
             -p unim-cli `
             -p unim-voice-ipc `
+            -p unim-gui `
+            -p unim-gui-launch `
             -- -D warnings
 
       - name: cargo test (core + native Windows crates)
@@ -152,25 +154,27 @@ jobs:
           cache-on-failure: true
           save-if: ${{ env.CACHE_SAVE == 'true' }}
 
-      - name: cargo build (release, MSI payloads + IMM32 diagnostic build)
+      - name: cargo build (dist, MSI payloads + IMM32 diagnostic build)
         # MSI 가 실제로 패키징하는 산출물: TSF DLL + 설정 GUI + 팝업 렌더러 (x64).
         # unim-imm32 는 MSI 미탑재(진단·연구용 빌드) — 여기서는 unim_imm32 크레이트가
         # 계속 컴파일되는지만 확인한다. `.ime` 부재는 아래 검증 스텝에서 경고일 뿐
         # 릴리스 게이트를 막지 않는다(M-18 — README.md:88 등 문서와 서술 일치).
         #
         # C 런타임: TSF DLL 은 임의의 앱 프로세스에 올라가므로 정적으로 링크한다. 팝업·CLI 도 순수
-        # Rust 라 같이 묶는다. Slint 앱 셋은 Skia 의 미리 빌드된 정적 런타임 판이 없어 동적으로 두고
+        # Rust 라 같이 묶는다. Slint 앱 넷의 본체(unim_gui.dll)는 Skia 의 미리 빌드된 정적 런타임 판이 없어 동적으로 두고
         # MSI 가 런타임 DLL 을 함께 담는다(unim.wxs 의 Crt* 컴포넌트).
         run: |
-          cargo build --release --target ${{ env.WIN_TARGET }} `
+          cargo build --profile dist --target ${{ env.WIN_TARGET }} `
+            -p unim-gui `
             -p unim-settings `
             -p unim-typing-practice `
             -p unim-osk `
             -p unim-keymap-studio `
+            --features "unim-settings/shared-gui,unim-typing-practice/shared-gui,unim-osk/shared-gui,unim-keymap-studio/shared-gui" `
             --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:RUSTFLAGS = "$env:RUSTFLAGS -Ctarget-feature=+crt-static".Trim()
-          cargo build --release --target ${{ env.WIN_TARGET }} `
+          cargo build --profile dist --target ${{ env.WIN_TARGET }} `
             -p unim-tsf `
             -p unim-charhook `
             -p unim-popup-win `
@@ -178,7 +182,7 @@ jobs:
             -p unim-imm32 `
             --locked
 
-      - name: cargo build (release, 32-bit payloads — SysWOW64)
+      - name: cargo build (dist, 32-bit payloads — SysWOW64)
         # unim_tsf.dll·unim_charhook.dll 의 32-bit 사본만 MSI 에 실제 패키징된다
         # (unim.wxs UnimTsfDll32 컴포넌트가 WOW6432Node CLSID 뷰용으로, UnimCharhookDll32 가 그 짝으로 담는다).
         # unim_imm32 의 32-bit 빌드는 MSI 미탑재 — 컴파일 확인용 진단 빌드다.
@@ -190,16 +194,16 @@ jobs:
           RUSTFLAGS: ${{ env.RUSTFLAGS }} -Ctarget-feature=+crt-static
         run: |
           call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul
-          cargo build --release --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf -p unim-charhook --locked
+          cargo build --profile dist --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf -p unim-charhook --locked
           if errorlevel 1 exit /b 1
 
       - name: Rename IMM32 DLL → IME (both bitnesses)
         shell: bash
         run: |
-          cp target/${WIN_TARGET}/release/unim_imm32.dll \
-             target/${WIN_TARGET}/release/unim_imm32.ime
-          cp target/i686-pc-windows-msvc/release/unim_imm32.dll \
-             target/i686-pc-windows-msvc/release/unim_imm32.ime
+          cp target/${WIN_TARGET}/dist/unim_imm32.dll \
+             target/${WIN_TARGET}/dist/unim_imm32.ime
+          cp target/i686-pc-windows-msvc/dist/unim_imm32.dll \
+             target/i686-pc-windows-msvc/dist/unim_imm32.ime
 
       - name: Verify build artifacts
         # M-18: unim.wxs 에는 unim_imm32/.ime 문자열이 0건이다 — IMM32 는 MSI 에
@@ -208,11 +212,11 @@ jobs:
         # 릴리스 잡을 실패시키고, IMM32 `.ime` 부재는 경고로만 남긴다.
         shell: bash
         run: |
-          out64="target/${WIN_TARGET}/release"
-          out32="target/i686-pc-windows-msvc/release"
+          out64="target/${WIN_TARGET}/dist"
+          out32="target/i686-pc-windows-msvc/dist"
           missing=0
 
-          for f in unim_tsf.dll unim_charhook.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
+          for f in unim_tsf.dll unim_charhook.dll unim_gui.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1
@@ -251,13 +255,14 @@ jobs:
         with:
           name: unim-x64-binaries
           path: |
-            target/${{ env.WIN_TARGET }}/release/unim_tsf.dll
-            target/${{ env.WIN_TARGET }}/release/unim_charhook.dll
-            target/${{ env.WIN_TARGET }}/release/unim-*.exe
-            target/${{ env.WIN_TARGET }}/release/unim_imm32.ime
-            target/i686-pc-windows-msvc/release/unim_tsf.dll
-            target/i686-pc-windows-msvc/release/unim_charhook.dll
-            target/i686-pc-windows-msvc/release/unim_imm32.ime
+            target/${{ env.WIN_TARGET }}/dist/unim_tsf.dll
+            target/${{ env.WIN_TARGET }}/dist/unim_charhook.dll
+            target/${{ env.WIN_TARGET }}/dist/unim_gui.dll
+            target/${{ env.WIN_TARGET }}/dist/unim-*.exe
+            target/${{ env.WIN_TARGET }}/dist/unim_imm32.ime
+            target/i686-pc-windows-msvc/dist/unim_tsf.dll
+            target/i686-pc-windows-msvc/dist/unim_charhook.dll
+            target/i686-pc-windows-msvc/dist/unim_imm32.ime
           if-no-files-found: error
           retention-days: 7
 
@@ -314,14 +319,14 @@ jobs:
       - name: Build MSI (candle + light)
         shell: pwsh
         run: |
-          $winOut = "target\${env:WIN_TARGET}\release"
+          $winOut = "target\${env:WIN_TARGET}\dist"
           $dist = "dist"
           New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
           $candle = "${{ steps.wix.outputs.wix_bin }}\candle.exe"
           $light  = "${{ steps.wix.outputs.wix_bin }}\light.exe"
 
-          $winOut32 = "target\i686-pc-windows-msvc\release"
+          $winOut32 = "target\i686-pc-windows-msvc\dist"
 
           & tools\ci\stage-vcruntime.ps1 -Out crt-stage -Names vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll
 
@@ -518,7 +523,7 @@ jobs:
           # 불일치가 아니라 이 인자 전달 버그였다.
           & $ps -NoProfile -ExecutionPolicy Bypass -File "tools\ci\verify-msi.ps1" `
                 -MsiPath $msi -Phase scan -ArtifactDir "msi-verify" `
-                -ScanPaths "target\${env:WIN_TARGET}\release;target\i686-pc-windows-msvc\release;voice-stage"
+                -ScanPaths "target\${env:WIN_TARGET}\dist;target\i686-pc-windows-msvc\dist;voice-stage"
           exit $LASTEXITCODE
 
       # ── 설치·등록·DLL 로드·기능·제거 실측 (tools/ci/verify-msi.ps1) ──────

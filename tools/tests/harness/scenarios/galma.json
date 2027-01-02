@@ -31,8 +31,7 @@
     {"key": "BackSpace", "expect": {"rendered": "값 꽊 의 "}},
     {"keys": ["y", "o", "t", "a", "space"], "expect": {"rendered": "값 꽊 의 뤘 "}}
    ]},
-  {"name": "galma-p3-atf-undo", "layout": "ko_3bul_p3", "korean": false, "field": "core.plain", "config": {"auto_typefix_rollback_detection": "false"}, "desc": "3-P3: 영문으로 친 한글을 고친 직후 Ctrl+Z 로 친 글이 돌아오는가(옛 규칙)",
-   "config": {"auto_typefix_method": "rules"},
+  {"name": "galma-p3-atf-undo", "layout": "ko_3bul_p3", "korean": false, "field": "core.plain", "config": {"auto_typefix_rollback_detection": "false", "auto_typefix_method": "rules"}, "desc": "3-P3: 영문으로 친 한글을 고친 직후 Ctrl+Z 로 친 글이 돌아오는가(옛 규칙)",
    "steps": [
     {"keys": ["o", "k", "space", "j", "f", "s", "h", "e"], "expect": {"rendered": "ok 안녀"}},
     {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok jfshe"}},

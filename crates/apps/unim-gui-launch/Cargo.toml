@@ -1,0 +1,15 @@
+[package]
+name = "unim-gui-launch"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Tiny launcher that opens the shared UNIM GUI library"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, default-features = false }
+
+[lints]
+workspace = true

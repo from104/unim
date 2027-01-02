@@ -64,7 +64,7 @@ less install.sh && bash install.sh
 [Releases](https://github.com/from104/unim/releases) 에서 `unim*_<버전>-1_{amd64,all}.deb` 전부와 `SHA256SUMS` 를 같은 디렉토리에 받아 검증 후 설치한다.
 
 ```bash
-# 체크섬 검증 (12개 패키지, 선택 설치인 음성 입력 unim-voice 까지 13개)
+# 체크섬 검증 (13개 패키지, 선택 설치인 음성 입력 unim-voice 까지 14개)
 # --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -140,6 +140,7 @@ Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 |------|------|
 | `unim_tsf.dll` | 64비트 앱용 입력기 본체 (TSF TIP) |
 | `unim_tsf32.dll` | 32비트 앱용 입력기 본체 — 카카오톡·한컴 등 |
+| `unim_gui.dll` | 아래 네 앱이 함께 쓰는 화면 라이브러리 |
 | `unim-settings.exe` | 설정 창 (§5 참고) |
 | `unim-osk.exe` | 화면 키보드와 숫자패드 배열 창 (§5.13, §4.8) |
 | `unim-keymap-studio.exe` | 키맵 스튜디오 (자판 편집) |

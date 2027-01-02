@@ -9,10 +9,13 @@ URL:            https://github.com/from104/unim
 Source0:        https://github.com/from104/unim/archive/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 
 # deb 릴리스가 ddeb(디버그 심볼)를 게시하지 않는 정책을 미러 — debuginfo/
-# debugsource 서브패키지를 생성하지 않는다 (rpm 11개 카운트 게이트 유지).
+# debugsource 서브패키지를 생성하지 않는다 (rpm 개수 확인 게이트 유지).
 %global debug_package %{nil}
+# 배포본은 작게(dist), 로컬 매트릭스의 이어 쓰기 빌드는 빠르게(release) — Cargo.toml 의 [profile.dist].
+%global unim_profile %(if [ -n "$UNIM_BUILD_CACHE" ]; then echo release; else echo dist; fi)
 # /usr/lib/unim-voice 는 unim-voice 안에서만 쓰는 음성 엔진 라이브러리다 — 다른 꾸러미가 기대지 않게 알리지 않는다.
-%global __provides_exclude_from ^%{_prefix}/lib/unim-voice/.*$
+# /usr/lib/unim-gui 는 창을 가진 앱들만 여는 공유 라이브러리다.
+%global __provides_exclude_from ^%{_prefix}/lib/unim-(voice|gui)/.*$
 %global __requires_exclude ^lib(transcribe|ggml|ggml-base)\\.so.*$
 
 # ─── BuildRequires ────────────────────────────────────────────────────────────
@@ -194,10 +197,25 @@ activated popup service for hanja/special-character/emoji popups.
 비-GNOME 데스크톱용 GTK4 UI 번들: 트레이 인디케이터,
 D-Bus 활성화 팝업 서비스(한자/특수문자/이모지).
 
+%package gui
+Summary:        UNIM Korean IME — shared library for the graphical apps
+Summary(ko):    UNIM 한글 입력기 — 창을 가진 앱들의 공유 라이브러리
+Requires:       %{name}-common = %{version}-%{release}
+
+%description gui
+Private library holding the drawing engine (Slint, Skia) and the code of the
+UNIM settings app, keymap studio, typing practice and screen keyboard. Those
+packages only add a small program that opens it.
+
+%description gui -l ko
+설정 앱·키맵 스튜디오·타자 연습·화면 키보드의 본체와 그리는 엔진(Slint, Skia)을
+담은 전용 라이브러리. 앱 꾸러미에는 이것을 여는 작은 실행 파일만 들어 있다.
+
 %package settings
 Summary:        UNIM Korean IME — settings app & first-run wizard (Slint)
 Summary(ko):    UNIM 한글 입력기 — 설정 앱·첫 실행 마법사 (Slint)
 Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 Recommends:     (xdg-desktop-portal or zenity)
 
@@ -214,6 +232,7 @@ Windows 빌드와 코드베이스를 공유하는 크로스플랫폼 설정 앱(
 Summary:        UNIM Keymap Studio — view and edit Hangul keymaps
 Summary(ko):    UNIM 키맵 스튜디오 — 한글 키맵 열람·편집
 Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 Recommends:     xdg-desktop-portal
 
@@ -229,6 +248,7 @@ Slint 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에 저장.
 Summary:        UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
 Summary(ko):    UNIM 타자 연습 — WPM/정확도/히트맵
 Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 Recommends:     (xdg-desktop-portal or zenity)
 
@@ -243,6 +263,7 @@ keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 Summary:        UNIM Screen Keyboard — accessible on-screen Hangul keyboard
 Summary(ko):    UNIM 화면 키보드 — 접근성을 갖춘 한글 화면 키보드
 Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 
 %description osk
@@ -309,6 +330,7 @@ export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=0"
 # 빈 값이지만(Makefile:16-25 → REAL_LIBDIR=LIBDIR), 환경 편차에 흔들리지 않게
 # 명시적으로 비워 REAL_LIBDIR == %%{_libdir}(/usr/lib64) 를 결정론화한다.
 %make_build MULTIARCH= \
+            PROFILE=%{unim_profile} \
             PREFIX=%{_prefix} \
             LIBDIR=%{_libdir} \
             LIBEXECDIR=%{_libexecdir} \
@@ -319,10 +341,11 @@ export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=0"
             CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp" \
             build gnome-extension
 # unim-voice 는 별도 패키지 — Vulkan(GPU) 으로 따로 빌드한다 (packaging/debian/rules 미러).
-%make_build MULTIARCH= build-voice
+%make_build MULTIARCH= PROFILE=%{unim_profile} build-voice
 
 %install
 %make_install MULTIARCH= \
+              PROFILE=%{unim_profile} \
               PREFIX=%{_prefix} \
               LIBDIR=%{_libdir} \
               LIBEXECDIR=%{_libexecdir} \
@@ -330,7 +353,7 @@ export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=0"
               DATADIR=%{_datadir} \
               SYSCONFDIR=%{_sysconfdir} \
               INCLUDEDIR=%{_includedir}
-make install-voice DESTDIR=%{buildroot} MULTIARCH= PREFIX=%{_prefix} \
+make install-voice PROFILE=%{unim_profile} DESTDIR=%{buildroot} MULTIARCH= PREFIX=%{_prefix} \
      BINDIR=%{_bindir} DATADIR=%{_datadir}
 # packaging/debian/rules:71-76 미러 — 잔존 RUNPATH 제거 (check-rpaths 방어).
 find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
@@ -468,6 +491,9 @@ fi
 %{_bindir}/unim-popup-service
 %{_datadir}/dbus-1/services/org.atit.unim.PopupService.service
 %{_mandir}/man1/unim-popup-service.1*
+
+%files gui
+%{_prefix}/lib/unim-gui/
 
 %files settings
 %{_bindir}/unim-settings

@@ -14,6 +14,13 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/STACK:16777216");
     }
 
+    // 배포용 실행 파일은 공유 라이브러리를 여기서 찾는다(`unim-gui-launch`).
+    if std::env::var_os("CARGO_FEATURE_SHARED_GUI").is_some()
+        && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
+    {
+        println!("cargo:rustc-link-arg-bins=-Wl,-rpath,$ORIGIN/../lib/unim-gui");
+    }
+
     // 작업표시줄·탐색기·바로가기 아이콘은 exe 의 아이콘 리소스에서 온다.
     #[cfg(windows)]
     embed_version_rc(

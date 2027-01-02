@@ -1,0 +1,59 @@
+//! 한자 사전(`src/data/hanja.txt`)을 줄여 `OUT_DIR/hanja.bin` 으로 담는다.
+//!
+//! 원문은 6.5MB 라 엔진을 쓰는 실행 파일마다 그만큼 커진다. 세 칸(한글·한자·뜻)을 따로 모아 압축하면 2MB 쯤이다.
+//! 푸는 쪽은 `src/hanja/dict.rs` 의 `unpack_column`.
+
+use std::path::Path;
+
+const SOURCE: &str = "src/data/hanja.txt";
+
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed={SOURCE}");
+    let text = std::fs::read_to_string(SOURCE).expect("hanja.txt 읽기");
+    let out = std::env::var_os("OUT_DIR").expect("OUT_DIR");
+    std::fs::write(Path::new(&out).join("hanja.bin"), pack(&text)).expect("hanja.bin 쓰기");
+}
+
+/// 칸마다 `푼 길이(u32) · 압축 길이(u32) · 압축한 글` 을 이어 적는다. 글은 UTF-16LE 이고 항목 사이는 줄바꿈이다.
+/// 한글 칸은 앞 항목과 겹치는 앞글자 수(+1)를 첫 글자로 적고 나머지만 적는다.
+fn pack(text: &str) -> Vec<u8> {
+    let mut columns = [String::new(), String::new(), String::new()];
+    let mut previous = "";
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.splitn(3, ':');
+        let hangul = parts.next().unwrap_or_default();
+        let hanja = parts.next().unwrap_or_default();
+        let meaning = parts.next().unwrap_or_default();
+        if hangul.is_empty() || hanja.is_empty() {
+            continue;
+        }
+        // 찾기가 이분 탐색이라 차례가 어긋나면 낱말이 사라진다.
+        assert!(previous <= hangul, "hanja.txt 는 한글 차례여야 한다: {previous} 뒤에 {hangul}");
+        // 줄바꿈(10)과 겹치지 않게 8글자까지만 센다.
+        let shared = previous.chars().zip(hangul.chars()).take_while(|(a, b)| a == b).count().min(8);
+        let mark = char::from(u8::try_from(shared + 1).expect("작은 수"));
+        columns[0].push(mark);
+        columns[0].extend(hangul.chars().skip(shared));
+        columns[1].push_str(hanja);
+        columns[2].push_str(meaning);
+        for column in &mut columns {
+            column.push('\n');
+        }
+        previous = hangul;
+    }
+
+    let mut out = Vec::new();
+    for column in &columns {
+        let raw: Vec<u8> = column.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let packed = miniz_oxide::deflate::compress_to_vec(&raw, 9);
+        for len in [raw.len(), packed.len()] {
+            out.extend(u32::try_from(len).expect("4GB 미만").to_le_bytes());
+        }
+        out.extend(packed);
+    }
+    out
+}

@@ -3,8 +3,8 @@
   UNIM Korean IME — Windows MSI installer (WiX Toolset 3.x).
 
   Build (Windows runner, GitHub Actions or local):
-    candle.exe -arch x64 -dWIN_OUT_DIR=target\x86_64-pc-windows-msvc\release ^
-               -dWIN_OUT_DIR32=target\i686-pc-windows-msvc\release ^
+    candle.exe -arch x64 -dWIN_OUT_DIR=target\x86_64-pc-windows-msvc\dist ^
+               -dWIN_OUT_DIR32=target\i686-pc-windows-msvc\dist ^
                -dCRT_DIR=crt-stage ^
                -out unim.wixobj packaging\windows\wix\unim.wxs
     (음성 입력 조각 unim-voice.wxs 도 따로 candle 한다. 변수는 그 파일 머리 주석)
@@ -275,6 +275,17 @@
                   Source="..\scripts\unregister-tsf.bat" />
           </Component>
 
+          <!-- 아래 네 앱(설정·타자 연습·화면 키보드·키맵 스튜디오)의 본체와 그리는 엔진(Slint·Skia).
+               exe 는 같은 폴더의 이 DLL 을 여는 작은 파일이다(crates/apps/unim-gui-launch). -->
+          <Component Id="UnimGuiDll"
+                     Guid="550CC00B-C66B-41C0-838E-5786A203E1CA"
+                     Win64="yes">
+            <File Id="unim_gui_dll"
+                  Name="unim_gui.dll"
+                  Source="$(var.WIN_OUT_DIR)\unim_gui.dll"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 설정 GUI (Slint). 트레이/랭귀지바 우클릭 '설정'·Windows 언어 옵션·
                시작 메뉴에서 실행한다. DLL 과 같은 폴더에 두어 런타임에 DLL 경로
                기준으로 찾는다(register::launch_settings_app). -->
@@ -533,6 +544,7 @@
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimCharhookDll" />
       <ComponentRef Id="UnimCharhookDll32" />
+      <ComponentRef Id="UnimGuiDll" />
       <ComponentRef Id="UnimTsfSettingsExe" />
       <ComponentRef Id="UnimTypingPracticeExe" />
       <ComponentRef Id="UnimOskExe" />

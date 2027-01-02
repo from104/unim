@@ -153,9 +153,22 @@ Description: UNIM Korean IME — desktop UI (tray indicator, popups)
  0.5.0 — settings now come from the Slint unim-settings package) and
  unim-popup-service packages.
 
+Package: unim-gui
+Architecture: any
+Depends: unim-common (= ${binary:Version}),
+         ${shlibs:Depends},
+         ${misc:Depends}
+Description: UNIM Korean IME — shared library for the graphical apps
+ Private library holding the drawing engine (Slint, Skia) and the code
+ of the UNIM settings app, keymap studio, typing practice and screen
+ keyboard. Those packages only add a small program that opens it, so
+ the engine is installed once. There is no need to install this package
+ by itself.
+
 Package: unim-settings
 Architecture: any
 Depends: unim-common (= ${binary:Version}),
+         unim-gui (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
 Recommends: im-config, fontconfig, xdg-desktop-portal | zenity
@@ -173,6 +186,7 @@ Description: UNIM Korean IME — settings app & first-run wizard (Slint)
 Package: unim-keymap-studio
 Architecture: any
 Depends: unim-common (= ${binary:Version}),
+         unim-gui (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
 Recommends: fontconfig, xdg-desktop-portal
@@ -187,6 +201,7 @@ Description: UNIM Keymap Studio — view and edit Hangul keymaps
 Package: unim-typing-practice
 Architecture: any
 Depends: unim-common (= ${binary:Version}),
+         unim-gui (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
 Recommends: fontconfig, xdg-desktop-portal | zenity
@@ -223,6 +238,7 @@ Description: UNIM voice input — offline speech-to-text typing (optional)
 Package: unim-osk
 Architecture: any
 Depends: unim-common (= ${binary:Version}),
+         unim-gui (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
 Recommends: fontconfig

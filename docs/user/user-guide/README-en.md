@@ -64,7 +64,7 @@ less install.sh && bash install.sh
 Grab every `unim*_<version>-1_{amd64,all}.deb` plus `SHA256SUMS` from [Releases](https://github.com/from104/unim/releases) into the same directory, verify, and install.
 
 ```bash
-# Verify checksums (12 packages; 13 with the optional voice input package unim-voice)
+# Verify checksums (13 packages; 14 with the optional voice input package unim-voice)
 # --ignore-missing: skip packages you did not download (e.g. unim-voice)
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -140,6 +140,7 @@ Everything lands in `C:\Program Files\UNIM\`:
 |------|------|
 | `unim_tsf.dll` | The input method itself, for 64-bit apps (TSF TIP) |
 | `unim_tsf32.dll` | The same, for 32-bit apps — KakaoTalk, Hancom Office, etc. |
+| `unim_gui.dll` | The library the next four apps share to draw their windows |
 | `unim-settings.exe` | The settings window (see §5) |
 | `unim-osk.exe` | The screen keyboard and the keypad layout window (§5.13, §4.8) |
 | `unim-keymap-studio.exe` | Keymap studio (layout editor) |

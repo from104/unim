@@ -44,6 +44,17 @@ CARGO ?= $(or $(shell which cargo 2>/dev/null),$(wildcard $(_REAL_HOME)/.cargo/b
 # build-rust 에 덧붙일 cargo 인자. deb/rpm 은 unim-voice 를 따로(Vulkan) 빌드하므로
 # 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp"` 를 넘긴다.
 CARGO_WS_EXTRA ?=
+
+# 빌드 설정. 개발은 release(이어서 빌드가 빠름), 꾸러미는 dist(LTO 로 더 작고 빠르지만 링크가 오래 걸림 — Cargo.toml).
+# packaging/ 의 deb·rpm·PKGBUILD 가 dist 를 넘긴다. 로컬 매트릭스의 이어 쓰기 빌드(UNIM_BUILD_CACHE)만 release 다.
+PROFILE ?= release
+OUT = target/$(PROFILE)
+ifeq ($(PROFILE),dist)
+# 패닉은 바로 끝나므로(panic = "abort") 되감기 표가 필요 없고, 재배치 표는 줄인 꼴(RELR, glibc 2.36 이상)로 적는다.
+DIST_ENV = RUSTFLAGS="$(strip $(RUSTFLAGS) -Cforce-unwind-tables=no -Clink-arg=-Wl,-z,pack-relative-relocs)"
+endif
+# 창을 가진 앱 넷은 본체와 그리는 엔진을 공유 라이브러리 하나(unim-gui)에 담고, 실행 파일은 그것을 여는 작은 파일로 만든다.
+GUI_SHARED = --features unim-settings/shared-gui,unim-keymap-studio/shared-gui,unim-typing-practice/shared-gui,unim-osk/shared-gui
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
 
@@ -66,7 +77,7 @@ endef
         check-gnome-api test-gnome-logic test-gtk-logic smoke-gnome-extension check-compat \
         _check-build \
         install install-core install-frontends install-icons \
-        install-indicator install-settings install-popup-service install-voice uninstall-voice \
+        install-indicator install-settings install-popup-service install-gui uninstall-gui install-voice uninstall-voice \
         install-keymap-studio install-typing-practice install-screen-keyboard \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
@@ -185,7 +196,10 @@ build-rust:
 	# 이름으로** 해석한다(`No rule to make target '-j'`). 2026-08-10 v0.4.0 에서
 	# linux-rpm 잡이 이것으로 깨져 릴리스에 rpm 이 빠졌다. deb 는 `%make_build` 를
 	# 안 거쳐 무사했다. cargo 는 자체 병렬성을 쓰므로 잃는 것이 없다.
-	@UNIM_DATADIR=$(DATADIR) MAKEFLAGS= $(CARGO) build --release --workspace $(CARGO_WS_EXTRA)
+	@UNIM_DATADIR=$(DATADIR) $(DIST_ENV) MAKEFLAGS= $(CARGO) build --profile $(PROFILE) --workspace $(CARGO_WS_EXTRA) $(GUI_SHARED)
+	# 빌드 폴더에서도 실행 파일의 RUNPATH($ORIGIN/../lib/unim-gui)가 맞게 링크를 건다.
+	# 링크는 하나라 마지막에 빌드한 설정(release·dist)의 것을 연다.
+	@install -d target/lib/unim-gui && ln -sfn ../../$(PROFILE)/libunim_gui.so target/lib/unim-gui/libunim_gui.so
 
 # 음성 입력(unim-voice) 배포용 빌드 — Vulkan(GPU) 켬. 빌드에 glslc·SPIR-V 헤더·
 # libvulkan-dev 필요(voice-input-plan.md §4). GPU 가 없는 기계에서는 런타임에 CPU 로
@@ -203,7 +217,7 @@ build-voice:
 	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
 	@install -d target/lib
 	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash tools/fetch-sherpa-onnx.sh)}" && \
-	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa,dynamic-backends \
+	 SHERPA_ONNX_LIB_DIR="$$lib" $(DIST_ENV) MAKEFLAGS= $(CARGO) build --profile $(PROFILE) -p unim-voice --features vulkan,sherpa,dynamic-backends \
 	   --message-format=json-render-diagnostics > target/voice-build.json
 	@out=$$(sed -n '/"reason":"build-script-executed"/{/transcribe-cpp-sys/s/.*"out_dir":"\([^"]*\)".*/\1/p;}' target/voice-build.json | tail -n 1); \
 	 dir="$$out/lib"; [ -e "$$dir/libtranscribe.so" ] || dir="$$out/lib64"; \
@@ -221,12 +235,12 @@ build-frontends: build-rust
 
 # ─── Install ─────────────────────────────────────────────────────────────────
 
-install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-screen-keyboard install-frontends install-icons install-gnome-extension
+install: _check-build install-core install-gui install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-screen-keyboard install-frontends install-icons install-gnome-extension
 	@echo "✅ UNIM 설치 완료! (PREFIX=$(PREFIX))"
 
 # 빌드 산출물 존재 여부 확인 (sudo make install 시 빌드를 root로 실행하는 것을 방지)
 _check-build:
-	@if [ ! -f target/release/unim-daemon ]; then \
+	@if [ ! -f $(OUT)/unim-daemon ]; then \
 		echo "❌ 빌드 산출물이 없습니다. 먼저 make build 를 실행하세요."; \
 		exit 1; \
 	fi
@@ -236,12 +250,12 @@ install-core:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(REAL_LIBDIR) $(DESTDIR)$(LIBEXECDIR) \
 	           $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(IM_CONFIG_DATA_DIR) $(DESTDIR)$(DBUS_SERVICES_DIR) \
 	           $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
-	install -m 755 target/release/libunim_capi.so $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0.1.0
+	install -m 755 $(OUT)/libunim_capi.so $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0.1.0
 	ln -sf libunim_capi.so.0.1.0 $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0
 	ln -sf libunim_capi.so.0.1.0 $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so
 	install -m 644 crates/core/unim-capi/include/unim.h $(DESTDIR)$(INCLUDEDIR)/
-	install -m 755 target/release/unim-cli $(DESTDIR)$(BINDIR)/
-	install -m 755 target/release/unim-daemon target/release/unim-xim target/release/unim-wayland $(DESTDIR)$(LIBEXECDIR)/
+	install -m 755 $(OUT)/unim-cli $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-daemon $(OUT)/unim-xim $(OUT)/unim-wayland $(DESTDIR)$(LIBEXECDIR)/
 	install -m 644 packaging/im-config/25_unim.conf $(DESTDIR)$(IM_CONFIG_DATA_DIR)/
 	sed "s|@LIBEXECDIR@|$(LIBEXECDIR)|g" packaging/im-config/25_unim.rc > $(DESTDIR)$(IM_CONFIG_DATA_DIR)/25_unim.rc && chmod 644 $(DESTDIR)$(IM_CONFIG_DATA_DIR)/25_unim.rc
 	sed "s|@LIBEXECDIR@|$(LIBEXECDIR)|g" tools/org.atit.unim.InputMethod.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.InputMethod.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.InputMethod.service
@@ -284,27 +298,40 @@ install-icons:
 
 install-indicator:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
-	install -m 755 target/release/unim-indicator $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-indicator $(DESTDIR)$(BINDIR)/
 	install -m 644 crates/linux/unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 
 # Slint 크로스플랫폼 설정앱 + 첫 실행 마법사 autostart (unim-settings 패키지).
 # 아이콘은 원본 아트웍(packaging/icons/…Settings.svg, 단독 설치는 안 함)을 SettingsSlint app-id 로 복제.
-install-settings:
+install-settings: install-gui
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications \
 	           $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps \
 	           $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
-	install -m 755 target/release/unim-settings $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-settings $(DESTDIR)$(BINDIR)/
 	install -m 644 crates/apps/unim-settings/data/io.github.from104.unim.SettingsSlint.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 crates/apps/unim-settings/data/io.github.from104.unim.FirstRun.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 	install -m 644 packaging/icons/io.github.from104.unim.Settings.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.SettingsSlint.svg
 
 install-popup-service:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
-	install -m 755 target/release/unim-popup-service $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-popup-service $(DESTDIR)$(BINDIR)/
 	# D-Bus auto-activation — daemon 이 PopupService 호출 시 자동 launching.
 	# .xdg/autostart 의존 race(daemon 미준비 시 register_frontend NoReply 에서 stuck)
 	# 를 회피한다. unim-daemon InputMethod.service 와 동일 패턴.
 	sed "s|@BINDIR@|$(BINDIR)|g" tools/org.atit.unim.PopupService.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service
+
+# 창을 가진 앱 넷이 함께 쓰는 공유 라이브러리. 자리는 그 실행 파일들의 RUNPATH($ORIGIN/../lib/unim-gui, 앱의 build.rs)와
+# 맞아야 한다 — 배포판마다 다른 REAL_LIBDIR(lib64·멀티아키)를 쓰지 않는다.
+GUI_LIB_DIR = $(dir $(patsubst %/,%,$(BINDIR)))lib/unim-gui
+
+install-gui:
+	# 실행 권한이 있어야 rpm 이 이 파일의 의존성을 읽는다(deb 는 dh_fixperms 가 644 로 바꾼다).
+	install -d $(DESTDIR)$(GUI_LIB_DIR)
+	install -m 755 $(OUT)/libunim_gui.so $(DESTDIR)$(GUI_LIB_DIR)/
+
+uninstall-gui:
+	rm -f $(DESTDIR)$(GUI_LIB_DIR)/libunim_gui.so
+	@[ ! -d $(DESTDIR)$(GUI_LIB_DIR) ] || rmdir --ignore-fail-on-non-empty $(DESTDIR)$(GUI_LIB_DIR)
 
 # 음성 입력(unim-voice) — 별도 선택 설치 패키지(`unim-voice`). `install` 에는 묶지 않는다.
 # 먼저 `make build-voice`(Vulkan). 모델(~886MB)은 포함하지 않는다 — 따로 받아
@@ -317,7 +344,7 @@ install-voice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR) $(DESTDIR)$(VOICE_LIB_DIR)
 	cd target/lib/unim-voice && install -m 644 libtranscribe.so.?.? libggml.so.? libggml-base.so.? \
 	   libggml-cpu*.so libggml-vulkan.so $(abspath $(DESTDIR)$(VOICE_LIB_DIR))/
-	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-voice $(DESTDIR)$(BINDIR)/
 	install -m 755 target/tinyasr/release/unim-voice-engine-tinyasr $(DESTDIR)$(BINDIR)/
 	sed "s|@BINDIR@|$(BINDIR)|g" tools/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
 	@if [ -z "$(DESTDIR)" ] && [ -w /run ]; then touch /run/unim-gnome-reload; fi
@@ -327,30 +354,30 @@ uninstall-voice:
 	rm -f $(DESTDIR)$(VOICE_LIB_DIR)/libtranscribe.so* $(DESTDIR)$(VOICE_LIB_DIR)/libggml*.so*
 	@[ ! -d $(DESTDIR)$(VOICE_LIB_DIR) ] || rmdir --ignore-fail-on-non-empty $(DESTDIR)$(VOICE_LIB_DIR)
 
-install-keymap-studio:
+install-keymap-studio: install-gui
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
-	install -m 755 target/release/unim-keymap-studio $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-keymap-studio $(DESTDIR)$(BINDIR)/
 	install -m 644 crates/apps/unim-keymap-studio/data/io.github.from104.unim.KeymapStudio.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 packaging/icons/io.github.from104.unim.KeymapStudio.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-keymap-studio.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
-install-typing-practice:
+install-typing-practice: install-gui
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
-	install -m 755 target/release/unim-typing-practice $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-typing-practice $(DESTDIR)$(BINDIR)/
 	install -m 644 crates/apps/unim-typing-practice/data/io.github.from104.unim.TypingPractice.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 packaging/icons/io.github.from104.unim.TypingPractice.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-typing-practice.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
-install-screen-keyboard:
+install-screen-keyboard: install-gui
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
-	install -m 755 target/release/unim-osk $(DESTDIR)$(BINDIR)/
+	install -m 755 $(OUT)/unim-osk $(DESTDIR)$(BINDIR)/
 	install -m 644 crates/apps/unim-osk/data/io.github.from104.unim.ScreenKeyboard.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 packaging/icons/io.github.from104.unim.ScreenKeyboard.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-osk.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
 # ─── Uninstall ───────────────────────────────────────────────────────────────
 
-uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard uninstall-frontends uninstall-icons uninstall-gnome-extension
+uninstall: uninstall-core uninstall-gui uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard uninstall-frontends uninstall-icons uninstall-gnome-extension
 	@echo "✅ UNIM 제거 완료!"
 
 uninstall-core:
@@ -555,7 +582,7 @@ clean-rpm:
 # 대신 CI 가 MSVC 러너에서 검증한다:
 #   .github/workflows/windows-msi.yml
 #     · "cargo check (Windows crates, MSVC target)" → -p unim-settings 포함
-#     · "cargo build (release, MSI payloads)"       → unim-settings.exe 산출
+#     · "cargo build (dist, MSI payloads)"       → unim-settings.exe 산출
 #   PR 에서는 돌지 않는다. 릴리스 직전이나 설정앱을 크게 고쳤을 때 손으로 돌린다.
 # ⇒ `make check-windows` 통과는 "설정앱까지 검증됨" 을 뜻하지 않는다.
 # unim-popup-win(후보 팝업·토스트 렌더러, 순수 Win32/GDI — mingw GNU 로 빌드된다)도 포함한다:
@@ -747,7 +774,7 @@ test-qt5 test-qt6: test-%:
 	@env QT_IM_MODULE=unim QT_IM_MODULES=unim ./tools/tests/unim-test-qt/build/unim-test-$* &
 
 test-dbus: build-rust
-	@./target/release/unim-daemon -n &
+	@./$(OUT)/unim-daemon -n &
 	@sleep 2
 	@busctl --user list 2>/dev/null | grep -i unim || echo "⚠️  unim 서비스 없음"
 	@busctl --user introspect org.atit.unim.InputMethod /org/atit/unim/InputMethod 2>/dev/null | head -15 || true
@@ -810,6 +837,7 @@ sandbox-indicator: build-tests
 
 clean:
 	@rm -f $(ZIP_FILE)
+	@rm -rf target/lib
 	@rm -rf crates/linux/unim-gnome-extension/icons crates/linux/unim-gnome-extension/locale
 	@rm -f crates/linux/unim-gnome-extension/schemas/gschemas.compiled
 	@rm -rf crates/linux/unim-frontends/gtk3/build crates/linux/unim-frontends/gtk4/build \

@@ -49,12 +49,12 @@ build() {
         echo "Rust 1.95 or newer is required (found $_rust)"
         return 1
     fi
-    make build
+    make build PROFILE=dist
 }
 
 package() {
     cd "$srcdir/$pkgname-$pkgver"
-    make install DESTDIR="$pkgdir" PREFIX=/usr
+    make install PROFILE=dist DESTDIR="$pkgdir" PREFIX=/usr
 
     # Man pages — docs/man/ 에 실제로 존재하는 것만. 목록이 어긋나면 install 이
     # 실패해 package() 가 통째로 죽으므로, man page 추가·제거 시 함께 갱신할 것.

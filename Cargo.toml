@@ -42,6 +42,8 @@ members = [
     "crates/apps/unim-osk-common",
     "crates/apps/unim-osk-pad",
     "crates/apps/unim-gui-common",
+    "crates/apps/unim-gui",
+    "crates/apps/unim-gui-launch",
     "crates/apps/unim-keymap-common",
     # dev: 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).
     "crates/dev/unim-gen-help",
@@ -119,6 +121,71 @@ xim = { path = "crates/third_party/xim" }
 # binaries for consistency (Linux IM components also benefit from clean abort).
 [profile.release]
 panic = "abort"
+
+# 꾸러미에 담는 빌드. 링크할 때 전체를 한 번에 최적화해 작고 빠르지만 그만큼 오래 걸린다. 개발 중에는 release 를 쓴다.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# 창을 가진 앱과 그리는 엔진은 크기를 줄이는 쪽으로 만든다. 그림은 Skia(C++)와 GPU 가 그려서 느려지지 않는다.
+# 입력 엔진·데몬·입력 모듈이 쓰는 크레이트는 적지 않는다(속도 우선 그대로). 무거운 것만 적으면 된다.
+# 이렇게 따로 적은 패키지에는 위의 strip 이 이어지지 않아, 링크까지 하는 것에는 다시 적는다.
+[profile.dist.package]
+unim-gui = { opt-level = "s", strip = true }
+unim-settings = { opt-level = "s", strip = true }
+unim-keymap-studio = { opt-level = "s", strip = true }
+unim-typing-practice = { opt-level = "s", strip = true }
+unim-osk = { opt-level = "s", strip = true }
+unim-osk-common = { opt-level = "s" }
+unim-osk-pad = { opt-level = "s" }
+unim-gui-common = { opt-level = "s" }
+unim-keymap-common = { opt-level = "s" }
+slint = { opt-level = "s" }
+i-slint-core = { opt-level = "s" }
+i-slint-backend-selector = { opt-level = "s" }
+i-slint-backend-winit = { opt-level = "s" }
+i-slint-renderer-skia = { opt-level = "s" }
+skia-safe = { opt-level = "s" }
+wgpu = { opt-level = "s" }
+wgpu-core = { opt-level = "s" }
+wgpu-hal = { opt-level = "s" }
+wgpu-types = { opt-level = "s" }
+naga = { opt-level = "s" }
+ash = { opt-level = "s" }
+glow = { opt-level = "s" }
+gpu-allocator = { opt-level = "s" }
+winit = { opt-level = "s" }
+sctk-adwaita = { opt-level = "s" }
+rfd = { opt-level = "s" }
+arboard = { opt-level = "s" }
+accesskit = { opt-level = "s" }
+accesskit_consumer = { opt-level = "s" }
+accesskit_winit = { opt-level = "s" }
+atspi = { opt-level = "s" }
+atspi-common = { opt-level = "s" }
+atspi-proxies = { opt-level = "s" }
+accesskit_unix = { opt-level = "s" }
+accesskit_atspi_common = { opt-level = "s" }
+accesskit_windows = { opt-level = "s" }
+resvg = { opt-level = "s" }
+usvg = { opt-level = "s" }
+tiny-skia = { opt-level = "s" }
+fontdb = { opt-level = "s" }
+image = { opt-level = "s" }
+gif = { opt-level = "s" }
+png = { opt-level = "s" }
+moxcms = { opt-level = "s" }
+zune-jpeg = { opt-level = "s" }
+parley = { opt-level = "s" }
+parley_engine = { opt-level = "s" }
+fontique = { opt-level = "s" }
+harfrust = { opt-level = "s" }
+skrifa = { opt-level = "s" }
+read-fonts = { opt-level = "s" }
+swash = { opt-level = "s" }
+taffy = { opt-level = "s" }
 
 [profile.dev]
 panic = "abort"
