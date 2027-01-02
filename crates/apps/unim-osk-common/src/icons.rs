@@ -22,6 +22,7 @@ pub const PAD: &str = "M5 4h14v16H5z M9 8v.01 M12 8v.01 M15 8v.01 M9 12v.01 M12 
 pub const GRIP: &str = "M9 6v.01 M15 6v.01 M9 12v.01 M15 12v.01 M9 18v.01 M15 18v.01";
 
 /// 글쇠 이름 대신 그림을 그리는 글쇠(evdev 번호).
+#[must_use]
 pub fn key(code: u16) -> &'static str {
     match code {
         14 => BACK,
@@ -36,6 +37,7 @@ pub fn key(code: u16) -> &'static str {
     }
 }
 
+#[must_use]
 pub fn tool(t: Tool) -> &'static str {
     match t {
         Tool::Move => GRIP,

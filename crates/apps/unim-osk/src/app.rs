@@ -14,35 +14,34 @@ use unim::config::Config;
 use unim::input_engine::InputEngine;
 use unim::keycode::KeyCode;
 
-use crate::core::board::{self, Action, Bar, Board, Cell, Control, SETTINGS_ROWS, ShapeKind, Tool};
-use crate::core::modifier::{Latch, Modifier, Modifiers};
-use crate::core::pointer::{Pointer, Target};
-use crate::core::real_keys::RealKeys;
-use crate::core::scan::Scanner;
-use crate::core::{KeyBurst, Ms};
-use crate::inject::{Injector, Route};
+use unim_osk_common::core::board::{self, Action, Bar, Board, Cell, Control, SETTINGS_ROWS, ShapeKind, Tool};
+use unim_osk_common::core::modifier::{Latch, Modifier, Modifiers};
+use unim_osk_common::core::pointer::{Pointer, Target};
+use unim_osk_common::core::real_keys::RealKeys;
+use unim_osk_common::core::scan::Scanner;
+use unim_osk_common::core::{DRAG_START, FLASH_MS, KeyBurst, Ms};
+use unim_osk_common::inject::{Injector, Route};
+use unim_osk_common::legend::{self, BASE_KEY, CellView, text_width};
+use unim_osk_common::session::{self, Command, Event};
+use unim_osk_common::settings::{
+    Feedback, Item, PAGE_NAMES, Settings, Shown, SwitchMode, Theme, pages, whole_opacity,
+};
+use unim_osk_common::window::{self, Rect, SwitchKeyGrab};
+use unim_osk_common::{icons, launch};
+
+use crate::gamepad::Gamepad;
 use crate::labels::{Layouts, Turn, a11y_name};
-use crate::legend;
-use crate::session::gamepad::Gamepad;
-use crate::session::{self, Command, Event};
-use crate::settings::{Feedback, Item, PAGE_NAMES, Settings, Shown, SwitchMode, Theme, pages, whole_opacity};
-use crate::window::{self, Rect, SwitchKeyGrab};
-use crate::{CellView, OskWindow, ShapeView, icons};
+use crate::{OskWindow, ShapeView, faces};
 
 const TICK: Duration = Duration::from_millis(33);
 /// 화면의 해상도·배율이 바뀌었는지 보는 간격.
 const SCREEN_CHECK: Duration = Duration::from_secs(1);
-/// 누름을 알리는 강조·번쩍임이 남는 시간.
-pub const FLASH_MS: Ms = 120;
 /// 보낸 글쇠가 입력기를 거쳐 되돌아오기까지 넉넉한 시간.
 const ECHO_MS: Ms = 400;
 /// 안내 문구가 남는 시간.
 const NOTICE_MS: Ms = 6000;
 /// 입력 칸을 떠난 뒤 저절로 숨기까지.
 const AUTO_HIDE_MS: Ms = 1500;
-/// 이보다 많이 움직이면 누름이 아니라 끌기다(논리 픽셀).
-pub const DRAG_START: f32 = 8.0;
-pub const BASE_KEY: f32 = 48.0;
 /// 아무리 줄여도 이보다 작아지지 않는다(WCAG 2.5.8).
 const MIN_KEY: f32 = 24.0;
 
@@ -62,7 +61,7 @@ struct Drag {
 #[allow(clippy::struct_excessive_bools, reason = "서로 무관한 켬/끔 상태다")]
 struct App {
     ui: slint::Weak<OskWindow>,
-    model: Rc<VecModel<CellView>>,
+    model: Rc<VecModel<crate::CellView>>,
     shapes: Rc<VecModel<ShapeView>>,
     me: Weak<RefCell<App>>,
     start: Instant,
@@ -511,7 +510,7 @@ impl App {
         } else {
             Vec::new()
         };
-        let views: Vec<CellView> = self
+        let views: Vec<crate::CellView> = self
             .board
             .cells
             .iter()
@@ -522,7 +521,7 @@ impl App {
                 (v.x, v.y, v.w, v.h) = (c.x * unit, c.y * unit, c.w * unit, c.h * unit);
                 v.pressed = pressed == Some(i) || real.contains(&i);
                 v.lit = lit.contains(&i);
-                v
+                v.into()
             })
             .collect();
         if self.model.row_count() == views.len() {
@@ -597,9 +596,9 @@ impl App {
         if let Some(ascii) = c.ascii {
             let f = self.layouts.face(ascii, if self.view_only { self.turn } else { Turn::Cho });
             let mut v = if self.view_only {
-                legend::all(&f, self.view_shift)
+                faces::all(&f, self.view_shift)
             } else {
-                legend::typed(&f, self.korean, self.shift_shown(), self.settings.labels)
+                faces::typed(&f, self.korean, self.shift_shown(), self.settings.labels)
             };
             if !self.layouts.has_finals() {
                 v.role = 0;
@@ -1040,7 +1039,7 @@ impl App {
     #[cfg_attr(not(windows), allow(clippy::unused_self, clippy::needless_pass_by_ref_mut))]
     fn warn_if_elevated(&mut self) {
         #[cfg(windows)]
-        if crate::inject::foreground_is_elevated() {
+        if unim_osk_common::inject::foreground_is_elevated() {
             self.say("notice_elevated");
         }
     }
@@ -1322,11 +1321,6 @@ fn codes(names: &[String]) -> Vec<u16> {
 /// 도구 줄 글자는 이보다 더 키우지 않는다 — 줄의 폭이 정해져 있다.
 const MAX_BAR_TEXT: f32 = 1.15;
 
-/// 글의 대강의 폭(논리 픽셀). 도구 줄의 단추 폭을 정하는 데만 쓴다.
-pub fn text_width(text: &str, size: f32) -> f32 {
-    text.chars().map(|c| if c.is_ascii() { if c == ' ' { 0.3 } else { 0.6 } } else { 0.93 }).sum::<f32>() * size
-}
-
 /// 전체 항목 번호.
 fn item(i: usize) -> Option<Item> {
     pages().concat().get(i).copied()
@@ -1356,17 +1350,10 @@ fn key_name(code: u16) -> Option<&'static str> {
     })
 }
 
-/// 숫자패드 팝업의 글꼴.
-pub fn set_pad_font(ui: &crate::PadWindow) {
-    let korean = unim_keymap_common::fonts::korean_font_family();
-    ui.set_latin_font(unim_keymap_common::fonts::latin_font_family(&korean).into());
-    ui.set_ui_font(korean.into());
-}
-
 /// 화면 글꼴 이름을 넘긴다.
 pub fn set_font(ui: &OskWindow) {
-    let korean = unim_keymap_common::fonts::korean_font_family();
-    ui.set_latin_font(unim_keymap_common::fonts::latin_font_family(&korean).into());
+    let (korean, latin) = launch::fonts();
+    ui.set_latin_font(latin.into());
     ui.set_ui_font(korean.into());
 }
 

@@ -131,6 +131,7 @@ fn elevated(process: HANDLE) -> Option<bool> {
 }
 
 /// 앞에 있는 창이 관리자 권한이라 글쇠가 들어가지 않는가(UIPI). `SendInput` 은 이때 성공한 척한다.
+#[must_use]
 pub fn foreground_is_elevated() -> bool {
     // SAFETY: 조회 전용 호출이고 연 핸들은 닫는다.
     unsafe {

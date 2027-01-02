@@ -18,17 +18,19 @@ use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use unim::config::Config;
 
-use crate::app::{BASE_KEY, DRAG_START, FLASH_MS, text_width};
-use crate::core::board::{self, Action, Board, Cell, Tool};
-use crate::core::num_lock::NumLock;
-use crate::core::real_keys::RealKeys;
-use crate::core::{Ms, down, up};
-use crate::inject::{Injector, Route};
-use crate::labels::Keypad;
-use crate::session::{self, Command, Event};
-use crate::settings::{Dock, Settings, Theme, whole_opacity};
-use crate::window::{self, Rect};
-use crate::{CellView, PadWindow, icons, legend};
+use unim_osk_common::core::board::{self, Action, Board, Cell, Tool};
+use unim_osk_common::core::real_keys::RealKeys;
+use unim_osk_common::core::{DRAG_START, FLASH_MS, Ms, down, up};
+use unim_osk_common::inject::{Injector, Route};
+use unim_osk_common::legend::{self, BASE_KEY, CellView, text_width};
+use unim_osk_common::session::{self, Command, Event};
+use unim_osk_common::settings::{Dock, Settings, Theme, whole_opacity};
+use unim_osk_common::window::{self, Rect};
+use unim_osk_common::{icons, launch};
+
+use crate::PadWindow;
+use crate::keypad::{self, Keypad};
+use crate::num_lock::NumLock;
 
 /// 입력 칸을 떠난 뒤 숨기까지. 창을 옮겨 다닐 때 깜박이지 않게 한다.
 const LEAVE_MS: Ms = 1500;
@@ -74,7 +76,7 @@ struct Drag {
 #[allow(clippy::struct_excessive_bools, reason = "서로 무관한 켬/끔 상태다")]
 struct Pad {
     ui: slint::Weak<PadWindow>,
-    model: Rc<VecModel<CellView>>,
+    model: Rc<VecModel<crate::CellView>>,
     me: Weak<RefCell<Pad>>,
     start: Instant,
     /// 기다리는 일(두 번째 누름, 숨기기, 강조 끝)이 끝날 때 다시 본다.
@@ -123,6 +125,13 @@ fn enabled(config: &Config) -> bool {
 /// 지금 설정으로 팝업 프로세스가 있어야 하는가.
 pub fn wanted_by_settings() -> bool {
     enabled(&Config::load_from_default_path())
+}
+
+/// 화면 글꼴 이름을 넘긴다.
+pub fn set_font(ui: &PadWindow) {
+    let (korean, latin) = launch::fonts();
+    ui.set_latin_font(latin.into());
+    ui.set_ui_font(korean.into());
 }
 
 pub fn start(ui: &PadWindow, pipe: bool) -> Running {
@@ -478,7 +487,7 @@ impl Pad {
             legend::fit(&mut v, c.w, self.look.text_scale(self.system.1));
             (v.x, v.y, v.w, v.h) = (c.x * unit, c.y * unit, c.w * unit, c.h * unit);
             v.pressed = self.pressed.is_some_and(|(p, _)| p == i) || real.contains(&i);
-            v
+            crate::CellView::from(v)
         });
         if self.model.row_count() != self.board.cells.len() {
             self.model.set_vec(views.collect::<Vec<_>>());
@@ -531,7 +540,7 @@ impl Pad {
             _ => return CellView::default(),
         };
         if let Some((row, col)) = board::pad_place(code, self.keypad.by_digit) {
-            let mut v = legend::pad(self.keypad.label(row, col, self.korean), board::pad_digit(code), 24.0);
+            let mut v = keypad::face(self.keypad.label(row, col, self.korean), board::pad_digit(code), 24.0);
             // 글쇠가 좁아 큰 글자 옆에는 자리가 없다.
             v.right = std::mem::take(&mut v.rest);
             return v;
@@ -664,5 +673,33 @@ mod tests {
         config.engine.keypad_enabled = true;
         config.engine.korean.keypad_popup = false;
         assert!(!enabled(&config));
+    }
+
+    /// 이 창에 나올 수 있는 모든 말이 두 언어에 다 있다.
+    #[test]
+    fn every_word_is_translated() {
+        let keys = [
+            "a11y_dot",
+            "a11y_pad_num",
+            "a11y_pad_show",
+            "erase",
+            "hangul",
+            "key_backspace",
+            "key_enter",
+            "pad_hide",
+            "pad_layout",
+            "pad_next",
+            "pad_next_short",
+            "pad_space",
+            "pad_toggle",
+            "pad_twice",
+            "tool_move",
+        ];
+        for lang in ["ko", "en"] {
+            for k in keys {
+                let text = t!(k, locale = lang);
+                assert!(!text.is_empty() && !text.ends_with(k), "{lang}: {k}");
+            }
+        }
     }
 }

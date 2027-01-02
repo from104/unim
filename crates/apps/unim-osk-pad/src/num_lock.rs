@@ -1,6 +1,6 @@
 //! `NumLock` 을 잇달아 두 번 누른 것을 알아본다. 어떤 글쇠가 눌렸는지가 아니라 켜짐·꺼짐이 바뀐 때만 본다.
 
-use super::Ms;
+use unim_osk_common::core::Ms;
 
 /// 켜진 `NumLock` 이 이 안에 꺼졌다 켜지면 두 번 누른 것이다.
 const TWICE_MS: Ms = 600;

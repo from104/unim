@@ -17,6 +17,7 @@ use crate::settings::SwitchKey;
 
 /// 창 관리자가 없는 셈인 `XWayland` 에서는 관리받지 않는 창으로 띄운다: 포커스를 받지 않고 전체 화면 위에도
 /// 보인다. X11 세션에서는 그런 창이 다른 창에 덮일 수 있어 패널(dock) 종류로 띄운다.
+#[must_use]
 pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
     let attrs = attrs.with_active(false).with_name(crate::APP_ID, "unim-osk");
     if wayland_session() {
@@ -28,6 +29,7 @@ pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
     }
 }
 
+#[must_use]
 pub fn wayland_session() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
@@ -58,6 +60,7 @@ pub fn created(window: &Window) {
 }
 
 /// 창 바깥이 비치게 그릴 수 있는가 — 창을 합성하는 프로그램이 돌아야 한다. `XWayland` 는 늘 합성된다.
+#[must_use]
 pub fn blends() -> bool {
     let compositor = || -> Option<bool> {
         let (conn, screen) = x11rb::connect(None).ok()?;
@@ -80,11 +83,13 @@ pub fn set_opacity(window: &Window, percent: u32, _pass: bool) {
 }
 
 /// 배율은 winit 이 X 설정에서 따라간다.
+#[must_use]
 pub fn monitor_scale(_window: &Window) -> Option<f32> {
     None
 }
 
 /// 창을 둘 수 있는 곳: `near` 가 있는 모니터(없으면 첫 모니터)에서 패널을 뺀 자리.
+#[must_use]
 pub fn work_area(window: &Window, near: Option<(i32, i32)>) -> Option<Rect> {
     let rect = |monitor: MonitorHandle| {
         let (at, size) = (monitor.position(), monitor.size());

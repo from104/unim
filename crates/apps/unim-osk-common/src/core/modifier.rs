@@ -21,6 +21,7 @@ pub enum Modifier {
 pub const ORDER: [Modifier; 4] = [Modifier::Ctrl, Modifier::Alt, Modifier::Shift, Modifier::Super];
 
 impl Modifier {
+    #[must_use]
     pub fn code(self) -> u16 {
         match self {
             Self::Ctrl => 29,
@@ -56,6 +57,7 @@ pub struct Modifiers {
 }
 
 impl Modifiers {
+    #[must_use]
     pub fn get(&self, m: Modifier) -> Latch {
         self.state[m as usize]
     }
@@ -70,6 +72,7 @@ impl Modifiers {
         };
     }
 
+    #[must_use]
     pub fn any(&self) -> bool {
         self.state.iter().any(|s| *s != Latch::Off)
     }
@@ -139,10 +142,12 @@ impl Modifiers {
         if self.switching() { self.release() } else { KeyBurst::new() }
     }
 
+    #[must_use]
     pub fn switching(&self) -> bool {
         self.hold.as_ref().is_some_and(|h| h.switching)
     }
 
+    #[must_use]
     pub fn holding(&self) -> bool {
         self.hold.as_ref().is_some_and(|h| !h.switching)
     }
@@ -158,11 +163,13 @@ impl Modifiers {
     }
 
     /// 곧 풀리면 남은 초(알림용).
+    #[must_use]
     pub fn hold_warning(&self, now: Ms) -> Option<u64> {
         let left = self.hold.as_ref().filter(|h| !h.switching)?.until.saturating_sub(now);
         (left <= HOLD_WARN_MS).then(|| left.div_ceil(1000))
     }
 
+    #[must_use]
     pub fn needs_tick(&self) -> bool {
         self.hold.is_some()
     }

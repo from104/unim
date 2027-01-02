@@ -84,6 +84,8 @@ jobs:
             -p unim-settings `
             -p unim-typing-practice `
             -p unim-osk `
+            -p unim-osk-common `
+            -p unim-osk-pad `
             -p unim-keymap-common `
             -p unim-keymap-studio `
             -p unim-cli `
@@ -106,6 +108,8 @@ jobs:
             -p unim-popup-win `
             -p unim-typing-practice `
             -p unim-osk `
+            -p unim-osk-common `
+            -p unim-osk-pad `
             -p unim-keymap-common `
             -p unim-keymap-studio
 

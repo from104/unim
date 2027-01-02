@@ -27,6 +27,7 @@ use crate::session::{self, Event};
 use crate::settings::SwitchKey;
 
 /// 다른 인스턴스가 이 창을 찾는 이름.
+#[must_use]
 pub fn class_name() -> &'static str {
     if crate::is_pad() { "UnimKeypadPopup" } else { "UnimScreenKeyboard" }
 }
@@ -36,6 +37,7 @@ thread_local! {
     static ON_HOTKEY: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
+#[must_use]
 pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
     attrs.with_active(false).with_skip_taskbar(true).with_class_name(class_name())
 }
@@ -127,6 +129,7 @@ pub fn created(window: &Window) {
 }
 
 /// 창 바깥이 비치게 그릴 수 있는가. DWM 은 늘 합성한다.
+#[must_use]
 pub fn blends() -> bool {
     true
 }
@@ -149,6 +152,7 @@ pub fn set_opacity(window: &Window, percent: u32, pass: bool) {
 }
 
 /// 창을 둘 수 있는 곳. `near` 가 있으면 그 점이 있는(없으면 가장 가까운) 모니터, 없으면 창이 있는 모니터.
+#[must_use]
 pub fn work_area(window: &Window, near: Option<(i32, i32)>) -> Option<Rect> {
     let mut info = MONITORINFO { cbSize: unim_num::size_u32::<MONITORINFO>(), ..Default::default() };
     // SAFETY: 크기를 채운 구조체를 넘긴다.
@@ -164,6 +168,7 @@ pub fn work_area(window: &Window, near: Option<(i32, i32)>) -> Option<Rect> {
 }
 
 /// 창이 있는 모니터의 지금 배율.
+#[must_use]
 pub fn monitor_scale(window: &Window) -> Option<f32> {
     let (mut x, mut y) = (0, 0);
     // SAFETY: 살아 있는 우리 창과 DWORD 버퍼 둘을 넘긴다.
