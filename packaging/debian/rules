@@ -34,6 +34,8 @@ unexport CONDA_DEFAULT_ENV
 
 # Makefile variables for Debian packaging
 PREFIX ?= /usr
+# 배포본은 작게(dist), 로컬 매트릭스의 이어 쓰기 빌드는 빠르게(release) — Cargo.toml 의 [profile.dist].
+PROFILE := $(if $(UNIM_BUILD_CACHE),release,dist)
 DESTDIR ?= $(CURDIR)/debian/tmp
 
 %:
@@ -61,8 +63,8 @@ override_dh_auto_build:
 	 echo "✅ cargo $$cargo_ver"
 	# unim-voice 는 별도 패키지이고 Vulkan 으로 따로 빌드한다 — 워크스페이스
 	# 빌드에서는 빼서 transcribe.cpp 를 두 번 컴파일하지 않는다.
-	$(MAKE) build CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp"
-	$(MAKE) build-voice
+	$(MAKE) build PROFILE=$(PROFILE) CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp"
+	$(MAKE) build-voice PROFILE=$(PROFILE)
 	$(MAKE) gnome-extension
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -70,8 +72,8 @@ override_dh_auto_build:
 # ─────────────────────────────────────────────────────────────────────────────
 
 override_dh_auto_install:
-	$(MAKE) install DESTDIR=$(DESTDIR) PREFIX=$(PREFIX)
-	$(MAKE) install-voice DESTDIR=$(DESTDIR) PREFIX=$(PREFIX)
+	$(MAKE) install PROFILE=$(PROFILE) DESTDIR=$(DESTDIR) PREFIX=$(PREFIX)
+	$(MAKE) install-voice PROFILE=$(PROFILE) DESTDIR=$(DESTDIR) PREFIX=$(PREFIX)
 	# Strip residual RUNPATH entries from .so files (CMake INSTALL_RPATH "" should
 	# already handle this; chrpath -d acts as a defence in depth so the package
 	# stays lintian-clean even if upstream CMake macros re-introduce build-tree
@@ -82,7 +84,7 @@ override_dh_auto_install:
 
 # unim-voice 안에서만 쓰는 라이브러리라 다른 꾸러미에 알리지 않는다(shlibs·ldconfig 대상 아님).
 override_dh_makeshlibs:
-	dh_makeshlibs -Xusr/lib/unim-voice
+	dh_makeshlibs -Xusr/lib/unim-voice -Xusr/lib/unim-gui
 
 override_dh_shlibdeps:
 	dh_shlibdeps -l$(CURDIR)/debian/unim-voice/usr/lib/unim-voice

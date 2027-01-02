@@ -1,12 +1,14 @@
 //! 한자 사전 모듈
 //!
-//! libhangul의 hanja.txt 사전 파일을 파싱하고 검색하는 기능을 제공합니다.
-//! 사전 데이터는 빌드 시 바이너리에 임베드됩니다.
+//! libhangul의 hanja.txt 사전을 검색하는 기능을 제공합니다.
+//! 사전은 빌드할 때 줄여서(`build.rs`) 바이너리에 넣고, 처음 찾을 때 한 번 풉니다.
 
 use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::OnceLock;
 
-/// 한자 사전 데이터 (빌드 시 임베드)
-const HANJA_DATA: &str = include_str!("../data/hanja.txt");
+/// 줄인 한자 사전(형식은 `build.rs` 의 `pack`)
+static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hanja.bin"));
 
 /// 한자 항목
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,118 +30,133 @@ impl HanjaEntry {
     }
 }
 
-/// `parse_dictionary` 의 반환 묶음.
-///
-/// (한글 발음 → 항목 목록, (한자, 음) → 글자별 뜻, 한자 → 글자별 뜻 폴백)
-type ParsedDictionary = (
-    HashMap<String, Vec<HanjaEntry>>,
-    HashMap<(char, char), String>,
-    HashMap<char, String>,
-);
+/// 푼 사전. 항목마다 문자열을 따로 잡지 않고 한 덩어리 글과 줄 시작 자리만 둔다(항목이 30만 개다).
+struct Table {
+    /// `한글:한자:뜻\n` 을 한글 차례로 이은 글
+    text: String,
+    /// 줄마다 시작 자리
+    starts: Vec<u32>,
+    /// (한자, 음) → 그 뜻이 적힌 단음절 줄. 다음절 후보의 뜻을 글자별로 합성할 때 쓴다.
+    char_meaning: HashMap<(char, char), u32>,
+    /// 한자 단독 → 그 한자가 뜻과 함께 처음 나오는 단음절 줄.
+    ///
+    /// 두음법칙·다독음으로 단어 속 음의 단음절 표제어가 없을 때 쓴다.
+    /// 예: `역사:歷史` 의 歷 은 단음절 표제어가 "력"이라 `역:歷` 줄이 없다.
+    first_meaning: HashMap<char, u32>,
+}
+
+impl Table {
+    fn unpack() -> Self {
+        let mut rest = PACKED;
+        let [hangul, hanja, meaning] = std::array::from_fn(|_| unpack_column(&mut rest));
+        let mut text = String::with_capacity(hangul.len() * 2 + hanja.len() + meaning.len());
+        let mut starts = Vec::with_capacity(hanja.len() / 8);
+        let mut char_meaning = HashMap::new();
+        let mut first_meaning = HashMap::new();
+        let mut key = String::new();
+        for ((hangul, hanja), meaning) in hangul.lines().zip(hanja.lines()).zip(meaning.lines()) {
+            let mut tail = hangul.chars();
+            let shared = tail.next().map_or(0, |n| n as usize - 1);
+            let keep = key.char_indices().nth(shared).map_or(key.len(), |(at, _)| at);
+            key.truncate(keep);
+            key.push_str(tail.as_str());
+
+            let line = index(starts.len());
+            starts.push(index(text.len()));
+            for part in [&key, ":", hanja, ":", meaning, "\n"] {
+                text.push_str(part);
+            }
+            if let Some(sound) = single_char(&key)
+                && first_sense(meaning).is_some()
+                && let Some(c) = hanja.chars().next()
+            {
+                char_meaning.entry((c, sound)).or_insert(line);
+                first_meaning.entry(c).or_insert(line);
+            }
+        }
+        text.shrink_to_fit();
+        starts.shrink_to_fit();
+        char_meaning.shrink_to_fit();
+        first_meaning.shrink_to_fit();
+        Self { text, starts, char_meaning, first_meaning }
+    }
+
+    /// 줄 하나를 (한글, 한자, 뜻)으로 나눈다.
+    fn line(&self, line: usize) -> (&str, &str, &str) {
+        let tail = &self.text[self.starts[line] as usize..];
+        let whole = tail.split_once('\n').map_or(tail, |(whole, _)| whole);
+        let (hangul, tail) = whole.split_once(':').unwrap_or((whole, ""));
+        let (hanja, meaning) = tail.split_once(':').unwrap_or((tail, ""));
+        (hangul, hanja, meaning)
+    }
+
+    /// 한글 발음이 같은 줄들
+    fn find(&self, hangul: &str) -> Range<usize> {
+        let key = |start: u32| {
+            let tail = &self.text[start as usize..];
+            tail.split_once(':').map_or(tail, |(key, _)| key)
+        };
+        let from = self.starts.partition_point(|&s| key(s) < hangul);
+        let len = self.starts[from..].partition_point(|&s| key(s) == hangul);
+        from..from + len
+    }
+
+    /// 한자 한 글자의 뜻(첫 항목). `any_sound` 면 그 음의 표제어가 없을 때 음을 가리지 않고 찾는다.
+    fn meaning_of(&self, hanja: char, hangul: char, any_sound: bool) -> Option<&str> {
+        let line = self
+            .char_meaning
+            .get(&(hanja, hangul))
+            .or_else(|| any_sound.then(|| self.first_meaning.get(&hanja)).flatten())?;
+        first_sense(self.line(*line as usize).2)
+    }
+}
+
+/// `build.rs` 가 적은 칸 하나를 풀고 `rest` 를 다음 칸으로 옮긴다.
+fn unpack_column(rest: &mut &[u8]) -> String {
+    let mut take = |n: usize| {
+        let (head, tail) = rest.split_at(n);
+        *rest = tail;
+        head
+    };
+    let mut len = || u32::from_le_bytes(take(4).try_into().expect("4바이트")) as usize;
+    let (raw, packed) = (len(), len());
+    let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(take(packed), raw).expect("hanja.bin 형식");
+    let units = bytes.as_chunks().0.iter().map(|&unit| u16::from_le_bytes(unit));
+    char::decode_utf16(units).map(|c| c.expect("hanja.bin 글자")).collect()
+}
+
+/// 표는 자리를 32비트로 적는다. 사전은 수 MB 라 넘지 않는다.
+fn index(at: usize) -> u32 {
+    u32::try_from(at).expect("4GB 미만")
+}
+
+fn single_char(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    chars.next().filter(|_| chars.next().is_none())
+}
+
+/// 뜻풀이의 첫 항목(쉼표 앞). 비었으면 없음.
+fn first_sense(meaning: &str) -> Option<&str> {
+    meaning.split(',').next().map(str::trim).filter(|s| !s.is_empty())
+}
 
 /// 한자 사전
 ///
 /// 한글 발음을 키로 한자 후보 목록을 검색합니다.
-/// 사전은 빌드 시 임베드된 데이터로 초기화됩니다.
-pub struct HanjaDictionary {
-    /// 한글 발음 -> 한자 목록 매핑
-    entries: HashMap<String, Vec<HanjaEntry>>,
-    /// 단음절 표제어의 글자별 뜻 역색인.
-    ///
-    /// 키: (한자, 그 표제어의 한글 발음 1글자). 값: 뜻의 첫 항목(쉼표 앞).
-    /// 다음절 후보의 뜻을 글자별로 합성할 때(`display_meaning`) 쓴다.
-    char_meaning: HashMap<(char, char), String>,
-    /// `char_meaning` 폴백(한자 단독 → 첫 등장 뜻).
-    ///
-    /// 두음법칙·다독음으로 (한자, 단어 속 음) 조합이 `char_meaning` 에 없을 때 쓴다.
-    /// 예: `역사:歷史` 의 歷 은 단음절 표제어가 "력"이라 (歷,'역') 키가 없다.
-    char_meaning_fallback: HashMap<char, String>,
-}
-
-impl Default for HanjaDictionary {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+/// 만드는 비용은 없고, 처음 찾을 때 프로세스에서 한 번만 사전을 풉니다.
+#[derive(Default)]
+pub struct HanjaDictionary;
 
 impl HanjaDictionary {
     /// 새 한자 사전을 생성합니다.
-    ///
-    /// 임베드된 사전 데이터를 파싱하여 초기화합니다.
     #[must_use]
     pub fn new() -> Self {
-        let (entries, char_meaning, char_meaning_fallback) = Self::parse_dictionary(HANJA_DATA);
-        Self {
-            entries,
-            char_meaning,
-            char_meaning_fallback,
-        }
+        Self
     }
 
-    /// 사전 데이터를 파싱합니다.
-    ///
-    /// 한글 발음 목록과 함께, 단음절 표제어로부터 글자별 뜻 역색인·폴백도 같이 만든다
-    /// (`display_meaning` 이 다음절 후보의 뜻을 합성할 때 쓴다).
-    fn parse_dictionary(data: &str) -> ParsedDictionary {
-        let mut entries: HashMap<String, Vec<HanjaEntry>> = HashMap::new();
-        let mut char_meaning: HashMap<(char, char), String> = HashMap::new();
-        let mut char_meaning_fallback: HashMap<char, String> = HashMap::new();
-
-        for line in data.lines() {
-            // 주석 및 빈 줄 무시
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-
-            // 형식: 한글:한자:설명
-            let parts: Vec<&str> = line.splitn(3, ':').collect();
-            if parts.len() >= 2 {
-                let hangul = parts[0].to_string();
-                let hanja = parts[1].to_string();
-                let meaning = if parts.len() >= 3 {
-                    parts[2].to_string()
-                } else {
-                    String::new()
-                };
-
-                // 빈 항목 무시
-                if hangul.is_empty() || hanja.is_empty() {
-                    continue;
-                }
-
-                let entry = HanjaEntry {
-                    hangul: hangul.clone(),
-                    hanja,
-                    meaning,
-                };
-
-                // 단음절 표제어만 글자별 뜻 역색인 대상으로 삼는다.
-                if entry.hangul.chars().count() == 1
-                    && let (Some(hangul_char), Some(hanja_char)) =
-                        (entry.hangul.chars().next(), entry.first_hanja_char())
-                    {
-                        let first_meaning = entry
-                            .meaning
-                            .split(',')
-                            .next()
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty());
-                        if let Some(first_meaning) = first_meaning {
-                            char_meaning
-                                .entry((hanja_char, hangul_char))
-                                .or_insert_with(|| first_meaning.to_string());
-                            char_meaning_fallback
-                                .entry(hanja_char)
-                                .or_insert_with(|| first_meaning.to_string());
-                        }
-                    }
-
-                entries.entry(hangul).or_default().push(entry);
-            }
-        }
-
-        (entries, char_meaning, char_meaning_fallback)
+    fn table() -> &'static Table {
+        static TABLE: OnceLock<Table> = OnceLock::new();
+        TABLE.get_or_init(Table::unpack)
     }
 
     /// 한글 발음으로 한자를 검색합니다.
@@ -154,7 +171,18 @@ impl HanjaDictionary {
     /// 결과는 빈도순 (사전 내 순서)으로 정렬되어 있습니다.
     #[must_use]
     pub fn search(&self, hangul: &str) -> Vec<HanjaEntry> {
-        self.entries.get(hangul).cloned().unwrap_or_default()
+        let table = Self::table();
+        table
+            .find(hangul)
+            .map(|line| {
+                let (hangul, hanja, meaning) = table.line(line);
+                HanjaEntry {
+                    hangul: hangul.to_string(),
+                    hanja: hanja.to_string(),
+                    meaning: meaning.to_string(),
+                }
+            })
+            .collect()
     }
 
     /// 사전에 해당 한글 발음의 항목이 있는지 확인합니다.
@@ -163,7 +191,7 @@ impl HanjaDictionary {
     /// 존재 여부만 필요할 때 `search` 대신 쓴다.
     #[must_use]
     pub fn contains(&self, hangul: &str) -> bool {
-        self.entries.contains_key(hangul)
+        !Self::table().find(hangul).is_empty()
     }
 
     /// 한글 음절의 마지막 문자로 한자를 검색합니다.
@@ -193,8 +221,8 @@ impl HanjaDictionary {
     ///
     /// 원본 뜻(`entry.meaning`)이 있고 표제어(`entry.hangul`)와 다르면 그대로 쓴다.
     /// 다음절 항목은 뜻이 비어 있거나 표제어를 되풀이하는 경우가 많아(예: `국가:國家:`)
-    /// 그 경우 글자별 뜻을 `char_meaning` 역색인으로 합성해 `" · "` 로 이어 붙인다.
-    /// 역색인에 없는 글자(두음법칙·다독음)는 `char_meaning_fallback`(한자 단독,
+    /// 그 경우 글자별 뜻을 단음절 표제어에서 찾아 `" · "` 로 이어 붙인다.
+    /// 거기 없는 글자(두음법칙·다독음)는 음을 가리지 않은 뜻(한자 단독,
     /// 첫 등장 뜻)으로 대신해 빈칸을 남기지 않는다.
     ///
     /// 단, 폴백은 **다음절에만** 쓴다. 단음절은 그 글자 자체가 표제어라 폴백이
@@ -212,20 +240,12 @@ impl HanjaDictionary {
             return entry.meaning.clone();
         }
 
+        let table = Self::table();
         let allow_fallback = hangul_chars.len() > 1;
         hangul_chars
             .into_iter()
             .zip(hanja_chars)
-            .filter_map(|(h, c)| {
-                self.char_meaning
-                    .get(&(c, h))
-                    .or_else(|| {
-                        allow_fallback
-                            .then(|| self.char_meaning_fallback.get(&c))
-                            .flatten()
-                    })
-                    .cloned()
-            })
+            .filter_map(|(h, c)| table.meaning_of(c, h, allow_fallback))
             .collect::<Vec<_>>()
             .join(" · ")
     }
@@ -233,13 +253,7 @@ impl HanjaDictionary {
     /// 사전에 포함된 총 항목 수를 반환합니다.
     #[must_use]
     pub fn entry_count(&self) -> usize {
-        self.entries.values().map(std::vec::Vec::len).sum()
-    }
-
-    /// 사전에 포함된 고유 한글 키 수를 반환합니다.
-    #[must_use]
-    pub fn key_count(&self) -> usize {
-        self.entries.len()
+        Self::table().starts.len()
     }
 }
 
@@ -252,7 +266,38 @@ mod tests {
         let dict = HanjaDictionary::new();
         // 사전이 비어있지 않은지 확인
         assert!(dict.entry_count() > 0, "사전이 비어 있음");
-        assert!(dict.key_count() > 0, "키가 없음");
+    }
+
+    /// 줄여 넣은 사전이 원문과 한 항목도 다르지 않아야 한다.
+    #[test]
+    fn packed_dictionary_matches_source() {
+        let mut expected: HashMap<&str, Vec<(&str, &str)>> = HashMap::new();
+        let mut count = 0;
+        for line in include_str!("../data/hanja.txt").lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let parts: Vec<&str> = line.splitn(3, ':').collect();
+            expected.entry(parts[0]).or_default().push((parts[1], parts[2]));
+            count += 1;
+        }
+        let dict = HanjaDictionary::new();
+        assert_eq!(dict.entry_count(), count);
+        for (hangul, want) in expected {
+            let found = dict.search(hangul);
+            let got: Vec<_> = found.iter().map(|e| (e.hanja.as_str(), e.meaning.as_str())).collect();
+            assert_eq!(got, want, "{hangul}");
+            assert!(found.iter().all(|e| e.hangul == hangul));
+        }
+    }
+
+    #[test]
+    fn missing_words_find_nothing() {
+        let dict = HanjaDictionary::new();
+        for word in ["", "a", "ㄱ", "힣힣힣", "가나다라마"] {
+            assert!(!dict.contains(word), "{word}");
+            assert!(dict.search(word).is_empty(), "{word}");
+        }
     }
 
     #[test]

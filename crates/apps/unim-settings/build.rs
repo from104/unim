@@ -60,6 +60,13 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/STACK:16777216");
     }
 
+    // 배포용 실행 파일은 공유 라이브러리를 여기서 찾는다(`unim-gui-launch`).
+    if std::env::var_os("CARGO_FEATURE_SHARED_GUI").is_some()
+        && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
+    {
+        println!("cargo:rustc-link-arg-bins=-Wl,-rpath,$ORIGIN/../lib/unim-gui");
+    }
+
     // Windows 셸 아이콘(작업표시줄·탐색기·바로가기)은 exe 의 아이콘 리소스에서 온다.
     // Slint 의 `Window { icon: ... }` 은 창 좌상단만 바꾸므로 이것 없이는 기본 아이콘이
     // 뜬다. unim-tsf 가 언어바 아이콘에 쓰는 것과 같은 방식이다.

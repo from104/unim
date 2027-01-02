@@ -598,7 +598,7 @@ const SETTINGS_SOURCES: &[&str] = &[
     include_str!("hanja_page.rs"),
     include_str!("key_check.rs"),
     include_str!("layouts.rs"),
-    include_str!("main.rs"),
+    include_str!("lib.rs"),
     include_str!("notify_page.rs"),
     include_str!("persist.rs"),
     include_str!("presets.rs"),

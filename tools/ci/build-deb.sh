@@ -16,7 +16,7 @@
 #      dpkg 정렬상 '~' 는 무접미사보다 낮아, 훗날 저장소 배포로 전환해도
 #      업그레이드 경로가 보존된다. 파일명 충돌 해소 + 'dpkg -l' 로 식별 가능)
 #   3. make deb
-#   4. 게이트 — 정확히 13개(11 amd64 + 2 all), 0바이트 금지, 파일명에 버전 포함
+#   4. 게이트 — 정확히 14개(12 amd64 + 2 all), 0바이트 금지, 파일명에 버전 포함
 #   5. debs/SHA256SUMS-<tag> 생성 (파일명만 — install.sh 의 flat tmpdir 계약)
 #
 # ⚠️ packaging/debian/changelog 를 제자리 수정한다 — CI 체크아웃/로컬 매트릭스의 소스
@@ -79,9 +79,9 @@ for f in "${debs[@]}"; do
     fi
     echo "  ok  $base ($size bytes)"
 done
-# 11 amd64 + 2 all = 13 (unim-voice 포함). dbgsym 누출 회귀도 이 카운트가 잡는다.
-if [ "$count" -ne 13 ]; then
-    echo "❌ .deb 개수가 13이 아니다 (실제 $count) — 구성 변경 또는 dbgsym 누출 의심"
+# 12 amd64 + 2 all = 14 (unim-voice 포함). dbgsym 누출 회귀도 이 카운트가 잡는다.
+if [ "$count" -ne 14 ]; then
+    echo "❌ .deb 개수가 14가 아니다 (실제 $count) — 구성 변경 또는 dbgsym 누출 의심"
     exit 1
 fi
 
@@ -116,11 +116,11 @@ if [ "$SMOKE" = "--smoke" ]; then
     $SUDO apt-get install -y -qq "$PWD"/debs/*.deb >/dev/null
     dpkg -l 'unim*' | awk '/^ii/{print "   설치:", $2, $3}'
     installed=$(dpkg -l 'unim*' 2>/dev/null | grep -c '^ii' || true)
-    if [ "$installed" -ne 13 ]; then
-        echo "❌ 스모크 설치 후 unim 패키지가 13개가 아니다 (실제 $installed)"
+    if [ "$installed" -ne 14 ]; then
+        echo "❌ 스모크 설치 후 unim 패키지가 14개가 아니다 (실제 $installed)"
         exit 1
     fi
-    echo "✅ 스모크 설치 13/13"
+    echo "✅ 스모크 설치 14/14"
 
     # 설치 후 런타임 로드 검증 (L1+L2) — GTK/Qt 가 모듈을 실제로 로드하는지,
     # 데몬이 기동해 D-Bus 에 응답하는지. 패키지 개수·경로만으론 못 잡는다.
@@ -153,4 +153,4 @@ if [ "$SMOKE" = "--smoke" ]; then
     echo "✅ 스모크 purge — 패키지·대표 파일·immodules.cache 등록 모두 정리됨"
 fi
 
-echo "✅ build-deb ${TAG}: ${FULL} — 13개 .deb + SHA256SUMS-${TAG}"
+echo "✅ build-deb ${TAG}: ${FULL} — 14개 .deb + SHA256SUMS-${TAG}"

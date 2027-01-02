@@ -87,6 +87,7 @@ $EXPECTED_FILES = @(
     @{ Rel = 'unim_charhook32.dll';                Comp = 'UnimCharhookDll32'   },
     @{ Rel = 'register-tsf.bat';                   Comp = 'RegisterScripts'     },
     @{ Rel = 'unregister-tsf.bat';                 Comp = 'RegisterScripts'     },
+    @{ Rel = 'unim_gui.dll';                       Comp = 'UnimGuiDll'          },
     @{ Rel = 'unim-settings.exe';                  Comp = 'UnimTsfSettingsExe'  },
     @{ Rel = 'unim-typing-practice.exe';           Comp = 'UnimTypingPracticeExe' },
     @{ Rel = 'unim-osk.exe';                       Comp = 'UnimOskExe'          },
@@ -907,6 +908,7 @@ function Invoke-InstallPhase {
         @{ Rel = 'unim_tsf32.dll';     ExpectedOriginal = 'unim_tsf.dll' },  # 위 주석 — 설계 의도
         @{ Rel = 'unim_charhook.dll';   ExpectedOriginal = 'unim_charhook.dll' },
         @{ Rel = 'unim_charhook32.dll'; ExpectedOriginal = 'unim_charhook.dll' },
+        @{ Rel = 'unim_gui.dll';       ExpectedOriginal = 'unim_gui.dll' },
         @{ Rel = 'unim-settings.exe';  ExpectedOriginal = 'unim-settings.exe' },
         @{ Rel = 'unim-typing-practice.exe'; ExpectedOriginal = 'unim-typing-practice.exe' },
         @{ Rel = 'unim-osk.exe'; ExpectedOriginal = 'unim-osk.exe' },

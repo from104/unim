@@ -1,0 +1,13 @@
+# unim-gui — lintian overrides (justified)
+
+# embedded-library libyaml: see unim-common.lintian-overrides for rationale
+# (pure-Rust `unsafe-libyaml-norway` rewrite, no system libyaml.so dependency).
+unim-gui: embedded-library libyaml [usr/lib/unim-gui/libunim_gui.so]
+
+# embedded-library libpng / libjpeg: Slint 의 winit+Skia 렌더러가 이미지 디코딩용으로
+# 자체 libpng·libjpeg-turbo 를 정적 링크한다(SkPng*/libjpeg-turbo 심볼). 시스템
+# 라이브러리와 별개의 Skia 번들 사본이라 동적 링크로 대체 불가 — 정적 임베드 불가피.
+unim-gui: embedded-library libpng [usr/lib/unim-gui/libunim_gui.so]
+unim-gui: embedded-library libjpeg [usr/lib/unim-gui/libunim_gui.so]
+
+unim-gui: initial-upload-closes-no-bugs *

@@ -50,11 +50,12 @@
 - **2026.3.1~**: 공개신뢰 코드서명 인증서 **유효기간 최대 458일**(CA/B Forum) → 갱신 주기 유의.
 
 ### 1.4 서명 대상 (순서 중요)
-1. `unim_tsf.dll` (x64) — `target\x86_64-pc-windows-msvc\release\`
-2. `unim_tsf.dll` (x86/i686) — `target\i686-pc-windows-msvc\release\` (WOW64/카톡 등 32비트 호스트)
+1. `unim_tsf.dll` (x64) — `target\x86_64-pc-windows-msvc\dist\`
+2. `unim_tsf.dll` (x86/i686) — `target\i686-pc-windows-msvc\dist\` (WOW64/카톡 등 32비트 호스트)
 3. `unim-settings.exe`
 4. `unim-popup-win.exe`
-5. **MSI** (`dist\unim-<ver>-x64.msi`) — 위 4개를 먼저 서명 후 패키징하고, 마지막에 MSI 서명
+   (이 뒤로 늘어난 것까지의 전체 목록은 `CODE_SIGNING.md` 의 표)
+5. **MSI** (`dist\unim-<ver>-x64.msi`) — 위의 것을 먼저 서명 후 패키징하고, 마지막에 MSI 서명
 
 > `tools\build-msi.bat` / `.github/workflows/windows-msi.yml` 의 candle/light **전에** DLL·EXE 서명,
 > light **후에** MSI 서명을 삽입한다. (서명 스텝은 인증서 확보 후 추가.)

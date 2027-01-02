@@ -12,7 +12,12 @@ authors.workspace = true
 name = "unim-keymap-studio"
 path = "src/main.rs"
 
+[features]
+# 실행 파일을 공유 라이브러리(unim-gui)를 여는 작은 파일로 만든다. 배포 빌드(Makefile `GUI_SHARED`)가 켠다.
+shared-gui = ["dep:unim-gui-launch"]
+
 [dependencies]
+unim-gui-launch = { path = "../unim-gui-launch", optional = true }
 unim-num.workspace = true
 unim = { path = "../../core/unim" }
 unim-keymap-common = { path = "../unim-keymap-common" }

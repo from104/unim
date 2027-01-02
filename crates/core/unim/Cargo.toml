@@ -18,6 +18,10 @@ dirs.workspace = true
 # 음성 설정 값의 형·모델 카탈로그(config::Voice*, voice_models). 기본 기능만 — 엔진·받기는 unim-voice 가 켠다.
 unim-asr = { path = "../../voice/unim-asr" }
 jiff.workspace = true
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
+[build-dependencies]
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

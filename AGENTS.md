@@ -35,7 +35,7 @@ This file moved to [`docs/dev/architecture/AGENTS.md`](docs/dev/architecture/AGE
 - **증분 빌드를 끄지 않는다.** `CARGO_INCREMENTAL=0` 이면 같은 한 줄에 시험 빌드가 5.5초에서 24초로 늘어난다.
 - **`target/` 을 지우거나 새로 만들지 않는다.** `cargo clean`, 새 clone, 일마다 다른 `CARGO_TARGET_DIR`, `RUSTFLAGS`·프로필·기능 조합 바꾸기는 모두 처음부터 컴파일하게 만든다. 여러 작업 폴더가 `CARGO_TARGET_DIR` 하나를 나눠 쓰면 다른 폴더의 옛 결과가 섞이므로 그것도 하지 않는다.
 - **새 작업 폴더가 꼭 필요하면 sccache 를 쓴다**(`RUSTC_WRAPPER=sccache`). 새 폴더의 `unim-cli`·`unim-dbus` 시험 빌드가 270초에서 92초로 줄었다.
-- **deb·rpm 은** 꾸러미 구성이 바뀌었거나 설치할 때만, 그 배포판 하나만 만든다: `tools/build-linux-matrix.sh --only ubuntu26.04`. 도구 이미지와 컴파일 결과를 이어 쓴다. `--fresh` 와 배포판 전체 빌드는 릴리스 직전에만 쓴다.
+- **deb·rpm 은** 꾸러미 구성이 바뀌었거나 설치할 때만, 그 배포판 하나만 만든다: `tools/build-linux-matrix.sh --only ubuntu26.04`. 도구 이미지와 컴파일 결과를 이어 쓴다. `--fresh` 와 배포판 전체 빌드는 릴리스 직전에만 쓴다. 배포본(CI·`--fresh`)은 `dist` 프로필(LTO, 창 앱은 크기 우선)이라 작지만 링크가 오래 걸린다. 개발 중에는 `release` 를 쓴다.
 - **느려지면 먼저 잰다**: `cargo build --timings`. 의존성·기능·build.rs 를 더할 때는 컴파일 시간이 얼마나 느는지 함께 본다. 재 보니 이득이 없던 것: mold(기본 링커 lld 와 같음), cargo-nextest(코어 시험이 26초에서 55초로 느려짐), 디버그 정보 줄이기.
 
 <!-- trail:start -->
