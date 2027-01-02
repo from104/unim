@@ -17,10 +17,8 @@ doc = false
 unim-keymap-studio = { path = "../unim-keymap-studio" }
 unim-osk = { path = "../unim-osk" }
 unim-settings = { path = "../unim-settings" }
+unim-shared = { path = "../../core/unim-shared" }
 unim-typing-practice = { path = "../unim-typing-practice" }
-
-[target.'cfg(unix)'.dependencies]
-libc.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true

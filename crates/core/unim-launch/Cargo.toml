@@ -1,9 +1,9 @@
 [package]
-name = "unim-gui-launch"
+name = "unim-launch"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "Tiny launcher that opens the shared UNIM GUI library"
+description = "Tiny launcher that opens the shared library holding a UNIM program"
 license.workspace = true
 repository.workspace = true
 authors.workspace = true

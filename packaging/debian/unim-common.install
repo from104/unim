@@ -12,6 +12,8 @@ debian/tmp/usr/include/unim.h
 
 # CLI tool
 debian/tmp/usr/bin/unim-cli
+debian/tmp/usr/lib/unim/libunim_base.so
+debian/tmp/usr/lib/unim/hanja.bin
 
 # Core daemon
 debian/tmp/usr/libexec/unim-daemon

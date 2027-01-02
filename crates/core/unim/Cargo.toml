@@ -7,6 +7,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# 한자 사전을 바이너리에 넣지 않고 `lib/unim/hanja.bin` 에서 읽는다. 사전을 쓰는 바이너리 셋이 한 벌을 나눠 쓴다.
+# 배포 빌드(Makefile `SHARED`)가 켠다.
+hanja-file = []
+
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

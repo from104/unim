@@ -91,7 +91,7 @@ jobs:
             -p unim-cli `
             -p unim-voice-ipc `
             -p unim-gui `
-            -p unim-gui-launch `
+            -p unim-launch `
             -- -D warnings
 
       - name: cargo test (core + native Windows crates)
@@ -170,7 +170,7 @@ jobs:
             -p unim-typing-practice `
             -p unim-osk `
             -p unim-keymap-studio `
-            --features "unim-settings/shared-gui,unim-typing-practice/shared-gui,unim-osk/shared-gui,unim-keymap-studio/shared-gui" `
+            --features "unim-settings/shared,unim-typing-practice/shared,unim-osk/shared,unim-keymap-studio/shared" `
             --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:RUSTFLAGS = "$env:RUSTFLAGS -Ctarget-feature=+crt-static".Trim()

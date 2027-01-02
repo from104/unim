@@ -84,7 +84,7 @@ override_dh_auto_install:
 
 # unim-voice 안에서만 쓰는 라이브러리라 다른 꾸러미에 알리지 않는다(shlibs·ldconfig 대상 아님).
 override_dh_makeshlibs:
-	dh_makeshlibs -Xusr/lib/unim-voice -Xusr/lib/unim-gui
+	dh_makeshlibs -Xusr/lib/unim-voice -Xusr/lib/unim
 
 override_dh_shlibdeps:
 	dh_shlibdeps -l$(CURDIR)/debian/unim-voice/usr/lib/unim-voice

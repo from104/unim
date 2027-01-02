@@ -2,13 +2,30 @@
 //!
 //! libhangul의 hanja.txt 사전을 검색하는 기능을 제공합니다.
 //! 사전은 빌드할 때 줄여서(`build.rs`) 바이너리에 넣고, 처음 찾을 때 한 번 풉니다.
+//! Linux 배포 빌드(`hanja-file`)는 넣는 대신 함께 까는 파일 하나를 읽습니다.
 
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::OnceLock;
 
+/// 사전 형식 표시(`build.rs` 의 `MAGIC`). 업그레이드 전부터 떠 있던 프로그램이 새 형식의 파일을 읽는 일을 막는다.
+const MAGIC: &[u8] = b"UNIMHJ01";
+
 /// 줄인 한자 사전(형식은 `build.rs` 의 `pack`)
-static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hanja.bin"));
+#[cfg(not(feature = "hanja-file"))]
+#[expect(clippy::unnecessary_wraps, reason = "파일에서 읽는 쪽과 모양을 맞춘다")]
+fn packed() -> Option<std::borrow::Cow<'static, [u8]>> {
+    Some(include_bytes!(concat!(env!("OUT_DIR"), "/hanja.bin")).into())
+}
+
+/// 줄인 한자 사전. 실행 파일 곁의 `lib/unim` 을 먼저 보고, 없으면 빌드할 때 정한 자리를 본다
+/// (앱 안에서 도는 C 라이브러리는 실행 파일이 남의 것이다).
+#[cfg(feature = "hanja-file")]
+fn packed() -> Option<std::borrow::Cow<'static, [u8]>> {
+    let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("lib/unim/hanja.bin")));
+    let fixed = option_env!("UNIM_SHARED_DIR").map(|dir| std::path::Path::new(dir).join("hanja.bin"));
+    beside.into_iter().chain(fixed).find_map(|file| std::fs::read(file).ok()).map(Into::into)
+}
 
 /// 한자 항목
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +47,8 @@ impl HanjaEntry {
     }
 }
 
-/// 푼 사전. 항목마다 문자열을 따로 잡지 않고 한 덩어리 글과 줄 시작 자리만 둔다(항목이 30만 개다).
+/// 푼 사전. 못 읽었으면 빈 표다. 항목마다 문자열을 따로 잡지 않고 한 덩어리 글과 줄 시작 자리만 둔다(항목이 30만 개다).
+#[derive(Default)]
 struct Table {
     /// `한글:한자:뜻\n` 을 한글 차례로 이은 글
     text: String,
@@ -46,9 +64,11 @@ struct Table {
 }
 
 impl Table {
-    fn unpack() -> Self {
-        let mut rest = PACKED;
-        let [hangul, hanja, meaning] = std::array::from_fn(|_| unpack_column(&mut rest));
+    /// 형식이 다르거나 깨졌으면 없음. 남의 앱 안에서도 도는 코드라 멈추지 않는다.
+    fn unpack(packed: &[u8]) -> Option<Self> {
+        let mut rest = packed.strip_prefix(MAGIC)?;
+        let mut column = || unpack_column(&mut rest);
+        let (hangul, hanja, meaning) = (column()?, column()?, column()?);
         let mut text = String::with_capacity(hangul.len() * 2 + hanja.len() + meaning.len());
         let mut starts = Vec::with_capacity(hanja.len() / 8);
         let mut char_meaning = HashMap::new();
@@ -56,7 +76,7 @@ impl Table {
         let mut key = String::new();
         for ((hangul, hanja), meaning) in hangul.lines().zip(hanja.lines()).zip(meaning.lines()) {
             let mut tail = hangul.chars();
-            let shared = tail.next().map_or(0, |n| n as usize - 1);
+            let shared = tail.next().map_or(0, |n| (n as usize).saturating_sub(1));
             let keep = key.char_indices().nth(shared).map_or(key.len(), |(at, _)| at);
             key.truncate(keep);
             key.push_str(tail.as_str());
@@ -78,7 +98,7 @@ impl Table {
         starts.shrink_to_fit();
         char_meaning.shrink_to_fit();
         first_meaning.shrink_to_fit();
-        Self { text, starts, char_meaning, first_meaning }
+        Some(Self { text, starts, char_meaning, first_meaning })
     }
 
     /// 줄 하나를 (한글, 한자, 뜻)으로 나눈다.
@@ -112,17 +132,17 @@ impl Table {
 }
 
 /// `build.rs` 가 적은 칸 하나를 풀고 `rest` 를 다음 칸으로 옮긴다.
-fn unpack_column(rest: &mut &[u8]) -> String {
+fn unpack_column(rest: &mut &[u8]) -> Option<String> {
     let mut take = |n: usize| {
-        let (head, tail) = rest.split_at(n);
+        let (head, tail) = rest.split_at_checked(n)?;
         *rest = tail;
-        head
+        Some(head)
     };
-    let mut len = || u32::from_le_bytes(take(4).try_into().expect("4바이트")) as usize;
-    let (raw, packed) = (len(), len());
-    let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(take(packed), raw).expect("hanja.bin 형식");
+    let mut len = || Some(u32::from_le_bytes(take(4)?.try_into().ok()?) as usize);
+    let (raw, packed) = (len()?, len()?);
+    let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(take(packed)?, raw).ok()?;
     let units = bytes.as_chunks().0.iter().map(|&unit| u16::from_le_bytes(unit));
-    char::decode_utf16(units).map(|c| c.expect("hanja.bin 글자")).collect()
+    char::decode_utf16(units).collect::<Result<_, _>>().ok()
 }
 
 /// 표는 자리를 32비트로 적는다. 사전은 수 MB 라 넘지 않는다.
@@ -156,7 +176,16 @@ impl HanjaDictionary {
 
     fn table() -> &'static Table {
         static TABLE: OnceLock<Table> = OnceLock::new();
-        TABLE.get_or_init(Table::unpack)
+        static EMPTY: OnceLock<Table> = OnceLock::new();
+        if let Some(table) = TABLE.get() {
+            return table;
+        }
+        // 실패는 굳히지 않는다. 꾸러미를 바꾸는 동안 잠깐 없었을 수 있다.
+        if let Some(table) = packed().and_then(|packed| Table::unpack(&packed)) {
+            return TABLE.get_or_init(|| table);
+        }
+        crate::unim_log!("HANJA", "한자 사전을 읽지 못해 후보를 내지 않는다");
+        EMPTY.get_or_init(Table::default)
     }
 
     /// 한글 발음으로 한자를 검색합니다.
@@ -260,6 +289,19 @@ impl HanjaDictionary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broken_dictionary_is_refused() {
+        let good = packed().expect("사전");
+        assert!(Table::unpack(&good).is_some());
+        assert!(Table::unpack(&[]).is_none());
+        for cut in [7, 8, 11, 15, 100, good.len() / 2, good.len() - 1] {
+            assert!(Table::unpack(&good[..cut]).is_none(), "{cut}바이트에서 잘린 파일");
+        }
+        let mut other = good.to_vec();
+        other[7] = b'2';
+        assert!(Table::unpack(&other).is_none(), "다른 형식");
+    }
 
     #[test]
     fn test_dictionary_load() {

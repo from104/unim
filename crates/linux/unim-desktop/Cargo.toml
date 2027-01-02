@@ -1,0 +1,22 @@
+[package]
+name = "unim-desktop"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Shared library holding the UNIM tray indicator and popup service"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doc = false
+
+[target.'cfg(target_os = "linux")'.dependencies]
+unim-indicator = { path = "../unim-indicator" }
+unim-popup-service = { path = "../unim-popup-service" }
+unim-shared = { path = "../../core/unim-shared" }
+
+[lints]
+workspace = true

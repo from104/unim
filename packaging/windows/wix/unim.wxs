@@ -276,7 +276,7 @@
           </Component>
 
           <!-- 아래 네 앱(설정·타자 연습·화면 키보드·키맵 스튜디오)의 본체와 그리는 엔진(Slint·Skia).
-               exe 는 같은 폴더의 이 DLL 을 여는 작은 파일이다(crates/apps/unim-gui-launch). -->
+               exe 는 같은 폴더의 이 DLL 을 여는 작은 파일이다(crates/core/unim-launch). -->
           <Component Id="UnimGuiDll"
                      Guid="550CC00B-C66B-41C0-838E-5786A203E1CA"
                      Win64="yes">

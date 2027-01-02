@@ -74,20 +74,25 @@ if [ "$count" -ne 14 ]; then
 fi
 
 # %{_libdir} 게이트 — REAL_LIBDIR 오판(멀티아치 경로 오염) 방어.
-rpm -qlp rpms/unim-im-gtk-*.rpm | grep -qx '/usr/lib64/gtk-3.0/3.0.0/immodules/im-unim.so'
-rpm -qlp rpms/unim-im-gtk-*.rpm | grep -qx '/usr/lib64/gtk-4.0/4.0.0/immodules/libim-unim.so'
-rpm -qlp rpms/unim-im-qt-*.rpm  | grep -qx '/usr/lib64/qt5/plugins/platforminputcontexts/libunim.so'
-rpm -qlp rpms/unim-im-qt-*.rpm  | grep -qx '/usr/lib64/qt6/plugins/platforminputcontexts/libunim.so'
+grep -qx '/usr/lib64/gtk-3.0/3.0.0/immodules/im-unim.so' <<<"$(rpm -qlp rpms/unim-im-gtk-*.rpm)"
+grep -qx '/usr/lib64/gtk-4.0/4.0.0/immodules/libim-unim.so' <<<"$(rpm -qlp rpms/unim-im-gtk-*.rpm)"
+grep -qx '/usr/lib64/qt5/plugins/platforminputcontexts/libunim.so' <<<"$(rpm -qlp rpms/unim-im-qt-*.rpm)"
+grep -qx '/usr/lib64/qt6/plugins/platforminputcontexts/libunim.so' <<<"$(rpm -qlp rpms/unim-im-qt-*.rpm)"
 echo "  ok  %{_libdir}=/usr/lib64 immodule/plugin 경로"
 
 # GNOME 확장 번역(.mo) 게이트 — msgfmt 무음 스킵 방어.
+# 목록을 먼저 받아 둔다. 파이프로 이으면 grep -q 가 먼저 끝나 rpm 이 SIGPIPE 로 죽고 pipefail 이 실패로 본다.
+gnome_files=$(rpm -qlp rpms/unim-gnome-*.rpm)
 for l in ko en; do
-    if ! rpm -qlp rpms/unim-gnome-*.rpm | grep -q "locale/${l}/LC_MESSAGES/unim-gnome@from104.github.io.mo"; then
+    if ! grep -q "locale/${l}/LC_MESSAGES/unim-gnome@from104.github.io.mo" <<<"$gnome_files"; then
         echo "❌ unim-gnome rpm 에 ${l} 번역(.mo)이 없다 — gettext/msgfmt 확인"
         exit 1
     fi
 done
 echo "  ok  GNOME 확장 번역 ko/en .mo 포함"
+
+# 나눠 쓰는 공유 라이브러리·한자 사전의 꾸러미 의존성(자동 의존성이 못 잡는다).
+tools/ci/check-shared-deps.sh rpms/*.rpm
 
 # ── 4. 매니페스트 ───────────────────────────────────────────────────────────
 ( cd rpms && sha256sum *.rpm > "SHA256SUMS-${TAG}" )
@@ -98,12 +103,12 @@ cat "rpms/SHA256SUMS-${TAG}"
 if [ "$SMOKE" = "--smoke" ]; then
     dnf -y install ./rpms/*.rpm
     rpm -q unim unim-common unim-desktop unim-settings unim-gnome
-    if ! rpm -q --filetriggers gtk3 | grep -qi immodules; then
+    if ! grep -qi immodules <<<"$(rpm -q --filetriggers gtk3)"; then
         echo "⚠️  gtk3 immodules 파일트리거 미확인 — unim-im-gtk %post/%postun 검토 신호"
     fi
     # Recommends(약한 의존)는 설치 실패를 안 내므로 이름 실재를 별도 게이트.
     for p in google-noto-sans-cjk-fonts pulseaudio-utils alsa-utils fontconfig gnome-shell mesa-vulkan-drivers; do
-        if ! dnf repoquery --whatprovides "$p" | grep -q .; then
+        if [ -z "$(dnf repoquery --whatprovides "$p")" ]; then
             echo "❌ 의존 대상 '$p' 를 저장소에서 찾지 못했다"
             exit 1
         fi
@@ -122,7 +127,8 @@ if [ "$SMOKE" = "--smoke" ]; then
     # erase 트랜잭션으로 %preun 스크립틀릿을 실제로 실행시킨다 —
     # 신규 install 은 %preun 을 돌리지 않아 설치 스모크만으론 미검증.
     dnf -y remove 'unim*'
-    if rpm -qa 'unim*' | grep -q .; then
+    left=$(rpm -qa 'unim*')
+    if [ -n "$left" ]; then
         echo "❌ 제거 후 unim 패키지 잔존:"; rpm -qa 'unim*'; exit 1
     fi
     # 트리거 대칭 — 설치 때 캐시에 등록됐다면, 제거 때도 캐시에서 빠져야 한다.

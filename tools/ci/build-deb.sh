@@ -103,6 +103,9 @@ for f in debs/*.deb; do
     fi
 done
 
+# 나눠 쓰는 공유 라이브러리·한자 사전의 꾸러미 의존성(자동 의존성이 못 잡는다).
+tools/ci/check-shared-deps.sh debs/*.deb
+
 # ── 6. 매니페스트 ───────────────────────────────────────────────────────────
 ( cd debs && sha256sum *.deb > "SHA256SUMS-${TAG}" )
 echo "── SHA256SUMS-${TAG} ──"

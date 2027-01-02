@@ -14,8 +14,8 @@ Source0:        https://github.com/from104/unim/archive/v%{version}.tar.gz#/%{na
 # 배포본은 작게(dist), 로컬 매트릭스의 이어 쓰기 빌드는 빠르게(release) — Cargo.toml 의 [profile.dist].
 %global unim_profile %(if [ -n "$UNIM_BUILD_CACHE" ]; then echo release; else echo dist; fi)
 # /usr/lib/unim-voice 는 unim-voice 안에서만 쓰는 음성 엔진 라이브러리다 — 다른 꾸러미가 기대지 않게 알리지 않는다.
-# /usr/lib/unim-gui 는 창을 가진 앱들만 여는 공유 라이브러리다.
-%global __provides_exclude_from ^%{_prefix}/lib/unim-(voice|gui)/.*$
+# /usr/lib/unim 은 UNIM 프로그램들만 여는 공유 라이브러리다.
+%global __provides_exclude_from ^%{_prefix}/lib/unim(-voice)?/.*$
 %global __requires_exclude ^lib(transcribe|ggml|ggml-base)\\.so.*$
 
 # ─── BuildRequires ────────────────────────────────────────────────────────────
@@ -124,7 +124,7 @@ Core components required by every UNIM installation:
 %package im-gtk
 Summary:        UNIM Korean IME — GTK3/GTK4 input method modules
 Summary(ko):    UNIM 한글 입력기 — GTK3/GTK4 입력 메서드 모듈
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 # packaging/debian/control:60 'unim-xim | unim-wayland' 미러 (rpm rich dependency).
 Recommends:     (%{name}-xim or %{name}-wayland)
 
@@ -138,7 +138,7 @@ GTK3/GTK4 입력 메서드 모듈. GTK 기반 애플리케이션에서 한글 �
 %package im-qt
 Summary:        UNIM Korean IME — Qt5/Qt6 platform input context plugins
 Summary(ko):    UNIM 한글 입력기 — Qt5/Qt6 플랫폼 입력 컨텍스트 플러그인
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 Recommends:     (%{name}-xim or %{name}-wayland)
 
 %description im-qt
@@ -151,7 +151,7 @@ Qt5/Qt6 플랫폼 입력 컨텍스트 플러그인. Qt 기반 애플리케이션
 %package xim
 Summary:        UNIM Korean IME — XIM protocol frontend (X11)
 Summary(ko):    UNIM 한글 입력기 — XIM 프로토콜 프론트엔드 (X11)
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 
 %description xim
 X11 XIM protocol server. Required in X11 sessions and for legacy applications
@@ -163,7 +163,7 @@ X11 XIM 프로토콜 서버. X11 세션 및 XIM만 지원하는 레거시 애플
 %package wayland
 Summary:        UNIM Korean IME — Wayland input-method frontend
 Summary(ko):    UNIM 한글 입력기 — Wayland 입력 메서드 프론트엔드
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 
 %description wayland
 Wayland input method client: input-method-v2 + virtual-keyboard-v1 on wlroots
@@ -179,7 +179,7 @@ KDE Plasma 는 input-method-v1 (시스템 설정 → 키보드 → 가상 키보
 %package desktop
 Summary:        UNIM Korean IME — desktop UI (tray indicator, popups)
 Summary(ko):    UNIM 한글 입력기 — 데스크톱 UI (트레이, 팝업)
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 Recommends:     %{name}-im-gtk
 # 구 rpm 3분할(0.3.0 spec 의 indicator / settings(GTK) / popup-service) 승계.
 # packaging/debian/control:119-126 Replaces/Breaks 의 rpm 등가. 구 GTK 'settings' 는
@@ -200,7 +200,7 @@ D-Bus 활성화 팝업 서비스(한자/특수문자/이모지).
 %package gui
 Summary:        UNIM Korean IME — shared library for the graphical apps
 Summary(ko):    UNIM 한글 입력기 — 창을 가진 앱들의 공유 라이브러리
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 
 %description gui
 Private library holding the drawing engine (Slint, Skia) and the code of the
@@ -214,7 +214,7 @@ packages only add a small program that opens it.
 %package settings
 Summary:        UNIM Korean IME — settings app & first-run wizard (Slint)
 Summary(ko):    UNIM 한글 입력기 — 설정 앱·첫 실행 마법사 (Slint)
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 Recommends:     (xdg-desktop-portal or zenity)
@@ -231,7 +231,7 @@ Windows 빌드와 코드베이스를 공유하는 크로스플랫폼 설정 앱(
 %package keymap-studio
 Summary:        UNIM Keymap Studio — view and edit Hangul keymaps
 Summary(ko):    UNIM 키맵 스튜디오 — 한글 키맵 열람·편집
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 Recommends:     xdg-desktop-portal
@@ -247,7 +247,7 @@ Slint 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에 저장.
 %package typing-practice
 Summary:        UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
 Summary(ko):    UNIM 타자 연습 — WPM/정확도/히트맵
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 Recommends:     (xdg-desktop-portal or zenity)
@@ -262,7 +262,7 @@ keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 %package osk
 Summary:        UNIM Screen Keyboard — accessible on-screen Hangul keyboard
 Summary(ko):    UNIM 화면 키보드 — 접근성을 갖춘 한글 화면 키보드
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 Requires:       %{name}-gui%{?_isa} = %{version}-%{release}
 Recommends:     fontconfig
 
@@ -281,7 +281,7 @@ Summary:        UNIM voice input — offline speech-to-text typing (optional)
 Summary(ko):    UNIM 음성 입력 — 오프라인 받아쓰기 (선택 설치)
 # unim-voice-engine-tinyasr 만 GPL 이다(별도 프로그램).
 License:        MIT AND GPL-3.0-or-later
-Requires:       %{name}-common = %{version}-%{release}
+Requires:       %{name}-common%{?_isa} = %{version}-%{release}
 # packaging/debian/control 의 'mesa-vulkan-drivers | vulkan-icd' 미러. GPU 가 없으면 CPU.
 Recommends:     mesa-vulkan-drivers
 
@@ -449,6 +449,9 @@ fi
 %{_libdir}/libunim_capi.so.0.1.0
 %{_includedir}/unim.h
 %{_bindir}/unim-cli
+%dir %{_prefix}/lib/unim
+%{_prefix}/lib/unim/libunim_base.so
+%{_prefix}/lib/unim/hanja.bin
 %{_libexecdir}/unim-daemon
 %{_datadir}/dbus-1/services/org.atit.unim.InputMethod.service
 %{_datadir}/im-config/data/25_unim.conf
@@ -485,6 +488,7 @@ fi
 
 %files desktop
 %{_bindir}/unim-indicator
+%{_prefix}/lib/unim/libunim_desktop.so
 %{_sysconfdir}/xdg/autostart/io.github.from104.unim.Indicator.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.Indicator.svg
 %{_mandir}/man1/unim-indicator.1*
@@ -493,7 +497,7 @@ fi
 %{_mandir}/man1/unim-popup-service.1*
 
 %files gui
-%{_prefix}/lib/unim-gui/
+%{_prefix}/lib/unim/libunim_gui.so
 
 %files settings
 %{_bindir}/unim-settings

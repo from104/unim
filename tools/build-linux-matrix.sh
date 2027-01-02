@@ -63,7 +63,14 @@ done
 SNAP="$(mktemp -d)"
 trap 'rm -rf "$SNAP"' EXIT
 git ls-files -co --exclude-standard -z | tar --null -T - -cf "$SNAP/src.tar"
-tar -rf "$SNAP/src.tar" .git
+if [ -d .git ]; then
+    tar -rf "$SNAP/src.tar" .git
+else
+    # 딸린 작업 폴더(git worktree)의 .git 은 본 저장소를 가리키는 파일이라 컨테이너에서 쓸 수 없다.
+    git clone -q --bare --depth 1 "file://$ROOT" "$SNAP/git/.git"
+    git -C "$SNAP/git/.git" config core.bare false
+    tar -rf "$SNAP/src.tar" -C "$SNAP/git" .git
+fi
 
 # 빌드 도구를 깔아 둔 이미지 이름을 찍는다. 없으면 만든다(진행 상황은 stderr).
 prepared_image() {

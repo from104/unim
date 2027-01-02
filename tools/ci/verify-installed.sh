@@ -120,7 +120,7 @@ GTK3_QUERY=$(find_first \
     '/usr/libexec/gtk-3.0/gtk-query-immodules-3.0' \
     '/usr/lib64/gtk-3.0/gtk-query-immodules-3.0')
 if [ -n "$GTK3_QUERY" ]; then
-    if "$GTK3_QUERY" 2>/dev/null | grep -q 'im-unim\.so'; then
+    if grep -q 'im-unim\.so' <<<"$("$GTK3_QUERY" 2>/dev/null)"; then
         record a2 "GTK3 모듈 자체 로드 가능성(gtk-query-immodules-3.0 직접 실행)" PASS "$GTK3_QUERY"
     else
         record a2 "GTK3 모듈 자체 로드 가능성(gtk-query-immodules-3.0 직접 실행)" FAIL "$GTK3_QUERY 출력에 im-unim.so 없음"
@@ -294,6 +294,20 @@ if command -v unim-cli >/dev/null 2>&1; then
     fi
 else
     record e1 "unim-cli --version" FAIL "unim-cli 를 PATH 에서 찾지 못함"
+fi
+
+# 실행 파일이 실행 중에 여는 공유 라이브러리. ldd 로 실행 파일만 보면 빠진 것이 드러나지 않는다.
+missing=""
+for so in base desktop gui; do
+    so="/usr/lib/unim/libunim_${so}.so"
+    if [ ! -f "$so" ]; then missing+="$so 없음; "; continue; fi
+    missing+=$(ldd "$so" 2>&1 | grep 'not found' | sed "s|^[[:space:]]*|$so: |" | tr '\n' ';' || true)
+done
+[ -s /usr/lib/unim/hanja.bin ] || missing+="/usr/lib/unim/hanja.bin 없음; "
+if [ -z "$missing" ]; then
+    record e0 "공유 라이브러리 셋 ldd 미해결 0 + 한자 사전" PASS "/usr/lib/unim"
+else
+    record e0 "공유 라이브러리 셋 ldd 미해결 0 + 한자 사전" FAIL "$missing"
 fi
 
 # unim-xim/unim-wayland 는 clap 등 인자 파서가 없다(소스 확인, 2026-09) —
