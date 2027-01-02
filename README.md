@@ -478,18 +478,30 @@ macOS와 모바일, 단어·문장 예측.
 
 ## 개발
 
-구조는 3계층입니다. 코어(`crates/unim/src/`)는 순수 Rust 라이브러리이고, `unim-daemon`이 D-Bus 세션 버스에
+구조는 3계층입니다. 코어(`crates/core/unim/src/`)는 순수 Rust 라이브러리이고, `unim-daemon`이 D-Bus 세션 버스에
 `org.atit.unim.InputMethod`를 등록해 상태를 관리하며, 각 프론트엔드가 클라이언트로 붙습니다.
 창마다 독립된 입력 컨텍스트를 받아 서로 간섭하지 않습니다. Windows는 데몬 없이 TSF DLL이
 코어를 앱 안에서 직접 불러 씁니다.
+
+크레이트는 `crates/` 아래에 영역별로 묶었습니다.
+
+| 폴더 | 내용 |
+|------|------|
+| `core` | 입력 엔진, C ABI |
+| `linux` | 데몬, D-Bus, 팝업, 트레이, IM 모듈, GNOME 확장 |
+| `windows` | TSF, IMM32, 팝업 |
+| `voice` | 음성 입력 서비스와 인식 엔진 |
+| `apps` | 설정, 키맵 스튜디오, 타자 연습, 화면 키보드, CLI와 공용 크레이트 |
+| `dev` | 도움말 생성기, 빌드 보조 코드 |
+| `third_party` | 고쳐 쓰는 외부 크레이트 |
 
 컴포넌트별 명세는 코드 옆 `SPEC.md`에 두었습니다.
 
 | 계층 | 명세 |
 |------|------|
-| 코어 | [`crates/unim/src/`](crates/unim/src/SPEC.md) · [`crates/unim-capi/`](crates/unim-capi/SPEC.md) · [`crates/unim-cli/`](crates/unim-cli/SPEC.md) |
-| D-Bus | [`crates/unim-daemon/`](crates/unim-daemon/SPEC.md) · [`crates/unim-dbus/`](crates/unim-dbus/SPEC.md) |
-| 프론트엔드 | [gtk3](crates/unim-frontends/gtk3/SPEC.md) · [gtk4](crates/unim-frontends/gtk4/SPEC.md) · [qt5](crates/unim-frontends/qt5/SPEC.md) · [qt6](crates/unim-frontends/qt6/SPEC.md) · [xim](crates/unim-frontends/xim/SPEC.md) · [wayland](crates/unim-frontends/wayland/SPEC.md) · [gnome](crates/unim-gnome-extension/SPEC.md) |
+| 코어 | [`crates/core/unim/src/`](crates/core/unim/src/SPEC.md) · [`crates/core/unim-capi/`](crates/core/unim-capi/SPEC.md) · [`crates/apps/unim-cli/`](crates/apps/unim-cli/SPEC.md) |
+| D-Bus | [`crates/linux/unim-daemon/`](crates/linux/unim-daemon/SPEC.md) · [`crates/linux/unim-dbus/`](crates/linux/unim-dbus/SPEC.md) |
+| 프론트엔드 | [gtk3](crates/linux/unim-frontends/gtk3/SPEC.md) · [gtk4](crates/linux/unim-frontends/gtk4/SPEC.md) · [qt5](crates/linux/unim-frontends/qt5/SPEC.md) · [qt6](crates/linux/unim-frontends/qt6/SPEC.md) · [xim](crates/linux/unim-frontends/xim/SPEC.md) · [wayland](crates/linux/unim-frontends/wayland/SPEC.md) · [gnome](crates/linux/unim-gnome-extension/SPEC.md) |
 | 공용 | [팝업](docs/dev/specs/POPUP_SPEC.md) · [IME 동작](docs/dev/architecture/IME_BEHAVIOR.md) |
 
 - 문서 색인: [`docs/README.md`](docs/README.md)
@@ -504,8 +516,8 @@ MIT입니다. 전문은 [LICENSE](LICENSE)에 있습니다.
 함께 배포하는 외부 데이터는 각 출처의 라이선스를 따릅니다. 자세한 내용은 [NOTICE](packaging/legal/NOTICE)와
 [`packaging/legal/LICENSES/`](packaging/legal/LICENSES/)에 정리해 두었습니다.
 
-- 한자 사전 (`crates/unim/src/data/hanja.txt`) — [libhangul](https://github.com/libhangul/libhangul), BSD 3-Clause
-- 이모지 데이터 (`crates/unim/src/emoji/data.rs`) — [Unicode CLDR](https://cldr.unicode.org/) `emoji-test.txt` (15.0), Unicode License v3
+- 한자 사전 (`crates/core/unim/src/data/hanja.txt`) — [libhangul](https://github.com/libhangul/libhangul), BSD 3-Clause
+- 이모지 데이터 (`crates/core/unim/src/emoji/data.rs`) — [Unicode CLDR](https://cldr.unicode.org/) `emoji-test.txt` (15.0), Unicode License v3
 - 자판 표준 (`docs/references/keymaps/*.json`) — KS X 5002, 세벌식 390/391 등 공개 표준
 - Rust 의존성 — 전부 MIT / Apache-2.0 / BSD / Unicode, MIT와 호환됩니다
 - 시스템 라이브러리 — GTK3/4, Qt5/6, libwayland, libX11, libxkbcommon, glib 등은 동적 링크합니다

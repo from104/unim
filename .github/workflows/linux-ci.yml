@@ -102,7 +102,7 @@ jobs:
           command: check advisories
           arguments: --all-features --config tools/deny.toml
           rust-version: stable
-          manifest-path: ./crates/unim-voice-engines/tinyasr/Cargo.toml
+          manifest-path: ./crates/voice/unim-voice-engines/tinyasr/Cargo.toml
 
   # 다음 LTS 를 미리 밟아 둔다. 24.04 에서 개발하고 26.04 에서 처음 돌려 보면
   # 시스템 라이브러리가 조용히 갈라진 것을 사용자 기계에서 알게 된다 —

@@ -71,7 +71,7 @@
 - [x] **단독 Wayland 컴포지터 실측** (2026-12-15, 화면 없는 격리 세션): KWin 6.6.7, GNOME Shell 50.1, Sway 1.11, labwc 0.9.3 에서 GTK3·GTK4·Qt6 앱과 Flatpak GTK3·GTK4 앱의 조합과 확정을 실제 글쇠로 확인했습니다.
 - [ ] **GNOME 이 아닌 Wayland 의 팝업과 음성 막대**: 한글 입력은 되지만, 배포 꾸러미가 `wayland-backend` 기능(`gtk4-layer-shell`) 없이 빌드됩니다. 그래서 음성 막대가 그려지지 않고, Sway 에서는 한자 팝업이 뜨자마자 닫힙니다(2027-01-01 확인).
   - 할 일: `gtk4-layer-shell` 이 있는 배포판의 꾸러미에서 이 기능을 켜고, KDE Plasma 6·Sway·labwc·Hyprland 에서 팝업의 위치와 포커스를 확인합니다. Ubuntu 24.04 저장소에는 이 라이브러리가 없습니다.
-- [x] **샌드박스 앱(Flatpak·Snap) 입력 경로**: Wayland 에서는 text-input, X11 에서는 IBus 포털 호환 경로(`crates/unim-dbus/src/ibus_compat/`)로 입력합니다.
+- [x] **샌드박스 앱(Flatpak·Snap) 입력 경로**: Wayland 에서는 text-input, X11 에서는 IBus 포털 호환 경로(`crates/linux/unim-dbus/src/ibus_compat/`)로 입력합니다.
   - 남은 한계: X11 세션의 Flatpak Qt 앱은 앱마다 `QT_IM_MODULE=ibus` 를 지정해야 합니다. Qt5 snap 의 IBus 포털 경로는 실측하지 않았습니다.
 - [x] **CI 를 릴리스 직전에만 실행**: 릴리스 전에 Linux, Windows MSI, deb, rpm 네 가지를 수동으로 돌립니다([`RELEASE.md`](dev/release/RELEASE.md) 4.5절).
 
@@ -154,7 +154,7 @@
   - 어려운 점: 스토어 심사와 서명, iOS 확장의 메모리 한도, 데스크톱과 나눠 쓸 수 없는 화면 코드.
 
 - [x] **④ 음성 입력**: 소리를 밖으로 보내지 않고 이 컴퓨터에서 인식합니다(0.5.0, Linux·Windows). 단축키로 켜고 끕니다.
-  - [x] **엔진·모델 나누기**: 엔진은 `crates/unim-voice-engines/` 아래의 크레이트이고, 모델 목록·받기·말 구간 나누기는 `unim-asr` 이 맡습니다. 모델은 여섯 가지이며, 사용자 모델 폴더에 직접 넣은 파일도 고를 수 있습니다.
+  - [x] **엔진·모델 나누기**: 엔진은 `crates/voice/unim-voice-engines/` 아래의 크레이트이고, 모델 목록·받기·말 구간 나누기는 `unim-asr` 이 맡습니다. 모델은 여섯 가지이며, 사용자 모델 폴더에 직접 넣은 파일도 고를 수 있습니다.
   - [x] **가벼운 모델**(0.5.3): TinyASR. 엔진이 GPL 이라 별도 프로그램으로 가두어 돌립니다.
   - [x] **음성 키워드**(0.5.3): 자주 잘못 알아듣는 이름과 용어를 모델에 미리 알려 줍니다. Cohere 모델은 받지 못합니다.
   - [x] **구음장애 인식 모델(PL-HFT) 연동**(0.5.1): 동의한 뒤 공식 저장소에서 받습니다. 조건과 고지는 [문서](dev/architecture/voice-pl-hft-dysarthria-models.md)에 있습니다.

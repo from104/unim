@@ -2,7 +2,7 @@
 # UNIM GNOME 확장 — 재로그인 없이 개발 사본 바꿔 끼우기 (`make dev-extension-hot`)
 #
 # 설치본과 같은 모양(적재기 + 판 폴더)을 홈 확장 폴더에 놓고 확장을 껐다 켠다. 처음 한 번만 재로그인.
-# 원리는 crates/unim-gnome-extension/loader.js 머리 주석.
+# 원리는 crates/linux/unim-gnome-extension/loader.js 머리 주석.
 set -euo pipefail
 
 UUID=unim-gnome@from104.github.io
@@ -12,7 +12,7 @@ ROOT=${UNIM_EXT_ROOT:-$HOME/.local/share/gnome-shell/extensions/$UUID}
 make -s -C "$REPO" gnome-extension
 # 적재기는 로그인할 때만 바뀐다 — 처음이거나 적재기 자체를 고쳤으면 이번만 재로그인이 필요하다.
 relogin=1
-if [ -f "$ROOT/current" ] && cmp -s "$REPO/crates/unim-gnome-extension/loader.js" "$ROOT/extension.js"; then relogin=0; fi
+if [ -f "$ROOT/current" ] && cmp -s "$REPO/crates/linux/unim-gnome-extension/loader.js" "$ROOT/extension.js"; then relogin=0; fi
 "$REPO/tools/stage-gnome-extension.sh" "$ROOT"
 VER=$(cat "$ROOT/current")
 if [ "$relogin" = 1 ]; then

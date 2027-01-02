@@ -11,7 +11,7 @@
 # 미리 `make gnome-extension` 으로 icons·schemas·locale 을 만들어 둘 것.
 set -euo pipefail
 
-SRC=$(cd "$(dirname "$0")/.." && pwd)/crates/unim-gnome-extension
+SRC=$(cd "$(dirname "$0")/.." && pwd)/crates/linux/unim-gnome-extension
 DST=${1:?대상 폴더를 적으세요}
 VERSION=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$SRC/metadata.json")
 

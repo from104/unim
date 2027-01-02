@@ -37,7 +37,7 @@
 
 ## 결정 4 — 빌트인 포함 여부 (v0.3.0)
 
-- [ ] A. 빌트인으로 포함 (`crates/unim/src/keystroke/keymap/anmatae.json` 추가)
+- [ ] A. 빌트인으로 포함 (`crates/core/unim/src/keystroke/keymap/anmatae.json` 추가)
 - [ ] B. 사용자 자판 예시로만 (`docs/references/keymaps/anmatae.json` 참조용)
 - [ ] C. v0.3.0은 사용자 자판으로, v0.4.0에서 빌트인 승격
 

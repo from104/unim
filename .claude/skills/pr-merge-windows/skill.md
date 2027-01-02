@@ -135,5 +135,5 @@ mingw·msvc 둘 다 없고 CI 미완 → Phase2 WIN_BUILD=UNVERIFIED
 → Phase4 에서 ⚠️ 경고 문구 표시, 사용자 명시 승인 필요
 
 ### Linux 회귀 흐름
-PR #N 의 crates/unim/src/ 변경이 cfg(target_os="linux") 가드를 누락
+PR #N 의 crates/core/unim/src/ 변경이 cfg(target_os="linux") 가드를 누락
 → Phase2 LINUX_BUILD=FAIL → 종료, 가드 누락 위치 보고

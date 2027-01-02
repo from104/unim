@@ -467,7 +467,7 @@ export XMODIFIERS="@im=unim"
 <pre><code class="language-bash">unim-cli config set toggle-announce-beep true
 </code></pre>
 <p>On and off are announced with different pitches.</p>
-<p><strong>Note: this beep can go silent depending on the mode-share setting.</strong> The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (<code>crates/unim-dbus/src/engine_worker.rs:1766-1772</code>). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.</p>
+<p><strong>Note: this beep can go silent depending on the mode-share setting.</strong> The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (<code>crates/linux/unim-dbus/src/engine_worker.rs:1766-1772</code>). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.</p>
 </blockquote>
 <blockquote>
 <p><strong>Toggling with Right Alt</strong>: Add <code>RightAlt</code> to the <code>toggle_keys</code> setting to switch Korean/English with the right Alt key. GTK, Qt, and the GNOME extension used to filter Right Alt themselves, so it did nothing there (XIM and pure Wayland already worked); the toggle decision is now unified in the daemon, so it behaves the same everywhere. AltGr layouts (right Alt used as AltGr) are unaffected. Note that at the moment of toggling the application may also receive the Alt input (e.g. menu-bar focus in some apps); if you don't want that side effect, remove <code>RightAlt</code> from <code>toggle_keys</code>.</p>
@@ -1468,9 +1468,9 @@ needed). For usage details see
 </ul>
 <p>Related docs:</p>
 <ul>
-<li><a href="https://github.com/from104/unim/blob/main/crates/unim-cli/SPEC.md"><code>crates/unim-cli/SPEC.md</code></a> — CLI specification</li>
-<li><a href="https://github.com/from104/unim/blob/main/crates/unim-daemon/SPEC.md"><code>crates/unim-daemon/SPEC.md</code></a> — daemon DBus interface</li>
-<li><a href="https://github.com/from104/unim/blob/main/crates/unim-gnome-extension/SPEC.md"><code>crates/unim-gnome-extension/SPEC.md</code></a> — GNOME extension shortcut handling</li>
+<li><a href="https://github.com/from104/unim/blob/main/crates/apps/unim-cli/SPEC.md"><code>crates/apps/unim-cli/SPEC.md</code></a> — CLI specification</li>
+<li><a href="https://github.com/from104/unim/blob/main/crates/linux/unim-daemon/SPEC.md"><code>crates/linux/unim-daemon/SPEC.md</code></a> — daemon DBus interface</li>
+<li><a href="https://github.com/from104/unim/blob/main/crates/linux/unim-gnome-extension/SPEC.md"><code>crates/linux/unim-gnome-extension/SPEC.md</code></a> — GNOME extension shortcut handling</li>
 </ul>
 
 <a class="backtotop" href="#toc">▲ Back to contents</a>
@@ -2155,7 +2155,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <p><strong>🐧 Linux</strong> — §7-1 and §7-2 are Linux-only symptoms (Wayland compositors / XIM).</p>
 <h3 id="troubleshooting--7-1-wayland-popup-shows--buttons-but-mouse-clicks-do-nothing">7-1. "Wayland popup shows ◀/▶ buttons but mouse clicks do nothing"</h3>
 <h4 id="troubleshooting--symptom">Symptom</h4>
-<p>On <code>crates/unim-frontends/wayland</code> popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.</p>
+<p>On <code>crates/linux/unim-frontends/wayland</code> popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.</p>
 <h4 id="troubleshooting--cause">Cause</h4>
 <p>Wayland popups are drawn on <code>zwp_input_popup_surface_v2</code>. For pointer events to reach this surface, the compositor must route them into the IM popup. Some compositors (notably some GNOME mutter versions) treat the IM popup as pass-through, so the click falls through to the application below.</p>
 <h4 id="troubleshooting--fix-6">Fix</h4>
@@ -2170,7 +2170,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <hr />
 <h3 id="troubleshooting--7-2-xim-emoji-popup-shows--alongside-category-tabs">7-2. "XIM emoji popup shows ◀/▶ alongside category tabs"</h3>
 <h4 id="troubleshooting--symptom-1">Symptom</h4>
-<p>In XIM (<code>crates/unim-frontends/xim</code>) the emoji popup shows category tabs (smileys, animals, food, …) along the top <em>and</em> ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.</p>
+<p>In XIM (<code>crates/linux/unim-frontends/xim</code>) the emoji popup shows category tabs (smileys, animals, food, …) along the top <em>and</em> ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.</p>
 <h4 id="troubleshooting--cause--status">Cause / status</h4>
 <p><strong>Working as intended.</strong> The XIM emoji popup has two distinct controls: (1) category tabs along the top (left-click switches category), (2) ◀/▶ in the footer (left-click moves one page within the active category). Both use left-click but they live in different regions.</p>
 <h4 id="troubleshooting--fix-7">Fix</h4>

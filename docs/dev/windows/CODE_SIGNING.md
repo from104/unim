@@ -11,7 +11,7 @@
 `Trojan:Win32/Bearfoos.B!ml` 로 오판해 DLL·CLSID 레지스트리 키를 하루 4회
 격리했다. 실측상 후킹·인젝션 API 없음, 엔트로피 정상 — 원인은 배포 위생
 3종 결핍이었다: **① Authenticode 무서명 ② `VERSIONINFO` 공란 ③ 낮은 배포량
-(low prevalence)**. ②는 이미 각 크레이트 `build.rs`(`crates/build-support/version_rc.rs`
+(low prevalence)**. ②는 이미 각 크레이트 `build.rs`(`crates/dev/build-support/version_rc.rs`
 공유 헬퍼)로 메웠고, ③은 Defender 능동 스캔 게이트(`tools/ci/verify-msi.ps1
 -Phase scan`)로 조기 감지한다. 이 문서는 ①을 메운다.
 

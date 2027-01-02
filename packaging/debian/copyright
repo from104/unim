@@ -7,7 +7,7 @@ Files: *
 Copyright: 2024-2026 from104
 License: MIT
 
-Files: crates/unim-voice-engines/tinyasr/*
+Files: crates/voice/unim-voice-engines/tinyasr/*
 Copyright: 2026 from104
 License: GPL-3.0+
 Comment:
@@ -15,7 +15,7 @@ Comment:
  which is GPL-3.0-or-later. The rest of UNIM only starts it as a child
  process and does not link to it.
 
-Files: crates/unim/src/data/hanja.txt
+Files: crates/core/unim/src/data/hanja.txt
 Copyright: 2005, 2006 Choe Hwanjin
 License: BSD-3-Clause
 Comment:
@@ -23,7 +23,7 @@ Comment:
  (https://github.com/libhangul/libhangul). The original BSD 3-Clause
  header is preserved verbatim at the top of the file.
 
-Files: crates/unim/src/emoji/data.rs
+Files: crates/core/unim/src/emoji/data.rs
 Copyright: 1991-2023 Unicode, Inc.
 License: Unicode-3.0
 Comment:
@@ -32,14 +32,14 @@ Comment:
  licensed (covered by the wildcard Files: * stanza above); only the
  emoji table data is governed by the Unicode License.
 
-Files: crates/unim/src/keystroke/keymap/ko_3bul_p3.json
- crates/unim/src/keystroke/keymap/ko_3bul_p2.json
- crates/unim/src/keystroke/keymap/ko_3bul_sin3_p2.json
- crates/unim/src/keystroke/keymap/ko_3bul_2011.json
- crates/unim/src/keystroke/keymap/ko_3bul_2012.json
- crates/unim/src/keystroke/keymap/ko_3bul_2014.json
- crates/unim/src/keystroke/keymap/ko_3bul_2015p.json
- crates/unim/src/keystroke/keymap/ko_3bul_sin3_2012.json
+Files: crates/core/unim/src/keystroke/keymap/ko_3bul_p3.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_p2.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_sin3_p2.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_2011.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_2012.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_2014.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_2015p.json
+ crates/core/unim/src/keystroke/keymap/ko_3bul_sin3_2012.json
 Copyright: 팥알 (https://pat.im)
  2026 from104
 License: MIT

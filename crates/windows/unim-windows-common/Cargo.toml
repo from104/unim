@@ -1,0 +1,39 @@
+[package]
+name = "unim-windows-common"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "UNIM Korean IME - shared Win32/COM glue for TSF and IMM32 DLLs"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+# 일반 rlib (기본). cdylib 아님 — unim-tsf / unim-imm32 가 의존하는 보통 라이브러리.
+name = "unim_windows_common"
+
+[target.'cfg(windows)'.dependencies]
+unim-num.workspace = true
+unim = { path = "../../core/unim" }
+windows-core.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Com",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_TextServices",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# 시험용 창 클래스 등록(WNDCLASSW)에만 쓴다.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_Graphics_Gdi"] }
+
+[lints]
+workspace = true

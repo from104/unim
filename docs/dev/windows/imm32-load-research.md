@@ -166,7 +166,7 @@ mozc 가 하는 일 = *"copying IME files into the system, writing settings in t
 
 ## C. 현재 구현 대비 변경안 (파일 단위)
 
-### C-1. `crates/unim-imm32/src/register.rs` (개발/regsvr32 경로)
+### C-1. `crates/windows/unim-imm32/src/register.rs` (개발/regsvr32 경로)
 
 - **삭제/강등:** §1 의 `RegCreateKeyW(Keyboard Layouts\E0200412)` + 5개 수동 값
   (register.rs:57-105). 이건 "권위"가 아니다. ImmInstallIME 가 만든다.
@@ -176,7 +176,7 @@ mozc 가 하는 일 = *"copying IME files into the system, writing settings in t
 - `globals.rs::UNIM_IMM32_KLID = "E0200412"` 상수: **"고정 KLID 가정" 폐기.** 런타임에
   ImmInstallIME 반환값에서 도출. (상수는 fallback 표시용으로만 남기거나 제거.)
 
-### C-2. `crates/unim-windows-common/src/activation.rs`
+### C-2. `crates/windows/unim-windows-common/src/activation.rs`
 
 - `const UNIM_IMM32_KLID = "E0200412"` 하드코딩 →
   **ImmInstallIME 반환 KLID 를 받아 쓰는 시그니처**로 변경(예: `ensure_imm32_active(klid: &str)`).
@@ -281,7 +281,7 @@ mozc 가 하는 일 = *"copying IME files into the system, writing settings in t
 - [answers-kbd-never-activated] Developed a keyboard layout DLL but never activated: https://learn.microsoft.com/en-us/answers/questions/1239908/developed-a-keyboard-layout-dll-from-source-but-is
 - [answers-kbd-2012] how to programmatically install a keyboard layout (System32 강제, 2012 업데이트): https://learn.microsoft.com/en-us/answers/questions/134349/how-to-programmatically-install-a-keyboard-layout
 - katahiromz/ImeStudy: https://github.com/katahiromz/ImeStudy
-- 내부: crates/unim-imm32/src/{register.rs,globals.rs,lib.rs}, crates/unim-windows-common/src/activation.rs, packaging/windows/wix/unim.wxs, docs/dev/windows/_archive/imm32-diagnosis-evidence.md, research-korean-tsf-imes.md
+- 내부: crates/windows/unim-imm32/src/{register.rs,globals.rs,lib.rs}, crates/windows/unim-windows-common/src/activation.rs, packaging/windows/wix/unim.wxs, docs/dev/windows/_archive/imm32-diagnosis-evidence.md, research-korean-tsf-imes.md
 
 *기준일 2026-06-21. E 의 격리 실험(ImmInstallIME 직접 호출 반환값)과 현 머신 레지스트리
 재덤프로 A-1/x86 경로를 실측 확정할 것.*

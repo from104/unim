@@ -283,7 +283,7 @@ if [ ! -f "$UNIM_CONFIG_DIR/unim/snippets.toml" ]; then
 fi
 
 # 로컬 개발 모드(UNIM_DAEMON_BIN 오버라이드 — make check-runtime-x11) —
-# IM 모듈도 패키지 설치본이 아니라 crates/unim-frontends/*/build/ 의 로컬 산출물을
+# IM 모듈도 패키지 설치본이 아니라 crates/linux/unim-frontends/*/build/ 의 로컬 산출물을
 # 봐야 하므로 tools/sandbox.sh 의 setup_local_modules() 와 같은 요령으로
 # GTK_PATH/QT_PLUGIN_PATH 에 얹는다. 설치본을 검증하는 CI 매트릭스 레그
 # (UNIM_DAEMON_BIN 미지정)에서는 이 블록이 아무 일도 하지 않는다 — 시스템
@@ -295,14 +295,14 @@ if [ "$LOCAL_MODE" -eq 1 ]; then
     LOCAL_MOD="$WORK/local-modules"
     mkdir -p "$LOCAL_MOD/gtk-3.0/3.0.0/immodules" "$LOCAL_MOD/gtk-4.0/4.0.0/immodules" \
              "$LOCAL_MOD/qt5/plugins/platforminputcontexts" "$LOCAL_MOD/qt6/plugins/platforminputcontexts"
-    [ -f "$REPO/crates/unim-frontends/gtk3/build/im-unim.so" ] && \
-        ln -sf "$REPO/crates/unim-frontends/gtk3/build/im-unim.so" "$LOCAL_MOD/gtk-3.0/3.0.0/immodules/im-unim.so"
-    [ -f "$REPO/crates/unim-frontends/gtk4/build/libim-unim.so" ] && \
-        ln -sf "$REPO/crates/unim-frontends/gtk4/build/libim-unim.so" "$LOCAL_MOD/gtk-4.0/4.0.0/immodules/libim-unim.so"
-    [ -f "$REPO/crates/unim-frontends/qt5/build/libunim.so" ] && \
-        ln -sf "$REPO/crates/unim-frontends/qt5/build/libunim.so" "$LOCAL_MOD/qt5/plugins/platforminputcontexts/libunim.so"
-    [ -f "$REPO/crates/unim-frontends/qt6/build/libunim.so" ] && \
-        ln -sf "$REPO/crates/unim-frontends/qt6/build/libunim.so" "$LOCAL_MOD/qt6/plugins/platforminputcontexts/libunim.so"
+    [ -f "$REPO/crates/linux/unim-frontends/gtk3/build/im-unim.so" ] && \
+        ln -sf "$REPO/crates/linux/unim-frontends/gtk3/build/im-unim.so" "$LOCAL_MOD/gtk-3.0/3.0.0/immodules/im-unim.so"
+    [ -f "$REPO/crates/linux/unim-frontends/gtk4/build/libim-unim.so" ] && \
+        ln -sf "$REPO/crates/linux/unim-frontends/gtk4/build/libim-unim.so" "$LOCAL_MOD/gtk-4.0/4.0.0/immodules/libim-unim.so"
+    [ -f "$REPO/crates/linux/unim-frontends/qt5/build/libunim.so" ] && \
+        ln -sf "$REPO/crates/linux/unim-frontends/qt5/build/libunim.so" "$LOCAL_MOD/qt5/plugins/platforminputcontexts/libunim.so"
+    [ -f "$REPO/crates/linux/unim-frontends/qt6/build/libunim.so" ] && \
+        ln -sf "$REPO/crates/linux/unim-frontends/qt6/build/libunim.so" "$LOCAL_MOD/qt6/plugins/platforminputcontexts/libunim.so"
     export GTK_PATH="$LOCAL_MOD:${GTK_PATH:-}"
     export QT_PLUGIN_PATH="$LOCAL_MOD/qt5/plugins:$LOCAL_MOD/qt6/plugins:${QT_PLUGIN_PATH:-}"
 fi

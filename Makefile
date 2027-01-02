@@ -33,7 +33,7 @@ DBUS_SERVICES_DIR  ?= $(DATADIR)/dbus-1/services
 SYSTEMD_USER_DIR   ?= $(REAL_LIBDIR)/systemd/user
 
 UUID := unim-gnome@from104.github.io
-VERSION := $(shell sed -n 's/.*"version": "\([^"]*\)".*/\1/p' crates/unim-gnome-extension/metadata.json)
+VERSION := $(shell sed -n 's/.*"version": "\([^"]*\)".*/\1/p' crates/linux/unim-gnome-extension/metadata.json)
 ZIP_FILE := $(UUID)-$(VERSION).zip
 GNOME_EXTENSION_DIR := $(DATADIR)/gnome-shell/extensions/$(UUID)
 
@@ -142,7 +142,7 @@ xim-fork-diff:
 # 의 마크다운 8종을 **플랫폼 × 언어** 4장의 자족 HTML 로 병합한다.
 #   docs/help/unim-help-{ko,en}.html          ← 리눅스 판 (deb/rpm)
 #   docs/help/windows/unim-help-{ko,en}.html  ← 윈도우 판 (MSI)
-# 판 갈림은 본문의 `<!-- @platform:... -->` 마커가 결정한다(crates/unim-gen-help 모듈 문서).
+# 판 갈림은 본문의 `<!-- @platform:... -->` 마커가 결정한다(crates/dev/unim-gen-help 모듈 문서).
 # 산출물은 저장소에 커밋한다: 패키징은 파일 복사만 하므로 deb/rpm/MSI 에 이
 # 생성기 의존성이 들어가지 않는다.
 help-html:
@@ -171,7 +171,7 @@ check-help-html: help-html
 
 build-rust:
 	@echo "🔨 Building Rust workspace..."
-	# UNIM_DATADIR: crates/unim-settings/build.rs 와 crates/unim-gui-common/build.rs 가 이 값을
+	# UNIM_DATADIR: crates/apps/unim-settings/build.rs 와 crates/apps/unim-gui-common/build.rs 가 이 값을
 	# 읽어 도움말 HTML 설치 경로를 컴파일 타임에 주입한다(전자는 설정앱, 후자는
 	# 트레이·인디케이터의 경로 해석기). 미전달이어도 런타임 후보(③ /usr/share →
 	# ④ /usr/local/share → ⑤ 실행 파일 조상의 docs/help/)가 받아내지만, 비표준
@@ -210,14 +210,14 @@ build-voice:
 	 if [ -z "$$out" ] || [ ! -e "$$dir/libtranscribe.so" ]; then echo "❌ transcribe.cpp 라이브러리를 찾지 못했습니다: $$out"; exit 1; fi; \
 	 ln -sfnT "$$dir" target/lib/unim-voice
 	@echo "🔨 Building unim-voice-engine-tinyasr..."
-	@cd crates/unim-voice-engines/tinyasr && MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../../target/tinyasr
+	@cd crates/voice/unim-voice-engines/tinyasr && MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../../../target/tinyasr
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
-	$(call cmake_build,crates/unim-frontends/gtk3,GTK3 IM Module)
-	$(call cmake_build,crates/unim-frontends/gtk4,GTK4 IM Module)
-	$(call cmake_build,crates/unim-frontends/qt5,Qt5 IM Plugin)
-	$(call cmake_build,crates/unim-frontends/qt6,Qt6 IM Plugin)
+	$(call cmake_build,crates/linux/unim-frontends/gtk3,GTK3 IM Module)
+	$(call cmake_build,crates/linux/unim-frontends/gtk4,GTK4 IM Module)
+	$(call cmake_build,crates/linux/unim-frontends/qt5,Qt5 IM Plugin)
+	$(call cmake_build,crates/linux/unim-frontends/qt6,Qt6 IM Plugin)
 
 # ─── Install ─────────────────────────────────────────────────────────────────
 
@@ -239,7 +239,7 @@ install-core:
 	install -m 755 target/release/libunim_capi.so $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0.1.0
 	ln -sf libunim_capi.so.0.1.0 $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so.0
 	ln -sf libunim_capi.so.0.1.0 $(DESTDIR)$(REAL_LIBDIR)/libunim_capi.so
-	install -m 644 crates/unim-capi/include/unim.h $(DESTDIR)$(INCLUDEDIR)/
+	install -m 644 crates/core/unim-capi/include/unim.h $(DESTDIR)$(INCLUDEDIR)/
 	install -m 755 target/release/unim-cli $(DESTDIR)$(BINDIR)/
 	install -m 755 target/release/unim-daemon target/release/unim-xim target/release/unim-wayland $(DESTDIR)$(LIBEXECDIR)/
 	install -m 644 packaging/im-config/25_unim.conf $(DESTDIR)$(IM_CONFIG_DATA_DIR)/
@@ -248,16 +248,16 @@ install-core:
 	# 비-GNOME 데스크톱(KDE/XFCE/LXDE) 부팅 시 daemon 자동 시작.
 	# GNOME 은 gnome-shell 이 직접 daemon 을 DBus 자동활성하므로 NotShowIn=GNOME 으로 제외.
 	# daemon 이 살아있어야 popup-service kickstart 도 동작.
-	install -m 644 crates/unim-daemon/data/unim-daemon.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
+	install -m 644 crates/linux/unim-daemon/data/unim-daemon.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 	# KDE Plasma(KWin) 가상 키보드 설정 항목 — KWin 은 input-method-v1 을 여기서 띄운 프로세스에만 준다.
 	install -d $(DESTDIR)$(DATADIR)/applications
-	sed "s|@LIBEXECDIR@|$(LIBEXECDIR)|g" crates/unim-frontends/wayland/data/io.github.from104.unim.Wayland.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop && chmod 644 $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop
+	sed "s|@LIBEXECDIR@|$(LIBEXECDIR)|g" crates/linux/unim-frontends/wayland/data/io.github.from104.unim.Wayland.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop && chmod 644 $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 docs/man/unim.1 docs/man/unim-cli.1 \
 	               docs/man/unim-indicator.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
 	               $(DESTDIR)$(PREFIX)/share/man/man1/
 	# 오프라인 도움말 HTML(ko/en). 저장소에 사전 생성·커밋된 산출물을 그대로 설치한다
-	# (생성기 crates/unim-gen-help 는 개발 도구라 어떤 패키지의 빌드 의존성도 아니다).
+	# (생성기 crates/dev/unim-gen-help 는 개발 도구라 어떤 패키지의 빌드 의존성도 아니다).
 	# 트레이·GNOME 확장 양쪽이 이 경로를 참조하므로 unim-common 에 담는다.
 	install -d $(DESTDIR)$(DATADIR)/unim/help
 	install -m 644 docs/help/unim-help-ko.html docs/help/unim-help-en.html $(DESTDIR)$(DATADIR)/unim/help/
@@ -266,10 +266,10 @@ install-frontends:
 	@echo "Installing IM modules..."
 	install -d $(DESTDIR)$(GTK3_IMMODULE_DIR) $(DESTDIR)$(GTK4_IMMODULE_DIR) \
 	           $(DESTDIR)$(QT5_PLUGIN_DIR) $(DESTDIR)$(QT6_PLUGIN_DIR)
-	install -m 755 crates/unim-frontends/gtk3/build/im-unim.so $(DESTDIR)$(GTK3_IMMODULE_DIR)/
-	install -m 755 crates/unim-frontends/gtk4/build/libim-unim.so $(DESTDIR)$(GTK4_IMMODULE_DIR)/
-	install -m 755 crates/unim-frontends/qt5/build/libunim.so $(DESTDIR)$(QT5_PLUGIN_DIR)/
-	install -m 755 crates/unim-frontends/qt6/build/libunim.so $(DESTDIR)$(QT6_PLUGIN_DIR)/
+	install -m 755 crates/linux/unim-frontends/gtk3/build/im-unim.so $(DESTDIR)$(GTK3_IMMODULE_DIR)/
+	install -m 755 crates/linux/unim-frontends/gtk4/build/libim-unim.so $(DESTDIR)$(GTK4_IMMODULE_DIR)/
+	install -m 755 crates/linux/unim-frontends/qt5/build/libunim.so $(DESTDIR)$(QT5_PLUGIN_DIR)/
+	install -m 755 crates/linux/unim-frontends/qt6/build/libunim.so $(DESTDIR)$(QT6_PLUGIN_DIR)/
 
 install-icons:
 	install -d $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps
@@ -285,7 +285,7 @@ install-icons:
 install-indicator:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
 	install -m 755 target/release/unim-indicator $(DESTDIR)$(BINDIR)/
-	install -m 644 crates/unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
+	install -m 644 crates/linux/unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 
 # Slint 크로스플랫폼 설정앱 + 첫 실행 마법사 autostart (unim-settings 패키지).
 # 아이콘은 원본 아트웍(packaging/icons/…Settings.svg, 단독 설치는 안 함)을 SettingsSlint app-id 로 복제.
@@ -294,8 +294,8 @@ install-settings:
 	           $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps \
 	           $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
 	install -m 755 target/release/unim-settings $(DESTDIR)$(BINDIR)/
-	install -m 644 crates/unim-settings/data/io.github.from104.unim.SettingsSlint.desktop $(DESTDIR)$(DATADIR)/applications/
-	install -m 644 crates/unim-settings/data/io.github.from104.unim.FirstRun.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
+	install -m 644 crates/apps/unim-settings/data/io.github.from104.unim.SettingsSlint.desktop $(DESTDIR)$(DATADIR)/applications/
+	install -m 644 crates/apps/unim-settings/data/io.github.from104.unim.FirstRun.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 	install -m 644 packaging/icons/io.github.from104.unim.Settings.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.SettingsSlint.svg
 
 install-popup-service:
@@ -309,7 +309,7 @@ install-popup-service:
 # 음성 입력(unim-voice) — 별도 선택 설치 패키지(`unim-voice`). `install` 에는 묶지 않는다.
 # 먼저 `make build-voice`(Vulkan). 모델(~886MB)은 포함하지 않는다 — 따로 받아
 # ~/.local/share/unim/models/ 등에 둔다. Toggle 첫 호출 때 D-Bus 가 띄운다.
-# 라이브러리 자리는 실행 파일의 RUNPATH($ORIGIN/../lib/unim-voice, crates/unim-voice/build.rs)와 맞아야 한다 —
+# 라이브러리 자리는 실행 파일의 RUNPATH($ORIGIN/../lib/unim-voice, crates/voice/unim-voice/build.rs)와 맞아야 한다 —
 # 배포판마다 다른 REAL_LIBDIR(lib64·멀티아키)를 쓰지 않는다.
 VOICE_LIB_DIR = $(dir $(patsubst %/,%,$(BINDIR)))lib/unim-voice
 
@@ -330,21 +330,21 @@ uninstall-voice:
 install-keymap-studio:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 755 target/release/unim-keymap-studio $(DESTDIR)$(BINDIR)/
-	install -m 644 crates/unim-keymap-studio/data/io.github.from104.unim.KeymapStudio.desktop $(DESTDIR)$(DATADIR)/applications/
+	install -m 644 crates/apps/unim-keymap-studio/data/io.github.from104.unim.KeymapStudio.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 packaging/icons/io.github.from104.unim.KeymapStudio.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-keymap-studio.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
 install-typing-practice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 755 target/release/unim-typing-practice $(DESTDIR)$(BINDIR)/
-	install -m 644 crates/unim-typing-practice/data/io.github.from104.unim.TypingPractice.desktop $(DESTDIR)$(DATADIR)/applications/
+	install -m 644 crates/apps/unim-typing-practice/data/io.github.from104.unim.TypingPractice.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 packaging/icons/io.github.from104.unim.TypingPractice.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-typing-practice.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
 install-screen-keyboard:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 755 target/release/unim-osk $(DESTDIR)$(BINDIR)/
-	install -m 644 crates/unim-osk/data/io.github.from104.unim.ScreenKeyboard.desktop $(DESTDIR)$(DATADIR)/applications/
+	install -m 644 crates/apps/unim-osk/data/io.github.from104.unim.ScreenKeyboard.desktop $(DESTDIR)$(DATADIR)/applications/
 	install -m 644 packaging/icons/io.github.from104.unim.ScreenKeyboard.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-osk.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
@@ -444,33 +444,33 @@ status-systemd:
 # ─── GNOME Extension ─────────────────────────────────────────────────────────
 
 gnome-extension:
-	@mkdir -p crates/unim-gnome-extension/icons
-	@cp -f packaging/icons/unim-korean.svg packaging/icons/unim-english.svg packaging/icons/unim-disabled.svg crates/unim-gnome-extension/icons/ 2>/dev/null \
-		|| (sudo chown -R $(shell id -u):$(shell id -g) crates/unim-gnome-extension/icons/ && \
-		    cp -f packaging/icons/unim-korean.svg packaging/icons/unim-english.svg packaging/icons/unim-disabled.svg crates/unim-gnome-extension/icons/)
+	@mkdir -p crates/linux/unim-gnome-extension/icons
+	@cp -f packaging/icons/unim-korean.svg packaging/icons/unim-english.svg packaging/icons/unim-disabled.svg crates/linux/unim-gnome-extension/icons/ 2>/dev/null \
+		|| (sudo chown -R $(shell id -u):$(shell id -g) crates/linux/unim-gnome-extension/icons/ && \
+		    cp -f packaging/icons/unim-korean.svg packaging/icons/unim-english.svg packaging/icons/unim-disabled.svg crates/linux/unim-gnome-extension/icons/)
 	@# schemas/ may be root-owned from a previous sudo install — reclaim before glib-compile.
-	@if [ -d crates/unim-gnome-extension/schemas ] && [ ! -w crates/unim-gnome-extension/schemas ]; then \
-		sudo chown -R $(shell id -u):$(shell id -g) crates/unim-gnome-extension/schemas; \
+	@if [ -d crates/linux/unim-gnome-extension/schemas ] && [ ! -w crates/linux/unim-gnome-extension/schemas ]; then \
+		sudo chown -R $(shell id -u):$(shell id -g) crates/linux/unim-gnome-extension/schemas; \
 	fi
-	@glib-compile-schemas crates/unim-gnome-extension/schemas 2>/dev/null || true
+	@glib-compile-schemas crates/linux/unim-gnome-extension/schemas 2>/dev/null || true
 	@# locale/ likewise — reclaim ownership before msgfmt writes .mo files.
-	@if [ -d crates/unim-gnome-extension/locale ] && [ ! -w crates/unim-gnome-extension/locale ]; then \
-		sudo chown -R $(shell id -u):$(shell id -g) crates/unim-gnome-extension/locale; \
+	@if [ -d crates/linux/unim-gnome-extension/locale ] && [ ! -w crates/linux/unim-gnome-extension/locale ]; then \
+		sudo chown -R $(shell id -u):$(shell id -g) crates/linux/unim-gnome-extension/locale; \
 	fi
 	@if command -v msgfmt >/dev/null 2>&1; then \
-		for po in crates/unim-gnome-extension/po/*.po; do \
+		for po in crates/linux/unim-gnome-extension/po/*.po; do \
 			lang=$$(basename $$po .po); \
-			mkdir -p crates/unim-gnome-extension/locale/$$lang/LC_MESSAGES; \
-			if [ -e crates/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo ] && \
-			   [ ! -w crates/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo ]; then \
-				sudo chown $(shell id -u):$(shell id -g) crates/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo; \
+			mkdir -p crates/linux/unim-gnome-extension/locale/$$lang/LC_MESSAGES; \
+			if [ -e crates/linux/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo ] && \
+			   [ ! -w crates/linux/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo ]; then \
+				sudo chown $(shell id -u):$(shell id -g) crates/linux/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo; \
 			fi; \
-			msgfmt $$po -o crates/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo; \
+			msgfmt $$po -o crates/linux/unim-gnome-extension/locale/$$lang/LC_MESSAGES/$(UUID).mo; \
 		done; \
 	fi
 
 pack: gnome-extension
-	@rm -f $(ZIP_FILE) && cd crates/unim-gnome-extension && zip -r ../../$(ZIP_FILE) .
+	@rm -f $(ZIP_FILE) && cd crates/linux/unim-gnome-extension && zip -r ../../../$(ZIP_FILE) .
 
 install-gnome-extension: gnome-extension
 	@tools/stage-gnome-extension.sh "$(DESTDIR)$(GNOME_EXTENSION_DIR)"
@@ -549,7 +549,7 @@ clean-rpm:
 
 # WIN_CRATES — 로컬(Linux 호스트) sanity 검증 대상 크레이트.
 #
-# unim-settings 는 일부러 제외한다: Slint 를 renderer-skia 로 고정(crates/unim-settings/Cargo.toml)
+# unim-settings 는 일부러 제외한다: Slint 를 renderer-skia 로 고정(crates/apps/unim-settings/Cargo.toml)
 # 했고 skia-bindings 는 Windows 타깃 빌드에 MSVC 툴체인을 요구해서, mingw GNU cross 로는
 # 구조적으로 빌드되지 않는다(로컬 실측 확인 — 억지 우회 금지).
 # 대신 CI 가 MSVC 러너에서 검증한다:
@@ -624,7 +624,7 @@ wxi-guids:
 check-wxi-guids:
 	@bash packaging/windows/wix/gen-guids.sh >/dev/null
 	@if ! git diff --exit-code packaging/windows/wix/generated/guids.wxi >/dev/null 2>&1; then \
-		echo "❌ packaging/windows/wix/generated/guids.wxi 가 crates/unim-tsf/src/globals.rs 와 어긋남."; \
+		echo "❌ packaging/windows/wix/generated/guids.wxi 가 crates/windows/unim-tsf/src/globals.rs 와 어긋남."; \
 		echo "   make wxi-guids 실행 후 커밋."; \
 		exit 1; \
 	fi
@@ -663,7 +663,7 @@ test-gtk-logic:
 	@if pkg-config --exists glib-2.0 2>/dev/null; then \
 		mkdir -p build && \
 		$(CC) -Wall -Wextra -Icrates/unim-frontends/gtk-common/include $$(pkg-config --cflags glib-2.0) \
-			crates/unim-frontends/gtk-common/src/unim_surrounding_word.c \
+			crates/linux/unim-frontends/gtk-common/src/unim_surrounding_word.c \
 			tools/tests/unit-c/test_surrounding_word.c \
 			$$(pkg-config --libs glib-2.0) -o build/test_surrounding_word && \
 		build/test_surrounding_word; \
@@ -810,10 +810,10 @@ sandbox-indicator: build-tests
 
 clean:
 	@rm -f $(ZIP_FILE)
-	@rm -rf crates/unim-gnome-extension/icons crates/unim-gnome-extension/locale
-	@rm -f crates/unim-gnome-extension/schemas/gschemas.compiled
-	@rm -rf crates/unim-frontends/gtk3/build crates/unim-frontends/gtk4/build \
-	        crates/unim-frontends/qt5/build crates/unim-frontends/qt6/build
+	@rm -rf crates/linux/unim-gnome-extension/icons crates/linux/unim-gnome-extension/locale
+	@rm -f crates/linux/unim-gnome-extension/schemas/gschemas.compiled
+	@rm -rf crates/linux/unim-frontends/gtk3/build crates/linux/unim-frontends/gtk4/build \
+	        crates/linux/unim-frontends/qt5/build crates/linux/unim-frontends/qt6/build
 	@rm -rf tools/tests/unim-test-gtk3/build tools/tests/unim-test-gtk4/build \
 	        tools/tests/unim-test-qt/build \
 	        tools/tests/unim-test-xim/build
@@ -824,23 +824,23 @@ clean-all: clean clean-deb
 # ─── Quick Dev (requires initial: make build && sudo make install PREFIX=/usr)
 
 dev-gtk3:
-	@cd crates/unim-frontends/gtk3/build && $(MAKE) --no-print-directory
-	@sudo cp crates/unim-frontends/gtk3/build/im-unim.so $(GTK3_IMMODULE_DIR)/
+	@cd crates/linux/unim-frontends/gtk3/build && $(MAKE) --no-print-directory
+	@sudo cp crates/linux/unim-frontends/gtk3/build/im-unim.so $(GTK3_IMMODULE_DIR)/
 	@echo "✅ GTK3 모듈 배포 완료!"
 
 dev-gtk4:
-	@cd crates/unim-frontends/gtk4/build && $(MAKE) --no-print-directory
-	@sudo cp crates/unim-frontends/gtk4/build/libim-unim.so $(GTK4_IMMODULE_DIR)/
+	@cd crates/linux/unim-frontends/gtk4/build && $(MAKE) --no-print-directory
+	@sudo cp crates/linux/unim-frontends/gtk4/build/libim-unim.so $(GTK4_IMMODULE_DIR)/
 	@echo "✅ GTK4 모듈 배포 완료!"
 
 dev-qt5:
-	@cd crates/unim-frontends/qt5/build && $(MAKE) --no-print-directory
-	@sudo cp crates/unim-frontends/qt5/build/libunim.so $(QT5_PLUGIN_DIR)/
+	@cd crates/linux/unim-frontends/qt5/build && $(MAKE) --no-print-directory
+	@sudo cp crates/linux/unim-frontends/qt5/build/libunim.so $(QT5_PLUGIN_DIR)/
 	@echo "✅ Qt5 플러그인 배포 완료!"
 
 dev-qt6:
-	@cd crates/unim-frontends/qt6/build && $(MAKE) --no-print-directory
-	@sudo cp crates/unim-frontends/qt6/build/libunim.so $(QT6_PLUGIN_DIR)/
+	@cd crates/linux/unim-frontends/qt6/build && $(MAKE) --no-print-directory
+	@sudo cp crates/linux/unim-frontends/qt6/build/libunim.so $(QT6_PLUGIN_DIR)/
 	@echo "✅ Qt6 플러그인 배포 완료!"
 
 dev-core:
@@ -919,10 +919,10 @@ build-screen-keyboard:
 dev-extension:
 	@mkdir -p ~/.local/share/gnome-shell/extensions/$(UUID)/schemas
 	@mkdir -p ~/.local/share/gnome-shell/extensions/$(UUID)/icons
-	@cp -f crates/unim-gnome-extension/*.js crates/unim-gnome-extension/*.css \
-		crates/unim-gnome-extension/metadata.json \
+	@cp -f crates/linux/unim-gnome-extension/*.js crates/linux/unim-gnome-extension/*.css \
+		crates/linux/unim-gnome-extension/metadata.json \
 		~/.local/share/gnome-shell/extensions/$(UUID)/
-	@cp -f crates/unim-gnome-extension/schemas/*.xml \
+	@cp -f crates/linux/unim-gnome-extension/schemas/*.xml \
 		~/.local/share/gnome-shell/extensions/$(UUID)/schemas/ 2>/dev/null || true
 	@cp -f packaging/icons/unim-korean.svg packaging/icons/unim-english.svg packaging/icons/unim-disabled.svg \
 		~/.local/share/gnome-shell/extensions/$(UUID)/icons/ 2>/dev/null || true

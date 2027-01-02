@@ -57,8 +57,8 @@
 - 매 SetText 후 READING/ATTRIBUTE 재부여 필수(SetText가 property discard).
 
 ### 1.7 IMM32 .ime 경로 — 크레이트·등록 구현 완료
-- `crates/unim-imm32/` 크레이트 존재, `unim_imm32.def`가 IMM IME DDI 전체 export(ImeInquire/ImeProcessKey/ImeToAsciiEx/ImeSetCompositionString 등).
-- BLOCKER A 해소: per-user 활성화 = HKCU Preload(KLID E0200412) + `LoadKeyboardLayoutW(KLF_ACTIVATE|KLF_SUBSTITUTE_OK)`. `crates/unim-windows-common/src/activation.rs`.
+- `crates/windows/unim-imm32/` 크레이트 존재, `unim_imm32.def`가 IMM IME DDI 전체 export(ImeInquire/ImeProcessKey/ImeToAsciiEx/ImeSetCompositionString 등).
+- BLOCKER A 해소: per-user 활성화 = HKCU Preload(KLID E0200412) + `LoadKeyboardLayoutW(KLF_ACTIVATE|KLF_SUBSTITUTE_OK)`. `crates/windows/unim-windows-common/src/activation.rs`.
 - BLOCKER B 해소: Layout File = **KBDKOR.DLL**(과거 KBDA1.DLL=아랍어 버그 수정). `unim.wxs:268,292`.
 - KakaoTalk/한컴(32-bit IMM32) 폴백은 Preload 활성화만으로 충분. CTF\Assemblies·코드서명 불요(그 경로엔).
 

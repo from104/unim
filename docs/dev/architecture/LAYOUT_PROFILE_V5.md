@@ -94,7 +94,7 @@ v4(`LAYOUT_PROFILE_V4.md`)의 상위 집합이다. 새 필드는 `key_meta.<글�
 | `jung`·`jung_join` 이 모음이 아니거나 `jong` 이 받침이 아님 | 거부 |
 | `galma` 가 있고 이중모음 조합도 있는데 `vowel_combine_head: true` 글쇠도 `jung_join` 도 없음 | 스튜디오에서 저장할 때 알림만 |
 
-검사는 상속을 푼 뒤에 하며, 꺼져 있는 규칙 세트까지 본다. 함수는 `crates/unim/src/keystroke/profile/inherit.rs` 의 `validate_galma`·`galma_head_problem` 이다.
+검사는 상속을 푼 뒤에 하며, 꺼져 있는 규칙 세트까지 본다. 함수는 `crates/core/unim/src/keystroke/profile/inherit.rs` 의 `validate_galma`·`galma_head_problem` 이다.
 
 0.5.2 는 v5 파일을 「지원하지 않는 버전」으로 거부한다. 잘못 읽어서 다르게 동작하는 일은 없다.
 
@@ -110,7 +110,7 @@ v4(`LAYOUT_PROFILE_V4.md`)의 상위 집합이다. 새 필드는 `key_meta.<글�
 
 ## 6. 시험
 
-- 엔진 규칙: `crates/unim/tests/galma_layout.rs`(3-P3 와 같은 구조의 작은 자판과 영문 자판 다섯 종, 내장 갈마들이 자판 전부), 검증 규칙: `crates/unim/src/keystroke/profile/inherit.rs` 의 단위 시험.
+- 엔진 규칙: `crates/core/unim/tests/galma_layout.rs`(3-P3 와 같은 구조의 작은 자판과 영문 자판 다섯 종, 내장 갈마들이 자판 전부), 검증 규칙: `crates/core/unim/src/keystroke/profile/inherit.rs` 의 단위 시험.
 - 설계할 때 3-P3·신세벌식 등 갈마들이 자판을 무작위 글쇠열로 온라인 한글 입력기(OHI)와 견주었다. 3-P3 는 478개 가운데 475개가 같았다.
 
 ## 7. 다루지 않는 것

@@ -24,9 +24,9 @@
 
 # GNOME Extension build artifacts
 *.zip
-crates/unim-gnome-extension/lib/
-crates/unim-gnome-extension/bin/
-crates/unim-gnome-extension/schemas/gschemas.compiled
+crates/linux/unim-gnome-extension/lib/
+crates/linux/unim-gnome-extension/bin/
+crates/linux/unim-gnome-extension/schemas/gschemas.compiled
 
 # Editor and IDE files
 *.swp

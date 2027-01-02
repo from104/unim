@@ -9,44 +9,49 @@ authors = ["from104 <from104@github.com>"]
 
 [workspace]
 members = [
-    "crates/unim",
-    "crates/unim-num",
-    "crates/unim-cli",
-    "crates/unim-capi",
-    "crates/unim-frontends/xim",
-    "crates/unim-frontends/wayland",
-    "crates/unim-daemon",
-    "crates/unim-gui-common",
-    "crates/unim-popup-types",
-    "crates/unim-indicator",
-    "crates/unim-popup-service",
-    "crates/unim-keymap-common",
-    "crates/unim-keymap-studio",
-    "crates/unim-typing-practice",
-    "crates/unim-osk",
-    "crates/unim-dbus",
-    "crates/unim-voice",
-    "crates/unim-asr",
-    "crates/unim-voice-api",
-    "crates/unim-voice-ipc",
-    "crates/unim-voice-engines/transcribe-cpp",
-    "crates/unim-tsf",
-    "crates/unim-charhook",
-    "crates/unim-imm32",
-    "crates/unim-settings",
-    "crates/unim-popup-win",
-    "crates/unim-windows-common",
-    # 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).
-    "crates/unim-gen-help",
+    # core: 입력 엔진과 C ABI
+    "crates/core/unim",
+    "crates/core/unim-num",
+    "crates/core/unim-capi",
+    # linux: 데몬·D-Bus·팝업·트레이·IM 프런트 (GTK·Qt 모듈과 GNOME 확장도 이 폴더에 있다)
+    "crates/linux/unim-daemon",
+    "crates/linux/unim-dbus",
+    "crates/linux/unim-popup-types",
+    "crates/linux/unim-popup-service",
+    "crates/linux/unim-indicator",
+    "crates/linux/unim-frontends/xim",
+    "crates/linux/unim-frontends/wayland",
+    # windows: TSF·IMM32·팝업
+    "crates/windows/unim-tsf",
+    "crates/windows/unim-charhook",
+    "crates/windows/unim-imm32",
+    "crates/windows/unim-popup-win",
+    "crates/windows/unim-windows-common",
+    # voice: 음성 입력
+    "crates/voice/unim-voice",
+    "crates/voice/unim-asr",
+    "crates/voice/unim-voice-api",
+    "crates/voice/unim-voice-ipc",
+    "crates/voice/unim-voice-engines/transcribe-cpp",
+    # apps: 사용자가 직접 쓰는 프로그램과 그 공용 크레이트
+    "crates/apps/unim-cli",
+    "crates/apps/unim-settings",
+    "crates/apps/unim-keymap-studio",
+    "crates/apps/unim-typing-practice",
+    "crates/apps/unim-osk",
+    "crates/apps/unim-gui-common",
+    "crates/apps/unim-keymap-common",
+    # dev: 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).
+    "crates/dev/unim-gen-help",
 ]
 # 옵션 없는 cargo 명령은 전처럼 코어만 다룬다.
-default-members = ["crates/unim"]
+default-members = ["crates/core/unim"]
 resolver = "3"
 
 # sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받는다 — `--workspace` 명령에서 빼고
-# unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(crates/unim-voice-engines/sherpa-onnx/Cargo.toml).
+# unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(crates/voice/unim-voice-engines/sherpa-onnx/Cargo.toml).
 # tinyasr 엔진은 GPL 이라 본체와 섞이지 않게 따로 빌드한다.
-exclude = ["crates/unim-voice-engines/sherpa-onnx", "crates/unim-voice-engines/tinyasr"]
+exclude = ["crates/voice/unim-voice-engines/sherpa-onnx", "crates/voice/unim-voice-engines/tinyasr"]
 
 # ── 공용 의존성 버전 ─────────────────────────────────────────────────────
 # 여러 멤버가 함께 쓰는 외부 크레이트의 버전은 여기 한 곳에서 정한다. 멤버는
@@ -64,7 +69,7 @@ pedantic = { level = "warn", priority = -1 }
 doc_broken_link = "allow"
 
 [workspace.dependencies]
-unim-num = { path = "crates/unim-num" }
+unim-num = { path = "crates/core/unim-num" }
 clap = "4.5.1"
 dirs = "5.0"
 embed-resource = "2"

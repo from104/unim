@@ -57,7 +57,7 @@ ls -la debs/       # 산출물 검증
 
 ### 버전 동기화 5지점
 1. `Cargo.toml` workspace.package.version
-2. `crates/unim-gnome-extension/metadata.json` version
+2. `crates/linux/unim-gnome-extension/metadata.json` version
 3. `packaging/debian/changelog` 최상단 항목
 4. `packaging/arch/PKGBUILD` pkgver
 5. `docs/CHANGELOG-en.md` / `docs/CHANGELOG.md` 새 섹션

@@ -46,14 +46,14 @@ EOF
 
 ## 릴리스 5지점 동기화
 1. `Cargo.toml` workspace.package.version
-2. `crates/unim-gnome-extension/metadata.json` version
+2. `crates/linux/unim-gnome-extension/metadata.json` version
 3. `packaging/debian/changelog` 새 항목
 4. `packaging/arch/PKGBUILD` pkgver
 5. `docs/CHANGELOG-en.md` + `docs/CHANGELOG.md` 새 섹션
 
 ```bash
 # 검증
-grep -rEh '^version' Cargo.toml crates/unim-gnome-extension/metadata.json packaging/arch/PKGBUILD
+grep -rEh '^version' Cargo.toml crates/linux/unim-gnome-extension/metadata.json packaging/arch/PKGBUILD
 head -3 packaging/debian/changelog docs/CHANGELOG-en.md docs/CHANGELOG.md
 ```
 

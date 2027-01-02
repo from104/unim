@@ -12,7 +12,7 @@
 | 구성요소 | 상태 | 위치 |
 |---------|------|------|
 | EnglishLayout enum (5종) | 완비 | config.rs:110-120 |
-| 영문 키맵 JSON (5개) | 완비 | crates/unim/src/keystroke/keymap/en_*.json |
+| 영문 키맵 JSON (5개) | 완비 | crates/core/unim/src/keystroke/keymap/en_*.json |
 | typefix::eng_to_kor() EnglishLayout 파라미터 | 완비 | typefix.rs:23 |
 | typefix::kor_to_eng() EnglishLayout 파라미터 | 완비 | typefix.rs:61 |
 | check_forward() english_layout 파라미터 | 완비 | auto_typefix.rs:154 |

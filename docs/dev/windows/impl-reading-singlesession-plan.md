@@ -2,7 +2,7 @@
 
 상태: **적용 완료 + 빌드/테스트 검증 통과** (이 문서는 적용된 변경의 정본 기록)
 
-대상: `crates/unim-tsf/src/composition.rs`
+대상: `crates/windows/unim-tsf/src/composition.rs`
 검토자: reviewer (windows 모드)
 근거 1차소스: windows-rs 0.62.2 레지스트리 바인딩, MS Learn ITfProperty::SetValue, Mozc tip_edit_session_impl.cc
 
@@ -33,7 +33,7 @@ D3가 제안한 cancel 경로 `clear_composition_reading`는 **불필요**(redun
 
 ## 3. 적용된 변경 (검증 완료)
 
-모두 `crates/unim-tsf/src/composition.rs`:
+모두 `crates/windows/unim-tsf/src/composition.rs`:
 
 1. **import**(L9): `{VARIANT, VT_I4}` → `{VARIANT, VT_BSTR, VT_I4}`
 2. **`set_composition_reading` 헬퍼 신설**(set_composition_attribute 직후): VT_BSTR VARIANT 구성 → SetValue → BSTR 명시 drop. borrow/deref 수정 반영.

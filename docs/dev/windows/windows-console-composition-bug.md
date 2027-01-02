@@ -61,9 +61,9 @@ wezterm/텔레그램은 composition을 구조적으로 유지 못 하므로(코�
    - 폴백 모드에서는 composition을 만들지 않고, 매 키마다 **이전 미확정 글자(`fallback_pending`개)를 삭제하고 `[확정문자 + 새 preedit]`를 직접 삽입**(`comp_mgr.replace_surrounding`, AutoTypeFix와 동일한 검증된 경로). 정상 앱(메모장 등)은 기존 composition 경로 그대로.
 
 ### 관련 파일
-- `crates/unim-tsf/src/text_service.rs` — `composition_unsupported`/`fallback_pending`/`last_key_instant` 상태, `OnCompositionTerminated` 분기(즉시 vs 정상), `OnKeyDown` 타임스탬프.
-- `crates/unim-tsf/src/key_handler.rs` — `handle_key_down` 폴백 분기(backspace+reinsert) vs 정상 composition 분기.
-- `crates/unim-tsf/src/composition.rs` — `replace_surrounding`(삭제+삽입), `select_composition_range`(정상 경로 caret).
+- `crates/windows/unim-tsf/src/text_service.rs` — `composition_unsupported`/`fallback_pending`/`last_key_instant` 상태, `OnCompositionTerminated` 분기(즉시 vs 정상), `OnKeyDown` 타임스탬프.
+- `crates/windows/unim-tsf/src/key_handler.rs` — `handle_key_down` 폴백 분기(backspace+reinsert) vs 정상 composition 분기.
+- `crates/windows/unim-tsf/src/composition.rs` — `replace_surrounding`(삭제+삽입), `select_composition_range`(정상 경로 caret).
 
 ## 4. 검증 방법
 

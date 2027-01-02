@@ -44,7 +44,7 @@ JSON에 `key_meta`가 (top-level 또는 `rule_sets[name].key_meta` 중 하나라
 
 `has_v1_markers()`가 `key_meta.is_some()`도 v1 마커로 인정하므로, v0 → v1/v2 게이트(`LoadError::UnsupportedSchema`)는 v2에도 그대로 적용된다.
 
-코드: [schema.rs:217-225](../../../crates/unim/src/keystroke/profile/schema.rs#L217-L225)
+코드: [schema.rs:217-225](../../../crates/core/unim/src/keystroke/profile/schema.rs#L217-L225)
 
 ---
 
@@ -82,7 +82,7 @@ pub struct KeyMeta {
 - `vowel_combine_head: None` → 결합 가능(`true`)으로 해석. 두벌식 호환.
 - `context_alt: None` → 해당 키에 분기 없음 (literal 자모 매핑 그대로).
 
-코드: [schema.rs:70-77](../../../crates/unim/src/keystroke/profile/schema.rs#L70-L77)
+코드: [schema.rs:70-77](../../../crates/core/unim/src/keystroke/profile/schema.rs#L70-L77)
 
 ### 2.3 토글 불가 (rule_set과 차이)
 
@@ -124,16 +124,16 @@ compose_jung: jung 두 개 발견 → 첫 jung의 meta.vowel_combine_head=false
 4. compose_jung()이 jung_with_meta 평행 수집, 첫 jung head 검사.
 
 코드 진입점:
-- [press_key.rs:284-294](../../../crates/unim/src/input_engine/press_key.rs#L284-L294) — meta 추출
-- [input_context.rs:107-145](../../../crates/unim/src/hangul/input_context.rs#L107-L145) — `process_jamo_with_meta`
-- [composer.rs:235-320](../../../crates/unim/src/hangul/composer.rs#L235-L320) — sync helper들
-- [composer.rs:861-905](../../../crates/unim/src/hangul/composer.rs#L861-L905) — `compose_jung` 룰 A 검사
+- [press_key.rs:284-294](../../../crates/core/unim/src/input_engine/press_key.rs#L284-L294) — meta 추출
+- [input_context.rs:107-145](../../../crates/core/unim/src/hangul/input_context.rs#L107-L145) — `process_jamo_with_meta`
+- [composer.rs:235-320](../../../crates/core/unim/src/hangul/composer.rs#L235-L320) — sync helper들
+- [composer.rs:861-905](../../../crates/core/unim/src/hangul/composer.rs#L861-L905) — `compose_jung` 룰 A 검사
 
 ### 3.3 두벌식 호환
 
 두벌식 자판(`ko_2bulstd`)에는 `key_meta` 자체가 없다 → `key_meta_map`이 빈 HashMap → press_key 매번 `unwrap_or_default()` → `JamoMeta::default()` (`vowel_combine_head: true`). 모든 ㅗ가 head로 큐에 들어가 기존대로 ㅘ/ㅙ/ㅚ 결합.
 
-회귀 테스트: `test_rule_a_two_bul_default_combines_o_a` ([mod.rs](../../../crates/unim/src/input_engine/mod.rs)).
+회귀 테스트: `test_rule_a_two_bul_default_combines_o_a` ([mod.rs](../../../crates/core/unim/src/input_engine/mod.rs)).
 
 ### 3.4 평가 시점
 
@@ -191,7 +191,7 @@ pub struct ContextAlt {
 - `when` 조건이 `true` → 정상 jamo 흐름으로 진입 (current code path가 자판 매핑된 자모를 process_jamo_with_meta로 전달).
 - `false` → preedit flush + `fallback` 문자열을 commit_buffer에 push, return `InputResult::committed()`.
 
-코드: [press_key.rs:259-302](../../../crates/unim/src/input_engine/press_key.rs#L259-L302)
+코드: [press_key.rs:259-302](../../../crates/core/unim/src/input_engine/press_key.rs#L259-L302)
 
 ### 4.3 ContextCondition 9개 변종
 
@@ -219,9 +219,9 @@ JSON에서는 모두 snake_case. 두 축으로 분류:
 상태 축은 "현재 음절이 어떤 모양인가"를, 마지막 자모 축은 "직전 키가 어느 종류였나"를 본다. 도깨비불·자동 종성·시퀀스 분기 등 시간 의존 로직에 후자가 유용.
 
 코드:
-- enum 정의: [schema.rs:90-118](../../../crates/unim/src/keystroke/profile/schema.rs#L90-L118)
-- helper 6개: [input_context.rs:198-251](../../../crates/unim/src/hangul/input_context.rs#L198-L251)
-- press_key match 9-arm: [press_key.rs:266-280](../../../crates/unim/src/input_engine/press_key.rs#L266-L280)
+- enum 정의: [schema.rs:90-118](../../../crates/core/unim/src/keystroke/profile/schema.rs#L90-L118)
+- helper 6개: [input_context.rs:198-251](../../../crates/core/unim/src/hangul/input_context.rs#L198-L251)
+- press_key match 9-arm: [press_key.rs:266-280](../../../crates/core/unim/src/input_engine/press_key.rs#L266-L280)
 
 ### 4.4 평가 위치
 
@@ -315,7 +315,7 @@ pub struct RuleSet {
 
 기존 `combinations`(자모 조합) 토글과 `key_meta`(키 메타) 토글이 같은 RuleSet 안에 공존 가능.
 
-코드: [schema.rs:189-210](../../../crates/unim/src/keystroke/profile/schema.rs#L189-L210)
+코드: [schema.rs:189-210](../../../crates/core/unim/src/keystroke/profile/schema.rs#L189-L210)
 
 ### 5.3 병합 규칙
 
@@ -336,13 +336,13 @@ default(true) < base.key_meta < active rule_set.key_meta < (이름 순 후행 ru
 
 inactive rule_set (또는 `active_rule_sets: []`로 강제 비활성)의 `key_meta`는 적용되지 않는다 → 사용자가 `vowel_strict`를 끄면 v/b 키도 ㅘ/ㅝ 합용 가능 (느슨한 모드).
 
-코드: [builder.rs:240-296](../../../crates/unim/src/keystroke/profile/builder.rs#L240-L296)
+코드: [builder.rs:240-296](../../../crates/core/unim/src/keystroke/profile/builder.rs#L240-L296)
 
 ### 5.4 두 rule_set이 같은 키를 다룰 때
 
 같은 키에 두 rule_set이 같은 필드를 정의하면 BTreeMap 이름순으로 후행 우선. 이 시나리오는 자판 디자이너가 의식적으로 만들 때만 발생. 권장: rule_set 하나당 하나의 의미로 분리해 충돌 회피.
 
-테스트: `two_rule_sets_merge_per_field_for_same_key` ([builder.rs](../../../crates/unim/src/keystroke/profile/builder.rs)).
+테스트: `two_rule_sets_merge_per_field_for_same_key` ([builder.rs](../../../crates/core/unim/src/keystroke/profile/builder.rs)).
 
 ---
 
@@ -374,7 +374,7 @@ impl KeyMeta {
 }
 ```
 
-코드: [schema.rs:79-89](../../../crates/unim/src/keystroke/profile/schema.rs#L79-L89), [composer.rs:16-33](../../../crates/unim/src/hangul/composer.rs#L16-L33)
+코드: [schema.rs:79-89](../../../crates/core/unim/src/keystroke/profile/schema.rs#L79-L89), [composer.rs:16-33](../../../crates/core/unim/src/hangul/composer.rs#L16-L33)
 
 ### 6.2 trait 확장
 
@@ -506,22 +506,22 @@ base `key_meta`는 비어 있음 — 항상 적용해야 하는 키 본질 메�
 
 | 책임 | 파일:line |
 |---|---|
-| `KeyMeta`/`ContextAlt`/`ContextCondition` 정의 | [schema.rs:70-118](../../../crates/unim/src/keystroke/profile/schema.rs#L70-L118) |
-| `RuleSet.key_meta` 필드 | [schema.rs:189-210](../../../crates/unim/src/keystroke/profile/schema.rs#L189-L210) |
-| `KeyMeta::to_jamo_meta()` | [schema.rs:79-89](../../../crates/unim/src/keystroke/profile/schema.rs#L79-L89) |
-| `LayoutProfile.key_meta` (정규화) | [schema.rs:262-280](../../../crates/unim/src/keystroke/profile/schema.rs#L262-L280) |
-| `build_key_meta_char_map()` | [builder.rs:240-296](../../../crates/unim/src/keystroke/profile/builder.rs#L240-L296) |
-| `JamoMeta` 정의 + Default | [composer.rs:16-33](../../../crates/unim/src/hangul/composer.rs#L16-L33) |
-| sync helper 4개 | [composer.rs:235-320](../../../crates/unim/src/hangul/composer.rs#L235-L320) |
-| `add_jamo_with_meta` trait method | [composer.rs:38-50](../../../crates/unim/src/hangul/composer.rs#L38-L50) |
-| `add_jamo_with` inherent (callback + meta) | [composer.rs:556-630](../../../crates/unim/src/hangul/composer.rs#L556-L630) |
-| `compose_jung` 룰 A 검사 | [composer.rs:861-905](../../../crates/unim/src/hangul/composer.rs#L861-L905) |
-| 2bul `add_jamo_with_meta` override | [composer_with_2bul.rs:467-490](../../../crates/unim/src/hangul/composer_with_2bul.rs#L467-L490) |
-| 3bul `add_jamo_with_meta` override | [composer_with_3bul.rs:294-318](../../../crates/unim/src/hangul/composer_with_3bul.rs#L294-L318) |
-| `process_jamo_with_meta` | [input_context.rs:107-145](../../../crates/unim/src/hangul/input_context.rs#L107-L145) |
-| 9개 ContextCondition helper | [input_context.rs:198-251](../../../crates/unim/src/hangul/input_context.rs#L198-L251) |
-| `key_meta_map` 필드 + `create_key_meta_map` | [engine.rs:33,231-240,343,379](../../../crates/unim/src/input_engine/engine.rs) |
-| press_key 룰 B 분기 + 룰 A meta 추출 | [press_key.rs:259-302](../../../crates/unim/src/input_engine/press_key.rs#L259-L302) |
+| `KeyMeta`/`ContextAlt`/`ContextCondition` 정의 | [schema.rs:70-118](../../../crates/core/unim/src/keystroke/profile/schema.rs#L70-L118) |
+| `RuleSet.key_meta` 필드 | [schema.rs:189-210](../../../crates/core/unim/src/keystroke/profile/schema.rs#L189-L210) |
+| `KeyMeta::to_jamo_meta()` | [schema.rs:79-89](../../../crates/core/unim/src/keystroke/profile/schema.rs#L79-L89) |
+| `LayoutProfile.key_meta` (정규화) | [schema.rs:262-280](../../../crates/core/unim/src/keystroke/profile/schema.rs#L262-L280) |
+| `build_key_meta_char_map()` | [builder.rs:240-296](../../../crates/core/unim/src/keystroke/profile/builder.rs#L240-L296) |
+| `JamoMeta` 정의 + Default | [composer.rs:16-33](../../../crates/core/unim/src/hangul/composer.rs#L16-L33) |
+| sync helper 4개 | [composer.rs:235-320](../../../crates/core/unim/src/hangul/composer.rs#L235-L320) |
+| `add_jamo_with_meta` trait method | [composer.rs:38-50](../../../crates/core/unim/src/hangul/composer.rs#L38-L50) |
+| `add_jamo_with` inherent (callback + meta) | [composer.rs:556-630](../../../crates/core/unim/src/hangul/composer.rs#L556-L630) |
+| `compose_jung` 룰 A 검사 | [composer.rs:861-905](../../../crates/core/unim/src/hangul/composer.rs#L861-L905) |
+| 2bul `add_jamo_with_meta` override | [composer_with_2bul.rs:467-490](../../../crates/core/unim/src/hangul/composer_with_2bul.rs#L467-L490) |
+| 3bul `add_jamo_with_meta` override | [composer_with_3bul.rs:294-318](../../../crates/core/unim/src/hangul/composer_with_3bul.rs#L294-L318) |
+| `process_jamo_with_meta` | [input_context.rs:107-145](../../../crates/core/unim/src/hangul/input_context.rs#L107-L145) |
+| 9개 ContextCondition helper | [input_context.rs:198-251](../../../crates/core/unim/src/hangul/input_context.rs#L198-L251) |
+| `key_meta_map` 필드 + `create_key_meta_map` | [engine.rs:33,231-240,343,379](../../../crates/core/unim/src/input_engine/engine.rs) |
+| press_key 룰 B 분기 + 룰 A meta 추출 | [press_key.rs:259-302](../../../crates/core/unim/src/input_engine/press_key.rs#L259-L302) |
 
 ---
 

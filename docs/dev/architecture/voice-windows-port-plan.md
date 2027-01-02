@@ -11,21 +11,21 @@
 
 | 항목 | 사실 | 근거 |
 |---|---|---|
-| 엔진 위치 | **DLL 안**. 호스트 앱 프로세스마다 `unim_tsf.dll` 이 엔진을 따로 가진다. 데몬 없음 | [확인] `crates/unim-tsf/Cargo.toml` `unim = { path = ".." }` |
-| 프로세스 사이 통신 | **명명 파이프** `\\.\pipe\unim-popup-win.<세션ID>`, 줄 단위 JSON(`WIRE_VERSION=1`), SDDL 이 AppContainer·Low-IL 쓰기 허용 | [확인] `crates/unim-tsf/src/popup_ipc.rs:33-36`, `crates/unim-popup-win/src/pipe_server.rs:1-6` |
+| 엔진 위치 | **DLL 안**. 호스트 앱 프로세스마다 `unim_tsf.dll` 이 엔진을 따로 가진다. 데몬 없음 | [확인] `crates/windows/unim-tsf/Cargo.toml` `unim = { path = ".." }` |
+| 프로세스 사이 통신 | **명명 파이프** `\\.\pipe\unim-popup-win.<세션ID>`, 줄 단위 JSON(`WIRE_VERSION=1`), SDDL 이 AppContainer·Low-IL 쓰기 허용 | [확인] `crates/windows/unim-tsf/src/popup_ipc.rs:33-36`, `crates/windows/unim-popup-win/src/pipe_server.rs:1-6` |
 | 허브 | `unim-popup-win.exe` = 세션당 1개, 로그인 때 HKLM Run 으로 상주 + TSF 가 없으면 띄움(AppContainer 면 생략) | [확인] `packaging/windows/wix/unim.wxs:260-283`, `popup_ipc.rs:1172-1340` |
 | TSF 연결 시점 | **게으름** — worker 는 `Render`·`Hide`·`Toast` 명령을 받을 때만 연결한다. 팝업·토스트를 안 띄운 앱은 연결이 없다 | [확인] `popup_ipc.rs:434-570, 777, 1100-1140` |
 | 32비트 호스트 | `unim_tsf32.dll` 도 MSI 에 실림. 설치 경로는 `RegGetValueW(HKLM\SOFTWARE\atit.org\UNIM)` 로 읽는데 WOW64 플래그가 없다 → 32비트 프로세스는 `WOW6432Node` 를 본다 | [확인] `unim.wxs:209`, `popup_ipc.rs:1161,1282-1290` |
 | IMM32 | `unim-imm32` 는 MSI 에 안 실린다(진단용 빌드만) → **이번 이식 범위 밖** | [확인] `windows-msi.yml:108-112` |
-| 역방향(렌더러→TSF) | 렌더러는 "owner"(마지막 render 를 보낸 연결)에게만 보낸다 → TSF reader → `RevChannel` → `PostMessageW(WM_UNIM_REV)` → TSF STA 스레드의 `rev_wnd_proc` → `rev_drain_and_apply` → `key_handler::apply_reverse_event` → `CompositionManager::insert_text`(RW edit session) | [확인] `crates/unim-popup-win/src/main.rs:177-262`, `pipe_server.rs:442`, `crates/unim-tsf/src/text_service.rs:2713-2960`, `composition.rs:691` |
-| 모르는 cmd | 렌더러는 모르는 `cmd` 를 로그만 남기고 무시 → 새 cmd 추가는 하위 호환 | [확인] `crates/unim-popup-win/src/main.rs:302` |
-| 포커스 안 뺏는 창 | `WS_EX_NOACTIVATE\|TOPMOST\|TOOLWINDOW\|LAYERED`(+토스트는 `TRANSPARENT` 클릭 투과) | [확인] `crates/unim-popup-win/src/window.rs:98`, `toast.rs:104-108` |
-| 비밀번호 판정 | `input_scope::focus_is_password`(OnSetFocus), `context_is_password`(edit session) | [확인] `crates/unim-tsf/src/input_scope.rs:29,90` |
-| 엔진 음성 훅 | `set_voice_hotkeys`·`take_voice_toggle`·`set_voice_active`·`take_voice_stop`·`take_voice_interrupt` 모두 **호스트 옵트인**. TSF 는 안 켬 → Win+Shift+A 는 지금 앱으로 통과 | [확인] `crates/unim/src/input_engine/engine.rs:861-921`, IME_BEHAVIOR §3.13 |
-| unim-voice 의 Linux 의존 | `unim-dbus`(커밋·신호음), `zbus`(서비스), 녹음 자식 프로세스(`pw-record` 등), 모델 경로 `/usr/share` | [확인] `crates/unim-voice/Cargo.toml`, `serve.rs:23,287,322,414-418`, `capture.rs:103`, `model_path.rs:10-15` |
+| 역방향(렌더러→TSF) | 렌더러는 "owner"(마지막 render 를 보낸 연결)에게만 보낸다 → TSF reader → `RevChannel` → `PostMessageW(WM_UNIM_REV)` → TSF STA 스레드의 `rev_wnd_proc` → `rev_drain_and_apply` → `key_handler::apply_reverse_event` → `CompositionManager::insert_text`(RW edit session) | [확인] `crates/windows/unim-popup-win/src/main.rs:177-262`, `pipe_server.rs:442`, `crates/windows/unim-tsf/src/text_service.rs:2713-2960`, `composition.rs:691` |
+| 모르는 cmd | 렌더러는 모르는 `cmd` 를 로그만 남기고 무시 → 새 cmd 추가는 하위 호환 | [확인] `crates/windows/unim-popup-win/src/main.rs:302` |
+| 포커스 안 뺏는 창 | `WS_EX_NOACTIVATE\|TOPMOST\|TOOLWINDOW\|LAYERED`(+토스트는 `TRANSPARENT` 클릭 투과) | [확인] `crates/windows/unim-popup-win/src/window.rs:98`, `toast.rs:104-108` |
+| 비밀번호 판정 | `input_scope::focus_is_password`(OnSetFocus), `context_is_password`(edit session) | [확인] `crates/windows/unim-tsf/src/input_scope.rs:29,90` |
+| 엔진 음성 훅 | `set_voice_hotkeys`·`take_voice_toggle`·`set_voice_active`·`take_voice_stop`·`take_voice_interrupt` 모두 **호스트 옵트인**. TSF 는 안 켬 → Win+Shift+A 는 지금 앱으로 통과 | [확인] `crates/core/unim/src/input_engine/engine.rs:861-921`, IME_BEHAVIOR §3.13 |
+| unim-voice 의 Linux 의존 | `unim-dbus`(커밋·신호음), `zbus`(서비스), 녹음 자식 프로세스(`pw-record` 등), 모델 경로 `/usr/share` | [확인] `crates/voice/unim-voice/Cargo.toml`, `serve.rs:23,287,322,414-418`, `capture.rs:103`, `model_path.rs:10-15` |
 | transcribe-cpp-sys 의 Windows | MSVC 최적화 강제, MAX_PATH 회피 junction, `dynamic-backends`(=shared DLL + CPU ISA 변형 + 보수적 x86 바닥), `TRANSCRIBE_CMAKE_ARGS` 통과 | [확인] `~/.cargo/registry/.../transcribe-cpp-sys-0.4.1/bindings/rust/sys/build.rs:18-36,137-168,241-260,485-495` |
 | MSI | WiX 3, 단일 Feature `Complete`, perMachine x64, unim-voice 미포함 | [확인] `unim.wxs:27-46,385-398` |
-| CI | `windows-msi.yml` — push 는 main/develop/태그만, feat 는 **PR 로만**. PR 경로 필터에 `crates/unim-voice/**` 없음. `-Dwarnings` | [확인] `.github/workflows/windows-msi.yml:1-48,108-119` |
+| CI | `windows-msi.yml` — push 는 main/develop/태그만, feat 는 **PR 로만**. PR 경로 필터에 `crates/voice/unim-voice/**` 없음. `-Dwarnings` | [확인] `.github/workflows/windows-msi.yml:1-48,108-119` |
 | 로컬 VM | win11: CPU 6코어 host-passthrough, **비디오 virtio 3D 없음(Vulkan 불가)**, 소리 ich9+spice(실마이크 없음) | [확인] `virsh dumpxml win11` |
 
 **결론**: Windows 에는 "데몬 = 마지막 포커스 컨텍스트로 커밋" 이 없다. 그 역할을 **popup-win(세션 허브) + 포커스를 가진 TSF 인스턴스**가 나눠 맡는다. 받아쓴 글 넣기는 이미 있는 "팝업 클릭 → 역방향 → edit session" 길을 그대로 탄다.
@@ -49,7 +49,7 @@
 | Esc = 중지, 키 입력 → 멈춤(§5.11) | | 미룸 | TSF 에 `set_voice_active` 공급(허브 상태 구독) 필요 |
 | 모델 받기 동의창(§5.9)·카탈로그(§5.10) | | 미룸 | Linux 도 미구현. 1차는 스크립트 |
 | 모델 파일 직접 지정 | **넣음** (`engine.voice.model`, 결정 D3) | | 기현님 파인튠 시험 필수 |
-| 연산 장치 설정(`engine.voice.backend`) | 값 읽기만(설정 파일) | 설정 앱 UI | 키는 이미 있음(`crates/unim/src/config.rs:791`) |
+| 연산 장치 설정(`engine.voice.backend`) | 값 읽기만(설정 파일) | 설정 앱 UI | 키는 이미 있음(`crates/core/unim/src/config.rs:791`) |
 | UNIM 이 아닌 입력기·비 TSF 앱으로 넣기(SendInput 대체) | | 미룸 | 비밀번호 판정 불가, 한글 조합과 충돌 |
 | 부분 결과 preedit | | 미룸 | Linux 도 2차 |
 
@@ -107,7 +107,7 @@
 | 백엔드 포장 | **`dynamic-backends` 기능 사용 권장**: `transcribe.dll` + `ggml-cpu-*.dll`(ISA 변형) + `ggml-vulkan.dll` 을 exe 옆에 둔다 | build.rs `stage_windows_dlls` [확인] |
 | 왜 정적 빌드가 아닌가 | ① 정적 빌드는 `GGML_NATIVE` 가 기본 ON 으로 **CI 러너 CPU 에 맞춰 컴파일** → 회사 PC 에서 잘못된 명령(SIGILL) 위험 ② Vulkan 을 정적으로 묶으면 `vulkan-1.dll` 이 **실행 시작 의존**이 되어 Vulkan 런타임 없는 PC(=로컬 VM)에서 exe 가 아예 안 뜰 수 있음 | ① [확인] CMakeLists 159-177 ② [미확인→S1] |
 | 대안 | 정적 + `TRANSCRIBE_CMAKE_ARGS=-DTRANSCRIBE_X86_CONSERVATIVE=ON` + Vulkan 지연 로드(`/DELAYLOAD:vulkan-1.dll`) | S1 이 dynamic 에서 막히면 |
-| Cargo | `crates/unim-voice/Cargo.toml` features 에 `dynamic-backends = ["transcribe-cpp/dynamic-backends"]` 추가(안전 크레이트가 `["shared", "transcribe-cpp-sys/dynamic-backends"]` 로 넘김 [확인] `transcribe-cpp-0.4.1/Cargo.toml`). **S0 에서는 먼저 지금 의존성 그대로 MSVC 빌드를 시도한다** — `unim-dbus` 는 이미 `WIN_CRATES`(`Makefile:519`)라 Windows 에서 컴파일된다. 막히는 것만 가른다. `unim-dbus`·`zbus`·`tokio` 는 `[target.'cfg(unix)'.dependencies]` 로, Windows 전용 `windows`·`cpal` 은 `[target.'cfg(windows)'.dependencies]` | 버전 고정 `=0.4.1` 두 크레이트 유지(§5.2) |
+| Cargo | `crates/voice/unim-voice/Cargo.toml` features 에 `dynamic-backends = ["transcribe-cpp/dynamic-backends"]` 추가(안전 크레이트가 `["shared", "transcribe-cpp-sys/dynamic-backends"]` 로 넘김 [확인] `transcribe-cpp-0.4.1/Cargo.toml`). **S0 에서는 먼저 지금 의존성 그대로 MSVC 빌드를 시도한다** — `unim-dbus` 는 이미 `WIN_CRATES`(`Makefile:519`)라 Windows 에서 컴파일된다. 막히는 것만 가른다. `unim-dbus`·`zbus`·`tokio` 는 `[target.'cfg(unix)'.dependencies]` 로, Windows 전용 `windows`·`cpal` 은 `[target.'cfg(windows)'.dependencies]` | 버전 고정 `=0.4.1` 두 크레이트 유지(§5.2) |
 | Vulkan SDK in CI | LunarG SDK 설치 단계(버전 고정, `glslc` 포함, 캐시) → `VULKAN_SDK` 설정. 공개 액션(`humbletim/setup-vulkan-sdk` 류) 또는 공식 설치기 무인 설치 중 택1 | [미확인→S1] 소요 시간·캐시 크기 |
 | 빌드 시간 | ggml Vulkan 셰이더 생성이 커서 **본 MSI 작업과 다른 job** 으로 분리 | |
 | 경고 | `-Dwarnings` — Linux 전용 코드는 `cfg` 로 가르고, 안 쓰는 항목은 `cfg_attr(not(..), allow(dead_code))` (메모리: MSI CI 3계층 실패 이력) | |
@@ -116,13 +116,13 @@
 
 | 파일 | 변경 |
 |---|---|
-| `crates/unim-voice/src/serve.rs:175-435` | 상태기계(`start`·`stop`·`on_audio`·`process`)는 그대로 두고 **바깥 두 접점만 트레잇으로**: `Transport`(명령 받기·상태/레벨/결과 알리기)와 `Committer`(`commit(text) -> Result<bool>`, 지금 `serve.rs:414`). Linux = 기존 zbus 구현을 `serve_dbus.rs` 로 옮김, Windows = `serve_pipe.rs`(popup-win 파이프 클라이언트, `commit_ack` 를 `id` 로 기다림, 1.5초 제한) |
-| `crates/unim-voice/src/capture.rs` | `Capture` 를 트레잇화. Linux = 지금 자식 프로세스 구현. Windows = `capture_wasapi.rs`(cpal, 공유 모드, 장치 기본 형식 → 모노 다운믹스 → 16 kHz 리샘플). 시험용 가짜 마이크 `UNIM_VOICE_CAPTURE_WAV=<경로>`(Linux `UNIM_VOICE_CAPTURE_CMD` 대응) |
-| `crates/unim-voice/src/audio.rs` | 리샘플러 추가(48k→16k 는 1/3 FIR 데시메이션, 그 밖의 비율은 선형 또는 `rubato` — 결정은 구현 때, 정확도는 녹음 파일 CER 로 확인) |
+| `crates/voice/unim-voice/src/serve.rs:175-435` | 상태기계(`start`·`stop`·`on_audio`·`process`)는 그대로 두고 **바깥 두 접점만 트레잇으로**: `Transport`(명령 받기·상태/레벨/결과 알리기)와 `Committer`(`commit(text) -> Result<bool>`, 지금 `serve.rs:414`). Linux = 기존 zbus 구현을 `serve_dbus.rs` 로 옮김, Windows = `serve_pipe.rs`(popup-win 파이프 클라이언트, `commit_ack` 를 `id` 로 기다림, 1.5초 제한) |
+| `crates/voice/unim-voice/src/capture.rs` | `Capture` 를 트레잇화. Linux = 지금 자식 프로세스 구현. Windows = `capture_wasapi.rs`(cpal, 공유 모드, 장치 기본 형식 → 모노 다운믹스 → 16 kHz 리샘플). 시험용 가짜 마이크 `UNIM_VOICE_CAPTURE_WAV=<경로>`(Linux `UNIM_VOICE_CAPTURE_CMD` 대응) |
+| `crates/voice/unim-voice/src/audio.rs` | 리샘플러 추가(48k→16k 는 1/3 FIR 데시메이션, 그 밖의 비율은 선형 또는 `rubato` — 결정은 구현 때, 정확도는 녹음 파일 CER 로 확인) |
 | 신호음 `serve.rs:287,322` | `beep` 모듈로 감싸 Linux = `unim_dbus::beep::announce_voice`, Windows = 같은 두 음(G5→D6, 80 ms)을 메모리 WAV 로 만들어 `PlaySoundW(SND_MEMORY\|SND_ASYNC)`. 시작음은 마이크 열기 **전**에 끝나게(§3.13 규약 유지) |
-| `crates/unim-voice/src/model_path.rs:10-15` | Windows 탐색 경로 = `%LOCALAPPDATA%\unim\models\`(`dirs::data_local_dir`, 로밍 안 되게) → 설치 폴더 `models\`. 순서: `--model` > `engine.voice.model`(D3) > 탐색 |
+| `crates/voice/unim-voice/src/model_path.rs:10-15` | Windows 탐색 경로 = `%LOCALAPPDATA%\unim\models\`(`dirs::data_local_dir`, 로밍 안 되게) → 설치 폴더 `models\`. 순서: `--model` > `engine.voice.model`(D3) > 탐색 |
 | 단축키 | Windows 전용 `hotkey.rs`: `engine.voice.toggle_keys` 를 코어 `parse_atf_hotkey` 로 읽어 `RegisterHotKey(MOD_CONTROL\|MOD_ALT\|MOD_NOREPEAT, VK_SPACE)` 등으로 변환. 실패(1409 이미 등록)면 로그 + 허브 토스트 "단축키를 쓸 수 없음" |
-| `crates/unim-voice/src/main.rs:203` | `--wav` 모드의 커밋 클라이언트도 `cfg(unix)` 로. Windows `--wav` 는 인식 결과를 표준 출력에만(S0 탐침용) |
+| `crates/voice/unim-voice/src/main.rs:203` | `--wav` 모드의 커밋 클라이언트도 `cfg(unix)` 로. Windows `--wav` 는 인식 결과를 표준 출력에만(S0 탐침용) |
 | 로그 | `%TEMP%\unim-voice.log`(popup-win 로그와 같은 방식) |
 
 ### 3.3 마이크
@@ -137,7 +137,7 @@
 - 지금은 팝업을 연 적 없는 앱은 파이프 연결이 없다 → 받아쓴 글을 받을 길이 없다. **음성 모듈이 설치된 PC 에서만**(HKLM `SOFTWARE\atit.org\UNIM\Voice` 존재, 프로세스 시작 시 1회 읽어 캐시) OnSetFocus 에서 `focus{pid,hwnd,password}` 를 `try_send` 한다. worker 가 필요하면 연결한다(기존 비차단 불변식 그대로: IME 스레드는 `try_send` 만).
 - 32비트 DLL 도 같은 변경을 받는다. `Voice` 키는 32비트 프로세스가 `WOW6432Node` 를 보므로, 읽을 때 `RRF_SUBKEY_WOW6464KEY` 를 주거나 음성 MSI 가 두 보기 모두에 쓴다(기존 `InstallDir` 읽기와 같은 함정 — 그쪽도 32비트에서 실제로 읽히는지 함께 확인).
 - 음성 모듈이 없으면 동작이 지금과 비트 단위로 같아야 한다(회귀 0 의 기준).
-- 변경 위치: `crates/unim-tsf/src/popup_ipc.rs:365-590`(`Cmd::Focus` 추가·`PopupClient::send_focus`), OnSetFocus 처리부(`text_service.rs` 의 ITfThreadMgrEventSink 구현 — 포커스 비밀번호 판정 `input_scope.rs:29` 결과 재사용).
+- 변경 위치: `crates/windows/unim-tsf/src/popup_ipc.rs:365-590`(`Cmd::Focus` 추가·`PopupClient::send_focus`), OnSetFocus 처리부(`text_service.rs` 의 ITfThreadMgrEventSink 구현 — 포커스 비밀번호 판정 `input_scope.rs:29` 결과 재사용).
 
 **B. 받기 (`commit_text`)** — 팝업 클릭과 같은 길
 1. reader 가 `RevEvent::CommitText{id,text}` 로 파싱(`popup_ipc.rs:186` enum, `protocol.rs:141` 사본) → `RevChannel` → `WM_UNIM_REV`.
@@ -147,7 +147,7 @@
    - 낡은 포커스: `ITfThreadMgr::GetFocus()` 의 문서와 `last_context` 의 문서가 다르면 `stale`.
    - 비밀번호/PIN: `context_is_password(ctx, ec)`(`input_scope.rs:90`, READ 세션) → `password`. 팝업 클릭 경로에는 이 검사가 없다(한자 팝업은 비밀번호 칸에서 안 뜨므로) — **음성은 새로 넣는다**. OnSetFocus 캐시만 믿지 않는다(Linux §2.1 필수 조건 1 과 같은 강도).
 4. 조합 확정: 팝업 클릭 경로는 남은 조합을 `end_composition` 으로 끝내기만 한다(`key_handler.rs:1654-1656`) — 팝업이 조합 글자를 이미 소비했기 때문. 음성은 조합 중 글자("한")를 **살려서** 확정해야 하므로 키 경로의 `commit_for_passthrough`(`text_service.rs:355-385`) 순서를 그대로 쓴다: 영문 보유면 `confirm_english_hold` → 조합 있으면 `end_composition_with_text(preedit)` → 조합 없이 preedit 만 있으면(오버레이 폴백) `insert_text(preedit)` → 오버레이 창 숨김 → `engine.remove_preedit()` → ATF 키 버퍼 비움. 이 함수는 `TextService` 메서드라 rev 창에서 못 부른다 → 필요한 것(`composition_mgr`·`preedit_window`·`atf_state`, 모두 `RevWndContext` 에 있음)을 인자로 받는 **자유 함수로 추출**해 두 곳이 같이 쓴다. Linux 에서 겪은 "조합창이 남아 다시 커밋" 류 결함(§5.3)을 막는 핵심 단계.
-5. 띄어쓰기: 커서 앞 1글자는 TSF 가 이미 쓰는 `ReadSelectionEditSession`(`composition.rs:1606`, `key_handler.rs:448-459` 에서 `engine.set_surrounding_text` 로 공급)으로 읽고, 코어 `char_before_cursor`(`crates/unim/src/input_engine/surrounding.rs:191`)로 판단한다. 4단계에서 조합을 확정했으면 그 마지막 글자가 커서 앞 글자다(Linux 규칙과 같음). 규칙 본체는 지금 `unim-dbus` 의 `service.rs::voice_leading_space` 에 있으니 **코어(`crates/unim/src/`)의 순수 함수로 옮겨** 데몬과 TSF 가 공유한다(코어에 플랫폼 의존 없음 — AGENTS.md 준수).
+5. 띄어쓰기: 커서 앞 1글자는 TSF 가 이미 쓰는 `ReadSelectionEditSession`(`composition.rs:1606`, `key_handler.rs:448-459` 에서 `engine.set_surrounding_text` 로 공급)으로 읽고, 코어 `char_before_cursor`(`crates/core/unim/src/input_engine/surrounding.rs:191`)로 판단한다. 4단계에서 조합을 확정했으면 그 마지막 글자가 커서 앞 글자다(Linux 규칙과 같음). 규칙 본체는 지금 `unim-dbus` 의 `service.rs::voice_leading_space` 에 있으니 **코어(`crates/core/unim/src/`)의 순수 함수로 옮겨** 데몬과 TSF 가 공유한다(코어에 플랫폼 의존 없음 — AGENTS.md 준수).
 6. 삽입: `CompositionManager::insert_text`(`composition.rs:691-700`)는 지금 `TF_ES_READWRITE|TF_ES_SYNC` 한 번만 요청하고 결과를 `note_edit_result` 로 기록만 한다(비동기 재시도 없음). 팝업 클릭이 이 길로 동작하므로 1차는 **그대로 쓰고**, 실패(`edit_failed`)를 ack 로 돌려준다. 실패가 S3 에서 실제로 나오는 호스트가 있으면 그때 `TF_ES_ASYNC` 재요청 + DoEditSession 안에서 ack 를 추가한다.
 7. 조합 미지원 호스트(`composition_unsupported`)·`fallback_pending`·`suppress_cuas_learn`: 팝업 클릭은 이 값을 넘겨받아 Enter 와 같은 확정 경로를 탄다(`key_handler.rs:1625` 부근). 음성의 4단계도 이 호스트에서 같은 폴백을 타야 하는지는 [미확인→S3] — Windows Terminal·CUAS 앱(카톡·한컴)에서 실측 후 결정.
 8. `commit_ack(true)`.
@@ -194,8 +194,8 @@
 | 레지스트리 | HKLM Run `UnimVoice`, HKLM `SOFTWARE\atit.org\UNIM\Voice` (`InstallDir`, `Version`) — TSF 가 이것으로 포커스 알림을 켬 |
 | 설치 조건 | 본 UNIM 설치(`SOFTWARE\atit.org\UNIM\InstallDir`) 확인 `LaunchCondition`. 버전이 다르면 경고만(허브 `hello` 에서 다시 확인) |
 | 본 MSI 도 바뀐다 | TSF(포커스 알림·commit_text)·popup-win(허브·막대)이 바뀌므로 **본 MSI 도 새로 설치**해야 한다. 설치 후 상주 앱(Chrome·카톡 등)은 **다시 시작**해야 새 DLL 을 쓴다 |
-| CI | `windows-msi.yml` 에 `voice-msi` job 추가(또는 별도 워크플로) — Vulkan SDK 설치·캐시, `cargo build --release -p unim-voice --features vulkan,dynamic-backends --locked`, 산출물 검사(exe+DLL), candle/light, Defender 스캔 게이트(`tools/ci/verify-msi.ps1 -Phase scan`) 재사용. PR 경로 필터에 `crates/unim-voice/**` 추가 |
-| 서명 | 없음(재단 반려 이력). 회사 PC 는 2026-09 에 `unim_tsf.dll` 이 Bearfoos 오탐 격리된 이력 → 새 exe/DLL 도 같은 위험. VERSIONINFO 는 `crates/build-support/version_rc.rs` 로 unim-voice.exe 에도 임베드 |
+| CI | `windows-msi.yml` 에 `voice-msi` job 추가(또는 별도 워크플로) — Vulkan SDK 설치·캐시, `cargo build --release -p unim-voice --features vulkan,dynamic-backends --locked`, 산출물 검사(exe+DLL), candle/light, Defender 스캔 게이트(`tools/ci/verify-msi.ps1 -Phase scan`) 재사용. PR 경로 필터에 `crates/voice/unim-voice/**` 추가 |
+| 서명 | 없음(재단 반려 이력). 회사 PC 는 2026-09 에 `unim_tsf.dll` 이 Bearfoos 오탐 격리된 이력 → 새 exe/DLL 도 같은 위험. VERSIONINFO 는 `crates/dev/build-support/version_rc.rs` 로 unim-voice.exe 에도 임베드 |
 
 ---
 
@@ -254,19 +254,19 @@
 
 | 파일 | 변경 |
 |---|---|
-| `crates/unim-voice/Cargo.toml` | 대상별 의존성 분리, `dynamic-backends` 기능, `windows`·`cpal` |
-| `crates/unim-voice/src/serve.rs` (+`serve_dbus.rs`, `serve_pipe.rs`) | `Transport`·`Committer` 분리(§3.2) |
-| `crates/unim-voice/src/capture.rs` (+`capture_wasapi.rs`), `audio.rs` | 캡처 트레잇·리샘플 |
-| `crates/unim-voice/src/model_path.rs`, `main.rs` | Windows 경로·`engine.voice.model`·`cfg(unix)` 커밋 |
-| `crates/unim-voice/src/hotkey.rs`, `beep.rs` (신규) | Windows 단축키·신호음 |
-| `crates/unim-voice/build.rs` (신규) | VERSIONINFO 임베드(`crates/build-support/version_rc.rs`) |
-| `crates/unim/src/config.rs:777-809` | `VoiceConfig.model` (D3), `toggle_keys` 기본값 Windows 분기 (D4) |
-| `crates/unim-popup-win/src/pipe_server.rs:289-300` | 연결별 커널 pid·실행 파일 경로·무결성 기록(파이프 보안 §2.1) |
-| `crates/unim/src/` 새 순수 함수 | `voice_leading_space` 규칙을 `unim-dbus` 에서 코어로 이동 |
+| `crates/voice/unim-voice/Cargo.toml` | 대상별 의존성 분리, `dynamic-backends` 기능, `windows`·`cpal` |
+| `crates/voice/unim-voice/src/serve.rs` (+`serve_dbus.rs`, `serve_pipe.rs`) | `Transport`·`Committer` 분리(§3.2) |
+| `crates/voice/unim-voice/src/capture.rs` (+`capture_wasapi.rs`), `audio.rs` | 캡처 트레잇·리샘플 |
+| `crates/voice/unim-voice/src/model_path.rs`, `main.rs` | Windows 경로·`engine.voice.model`·`cfg(unix)` 커밋 |
+| `crates/voice/unim-voice/src/hotkey.rs`, `beep.rs` (신규) | Windows 단축키·신호음 |
+| `crates/voice/unim-voice/build.rs` (신규) | VERSIONINFO 임베드(`crates/dev/build-support/version_rc.rs`) |
+| `crates/core/unim/src/config.rs:777-809` | `VoiceConfig.model` (D3), `toggle_keys` 기본값 Windows 분기 (D4) |
+| `crates/windows/unim-popup-win/src/pipe_server.rs:289-300` | 연결별 커널 pid·실행 파일 경로·무결성 기록(파이프 보안 §2.1) |
+| `crates/core/unim/src/` 새 순수 함수 | `voice_leading_space` 규칙을 `unim-dbus` 에서 코어로 이동 |
 | `unim-settings-gtk`·`unim-settings`(Slint)·`unim-cli` ConfigKey·`unim-dbus` Get/SetConfig | `voice_model` 동기화 (D3) |
-| `crates/unim-popup-win/src/protocol.rs`, `main.rs:243-305`, `pipe_server.rs:398-470`, `voice_bar.rs`(신규) | 허브·막대 |
-| `crates/unim-tsf/src/popup_ipc.rs:33-590`, `text_service.rs`(OnSetFocus·`rev_drain_and_apply` 2917), `key_handler.rs`(`apply_reverse_event`), `composition.rs:691` | 포커스 알림·commit_text |
+| `crates/windows/unim-popup-win/src/protocol.rs`, `main.rs:243-305`, `pipe_server.rs:398-470`, `voice_bar.rs`(신규) | 허브·막대 |
+| `crates/windows/unim-tsf/src/popup_ipc.rs:33-590`, `text_service.rs`(OnSetFocus·`rev_drain_and_apply` 2917), `key_handler.rs`(`apply_reverse_event`), `composition.rs:691` | 포커스 알림·commit_text |
 | `packaging/windows/wix/unim-voice.wxs`, `installer/voice/get-voice-model.ps1` (신규) | 음성 MSI·모델 스크립트 |
-| `.github/workflows/windows-msi.yml` | `voice-msi` job, 경로 필터 `crates/unim-voice/**` |
+| `.github/workflows/windows-msi.yml` | `voice-msi` job, 경로 필터 `crates/voice/unim-voice/**` |
 | `Makefile:519` `WIN_CRATES` | **바꾸지 않는다**(mingw 에서 transcribe-cpp-sys CMake 빌드 미검증 — 넣으면 `make check-windows` 가 깨질 수 있음) |
 | 문서: `docs/dev/architecture/IME_BEHAVIOR.md` §3.13("Windows: 미구현" 갱신), `voice-input-plan.md` §5.7, `POPUP_SPEC.md` §12.3.1 | 구현 후 갱신 |

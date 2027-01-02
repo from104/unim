@@ -38,11 +38,11 @@ make sandbox-{gtk3,gtk4,qt5,qt6,xim,indicator}
 ## 5지점 동기화 (config 변경 시)
 | 지점 | 파일 | 담당 |
 |------|------|------|
-| 코어 | `crates/unim/src/config.rs`, `crates/unim/src/config/` | engine-frontend-manager |
-| CLI | `crates/unim-cli/src/args.rs` ConfigKey, `config_set.rs` | engine-frontend-manager |
-| DBus | `crates/unim-dbus/src/config_kv.rs` get/set_config | engine-frontend-manager |
+| 코어 | `crates/core/unim/src/config.rs`, `crates/core/unim/src/config/` | engine-frontend-manager |
+| CLI | `crates/apps/unim-cli/src/args.rs` ConfigKey, `config_set.rs` | engine-frontend-manager |
+| DBus | `crates/linux/unim-dbus/src/config_kv.rs` get/set_config | engine-frontend-manager |
 | GUI | `unim-gui-{gtk,qt}/src/settings_dialog.rs` 등 | ui-manager |
-| GNOME | `crates/unim-gnome-extension/prefs.js` 또는 gschema | ui-manager |
+| GNOME | `crates/linux/unim-gnome-extension/prefs.js` 또는 gschema | ui-manager |
 
 `settings-sync-check` 에이전트 호출로 정합성 검증 (PM 협업).
 

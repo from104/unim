@@ -11,7 +11,7 @@
 - 대상: UNIM v0.3.24 (`feat/windows-msi-redesign`)
 - 작성일: 2026-06-17
 - 증거 원본: `docs/dev/windows/_archive/imm32-diagnosis-evidence.md`
-- 검증: 본 보고서의 코드/레지스트리 주장은 `packaging/windows/wix/unim.wxs`, `crates/unim-imm32/src/register.rs`, `tools/build-msi.bat`를 직접 확인하여 교차검증함.
+- 검증: 본 보고서의 코드/레지스트리 주장은 `packaging/windows/wix/unim.wxs`, `crates/windows/unim-imm32/src/register.rs`, `tools/build-msi.bat`를 직접 확인하여 교차검증함.
 
 ---
 

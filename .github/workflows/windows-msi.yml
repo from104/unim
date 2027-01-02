@@ -130,7 +130,7 @@ jobs:
         run: |
           bash packaging/windows/wix/gen-guids.sh
           if ! git diff --exit-code packaging/windows/wix/generated/guids.wxi; then
-            echo "::error::packaging/windows/wix/generated/guids.wxi out of sync with crates/unim-tsf/src/globals.rs"
+            echo "::error::packaging/windows/wix/generated/guids.wxi out of sync with crates/windows/unim-tsf/src/globals.rs"
             echo "::error::Run 'bash packaging/windows/wix/gen-guids.sh' locally and commit the result."
             exit 1
           fi

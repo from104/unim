@@ -29,8 +29,8 @@ crate 자체가 불가"로 판단하기 쉬우나 **틀렸다**. `libadwaita-sys
 
 ### GTK4 `v4_10` 게이트
 
-실사용 4.10 API 는 **`gtk::FileDialog` 하나**뿐 — `crates/unim-keymap-studio/src/dialogs/import_export.rs`
-2곳, `crates/unim-typing-practice/src/practice_page.rs` 1곳. FFI 심볼(`gtk_file_dialog_new`) 자체가
+실사용 4.10 API 는 **`gtk::FileDialog` 하나**뿐 — `crates/apps/unim-keymap-studio/src/dialogs/import_export.rs`
+2곳, `crates/apps/unim-typing-practice/src/practice_page.rs` 1곳. FFI 심볼(`gtk_file_dialog_new`) 자체가
 4.10 산이라 링크 하드 요구지만 legacy `GtkFileChooserNative` 로 대체 가능.
 GTK4 **IM 모듈(C)** 은 무관 — `gtk_widget_get_native`/`gtk_native_get_surface(_transform)`/
 `gtk_widget_compute_point`/`gtk_im_context_delete_surrounding` 전부 4.0 API 라 4.6.9 로 충분.
@@ -52,12 +52,12 @@ popup-service GTK4 창 표시 불가). 그런데 확장은 GNOME 45+ 전용이�
 
 GNOME 확장 포크가 필요하다면 대상은 **42~44 레거시 세대**다(Pop!_OS 22.04 = 순정 GNOME 42,
 Zorin 17 = GNOME 43). `clutter_input_method_set_preedit_text` 인자 수 차이
-(42: 3-인자 / 45+: 4-인자, `crates/unim-gnome-extension/unim_input_method.js:552`) 등 API 대조가 필요.
+(42: 3-인자 / 45+: 4-인자, `crates/linux/unim-gnome-extension/unim_input_method.js:552`) 등 API 대조가 필요.
 
 ## 3. 미검증 게이트 (착수 시 최우선)
 
 1. **Slint `unim-settings` 의 skia 링크** — `skia-bindings` prebuilt 가 glibc 2.35 에서 붙는가.
-   이것이 유일한 설정 GUI 다(트레이 "설정" 메뉴가 spawn: `crates/unim-indicator/src/gtk_ui.rs:59`).
+   이것이 유일한 설정 GUI 다(트레이 "설정" 메뉴가 spawn: `crates/linux/unim-indicator/src/gtk_ui.rs:59`).
    실패 시 남는 설정 수단은 `unim-cli config` 뿐. `renderer-femtovg` 폴백은 14px 한글 힌팅
    열화라 무해하지 않다(선택 사유가 주석에 있음).
 2. **Qt6 6.2.4 private QPA 헤더** — `qpa/qplatforminputcontextplugin_p.h`(`qt6/src/plugin.cpp:8`),

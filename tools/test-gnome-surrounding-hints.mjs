@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const extDir = join(here, '..', 'crates', 'unim-gnome-extension');
+const extDir = join(here, '..', 'crates', 'linux', 'unim-gnome-extension');
 const read = (name) => readFileSync(join(extDir, name), 'utf8');
 
 const mod = await import('data:text/javascript;base64,' + Buffer.from(read('pointer_hints.js')).toString('base64'));

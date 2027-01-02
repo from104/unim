@@ -10,7 +10,7 @@
 
 ## 0. 요약 — 무엇을, 왜
 
-in-proc HWND 팝업(`crates/unim-tsf/src/popup_window.rs`, 649줄)을 폐기하고
+in-proc HWND 팝업(`crates/windows/unim-tsf/src/popup_window.rs`, 649줄)을 폐기하고
 **별도 렌더러 프로세스 `unim-popup-win.exe`** 로 분리한다 (Mozc/Weasel 노선,
 Linux `unim-popup-service` 와 아키텍처 대칭).
 
@@ -20,8 +20,8 @@ Linux `unim-popup-service` 와 아키텍처 대칭).
    (모든 frontend 공통)" 정책과 일치.
 2. **디버그 로그 최대화** — DLL 측 `register::dbg_log`(이미 `UNIM_DEBUG_LOG=true`),
    렌더러 측 `%TEMP%\unim-popup-win.log`.
-3. **코어(crates/unim/src/)·Linux 크레이트 변경 금지** — 변경 범위는 `crates/unim-tsf/*`, 신규
-   `crates/unim-popup-win/*`, 루트 `Cargo.toml` members 1줄, `packaging/windows/wix/unim.wxs` 뿐.
+3. **코어(crates/core/unim/src/)·Linux 크레이트 변경 금지** — 변경 범위는 `crates/windows/unim-tsf/*`, 신규
+   `crates/windows/unim-popup-win/*`, 루트 `Cargo.toml` members 1줄, `packaging/windows/wix/unim.wxs` 뿐.
 
 ### 0.1 이 설계로 소멸하는 가설 (fix-plan 대응표)
 
@@ -66,8 +66,8 @@ Linux `unim-popup-service` 와 아키텍처 대칭).
 
 핵심 결정: **TSF 가 raw `PopupAction` 을 재조립하지 않는다.** Linux daemon 이
 `PopupRender` 시그널을 만들 때 쓰는 것과 동일한 엔진 공개 API —
-`engine.popup_state()` (`crates/unim/src/input_engine/popup_dispatch.rs:244`) +
-`PopupState::view_model(home_row)` (`crates/unim/src/popup/view_model.rs:82`) — 를 호출해
+`engine.popup_state()` (`crates/core/unim/src/input_engine/popup_dispatch.rs:244`) +
+`PopupState::view_model(home_row)` (`crates/core/unim/src/popup/view_model.rs:82`) — 를 호출해
 **완성된 view model 을 그대로 직렬화**한다. 헤더/푸터/셀/탭/북마크/격자 차원이
 전부 엔진 SoT 산출이므로 Linux 와 표시 일관성이 구조적으로 보장된다.
 코어 변경 0 — 기존 공개 API 소비만 한다.
@@ -161,7 +161,7 @@ cell flags 는 `unim_popup_types::popup_render_flags` 와 **비트 동일**:
 
 ```rust
 //! popup IPC wire 타입 — docs/dev/windows/popup-renderer-design.md §3 동결.
-//! crates/unim-tsf/src/popup_ipc.rs 와 crates/unim-popup-win/src/protocol.rs 양쪽에 동일 정의.
+//! crates/windows/unim-tsf/src/popup_ipc.rs 와 crates/windows/unim-popup-win/src/protocol.rs 양쪽에 동일 정의.
 //! 필드 추가는 반드시 #[serde(default)] (하위호환) + 설계서 갱신 + v 유지.
 use serde::{Deserialize, Serialize};
 
@@ -319,9 +319,9 @@ fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
 ### 5.1 크레이트
 
 ```
-crates/unim-popup-win/
+crates/windows/unim-popup-win/
 ├── Cargo.toml
-└── crates/unim/src/
+└── src/
     ├── main.rs        # 엔트리: 싱글턴, DPI, 로그, 파이프 서버 spawn, 메시지 루프
     ├── protocol.rs    # §3.3 와이어 타입 사본 (동결)
     ├── pipe_server.rs # CreateNamedPipe 루프, 연결당 reader 스레드, owner 규칙
@@ -490,10 +490,10 @@ windows = { version = "0.62", features = [
 
 ### 6.1 모듈 교체
 
-- `crates/unim-tsf/src/popup_window.rs` **삭제** (§8.1).
-- 신규 `crates/unim-tsf/src/popup_ipc.rs` — §3.3 와이어 타입 사본 + `PopupClient`.
+- `crates/windows/unim-tsf/src/popup_window.rs` **삭제** (§8.1).
+- 신규 `crates/windows/unim-tsf/src/popup_ipc.rs` — §3.3 와이어 타입 사본 + `PopupClient`.
 - `lib.rs`: `mod popup_window;` → `mod popup_ipc;`.
-- `crates/unim-tsf/Cargo.toml`: `serde = { version = "1.0", features = ["derive"] }`,
+- `crates/windows/unim-tsf/Cargo.toml`: `serde = { version = "1.0", features = ["derive"] }`,
   `serde_json = "1.0"` 추가. windows features 에 `"Win32_System_Pipes"`,
   `"Win32_Storage_FileSystem"`, `"Win32_System_Threading"`,
   `"Win32_System_RemoteDesktop"`(세션 id 불필요 — `ProcessIdToSessionId` 는
@@ -666,7 +666,7 @@ owner_hwnd), hide 송신, is_active 전이, 큐 drop, worker 의 connect/재연�
 
 - zero-warning 정책상 미사용 모듈은 dead_code 경고를 유발하고, "완성돼 보이는 부실
   코드"가 재참조될 위험이 있다. **B 가 popup_ipc.rs 가 동작하는 같은 PR 에서
-  `git rm crates/unim-tsf/src/popup_window.rs` + `lib.rs` 의 `mod popup_window;` 제거.**
+  `git rm crates/windows/unim-tsf/src/popup_window.rs` + `lib.rs` 의 `mod popup_window;` 제거.**
   GDI 그리기 참고가 필요하면 git 히스토리로 충분 (렌더러 A 는 본 설계서 §5.4 가 SoT —
   구 코드의 row-major 루프를 포팅하지 말 것).
 - `preedit_window.rs` 는 **불가침** — 한 줄도 수정 금지. `get_composition_screen_pos`
@@ -690,8 +690,8 @@ owner_hwnd), hide 송신, is_active 전이, 큐 drop, worker 의 connect/재연�
 
 | 구현자 | 소유 파일 (이 외 수정 금지) | 산출물 |
 | --- | --- | --- |
-| **A (렌더러)** | `crates/unim-popup-win/**` (신규), 루트 `Cargo.toml` **members 배열에 `"unim-popup-win"` 1줄 추가만** | §5 전체. `cargo build -p unim-popup-win` zero-warning. 수동 테스트: `--ping`, 가짜 클라이언트 스크립트(파이프에 §3.2 JSON 직접 write)로 3종 팝업 렌더 확인 |
-| **B (TSF 클라이언트)** | `crates/unim-tsf/src/popup_ipc.rs` (신규), `crates/unim-tsf/src/key_handler.rs`, `crates/unim-tsf/src/text_service.rs`, `crates/unim-tsf/src/lib.rs`, `crates/unim-tsf/Cargo.toml`, `crates/unim-tsf/src/popup_window.rs` (삭제) | §6 전체. `cargo build -p unim-tsf --target x86_64-pc-windows-msvc` zero-warning. 렌더러 없이도 빌드·타이핑 무영향 확인 |
+| **A (렌더러)** | `crates/windows/unim-popup-win/**` (신규), 루트 `Cargo.toml` **members 배열에 `"unim-popup-win"` 1줄 추가만** | §5 전체. `cargo build -p unim-popup-win` zero-warning. 수동 테스트: `--ping`, 가짜 클라이언트 스크립트(파이프에 §3.2 JSON 직접 write)로 3종 팝업 렌더 확인 |
+| **B (TSF 클라이언트)** | `crates/windows/unim-tsf/src/popup_ipc.rs` (신규), `crates/windows/unim-tsf/src/key_handler.rs`, `crates/windows/unim-tsf/src/text_service.rs`, `crates/windows/unim-tsf/src/lib.rs`, `crates/windows/unim-tsf/Cargo.toml`, `crates/windows/unim-tsf/src/popup_window.rs` (삭제) | §6 전체. `cargo build -p unim-tsf --target x86_64-pc-windows-msvc` zero-warning. 렌더러 없이도 빌드·타이핑 무영향 확인 |
 | **통합 담당** | `packaging/windows/wix/unim.wxs`, `packaging/windows/wix/build-msi.bat`(또는 동급 빌드 스크립트), 버전 범프, 통합 검증 | §7 + §10 |
 
 - 와이어 타입(§3.3)은 양측이 각자 사본으로 작성 — 컴파일 의존 없음. **JSON 키 이름·
@@ -756,7 +756,7 @@ owner_hwnd), hide 송신, is_active 전이, 큐 drop, worker 의 connect/재연�
 ## 11. 마우스 입력 + 컬러 이모지 + 폭 (Phase 2 — 동결)
 
 > 작성 2026-06-15. V1(§5.3 "마우스 상호작용 없음", §10.3 "마우스 H15 잔여")을 대체한다.
-> 코어 `crates/unim/src/` 무수정 — 엔진은 이미 마우스 API 보유(`handle_click`/`popup_change_page`/
+> 코어 `crates/core/unim/src/` 무수정 — 엔진은 이미 마우스 API 보유(`handle_click`/`popup_change_page`/
 > `refresh_emoji_category_items`/`cancel_emoji_popup`/`toggle_hanja_expanded` 경유
 > `popup_state_mut`). 본 절은 **렌더러(A)** 와 **TSF 클라이언트(B)** 가 추가하는
 > 인터페이스를 동결한다. 기존 §3 정방향(파이프는 **이미 `PIPE_ACCESS_DUPLEX`**,
@@ -1028,8 +1028,8 @@ worker 스레드는 ReadFile 만, 적용은 마샬링 후 TSF 스레드에서.
 
 | 구현자 | 추가 소유 | 산출물 |
 | --- | --- | --- |
-| **A (렌더러)** | `crates/unim-popup-win/src/{render.rs,window.rs,protocol.rs,pipe_server.rs,main.rs}`, `Cargo.toml`(D2D features) | §11.A/B/D/E/F. zero-warning. 가짜 클라(파이프 read) 로 역IPC 5종 골든 검증 |
-| **B (TSF)** | `crates/unim-tsf/src/{popup_ipc.rs,key_handler.rs,text_service.rs}` | §11.D(사본)/G. zero-warning. 역IPC 미수신(렌더러 없음)에도 타이핑 무영향 |
+| **A (렌더러)** | `crates/windows/unim-popup-win/src/{render.rs,window.rs,protocol.rs,pipe_server.rs,main.rs}`, `Cargo.toml`(D2D features) | §11.A/B/D/E/F. zero-warning. 가짜 클라(파이프 read) 로 역IPC 5종 골든 검증 |
+| **B (TSF)** | `crates/windows/unim-tsf/src/{popup_ipc.rs,key_handler.rs,text_service.rs}` | §11.D(사본)/G. zero-warning. 역IPC 미수신(렌더러 없음)에도 타이핑 무영향 |
 
 - 와이어 역타입(§11.D)은 양측 동일 사본 — `WireMsg` 한 정의에 옵셔널 필드 추가(정방향
   골든 라인 바이트 불변 유지가 머지 게이트).
@@ -1063,14 +1063,14 @@ worker 스레드는 ReadFile 만, 적용은 마샬링 후 TSF 스레드에서.
 구 렌더러 `pipe_server` 가 메시지를 통째로 버린다). `ToastPayload { kind, key_hash, title, body,
 duration_ms, corner, flags }` 전 필드 `#[serde(default)]`; `key_hash` 는 중복 억제 키의 FNV-1a 64
 해시(원문 전송 금지); `flags` 비트는 `toast_flags::TEXT_SHOWN = 0x01`(본문에 입력 텍스트가 실림, 정보용).
-`owner_hwnd` 는 기존 필드를 재사용(포커스 창). 양 크레이트 사본(`crates/unim-tsf/src/popup_ipc.rs`,
-`crates/unim-popup-win/src/protocol.rs`)은 동일해야 하며 렌더러 쪽 테스트가 소스 텍스트로 드리프트를 검사한다.
+`owner_hwnd` 는 기존 필드를 재사용(포커스 창). 양 크레이트 사본(`crates/windows/unim-tsf/src/popup_ipc.rs`,
+`crates/windows/unim-popup-win/src/protocol.rs`)은 동일해야 하며 렌더러 쪽 테스트가 소스 텍스트로 드리프트를 검사한다.
 
 - 역호환: 구 렌더러는 미지 `cmd="toast"` 를 로그 후 무시한다(`handle_msg` 의 `other` 분기). 신 렌더러는 옛
   라인(render/hide/ping/evt)을 `toast=None` 으로 파싱하고 재직렬화 바이트가 불변이다.
 - 골든: `{"v":1,"cmd":"toast","pid":4242,"seq":9,"owner_hwnd":123456,"toast":{"kind":"atf_corrected_forward","key_hash":1234567890123,"title":"UNIM","body":"자동 교정했어요","duration_ms":2000,"corner":"bottom_right","flags":0}}`
 
-### 12.2 렌더러 (`crates/unim-popup-win/src/toast.rs`, 순수 로직 `toast_logic.rs`)
+### 12.2 렌더러 (`crates/windows/unim-popup-win/src/toast.rs`, 순수 로직 `toast_logic.rs`)
 
 - 창: 프로세스당 HWND 1개 재사용, `WS_EX_NOACTIVATE|WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|
   WS_EX_TRANSPARENT`(클릭 투과 + `WM_NCHITTEST=HTTRANSPARENT`, `WM_MOUSEACTIVATE=MA_NOACTIVATE`), 표시는
@@ -1087,7 +1087,7 @@ duration_ms, corner, flags }` 전 필드 `#[serde(default)]`; `key_hash` 는 중
 
 ### 12.3 TSF 클라이언트
 
-`crates/unim-tsf/src/toast_bridge.rs`(플랫폼 중립 순수 로직, Linux `cargo test`): 코어 `NotifyGate`·`render_with` 재사용,
+`crates/windows/unim-tsf/src/toast_bridge.rs`(플랫폼 중립 순수 로직, Linux `cargo test`): 코어 `NotifyGate`·`render_with` 재사용,
 문서(`ITfDocumentMgr` 포인터를 접은 u32) 단위 비밀번호 진입 1회/10분 재알림, `PendingToast`(렌더러 기동 중
 첫 토스트 **1건만 1,500 ms TTL** 보류). `popup_ipc::PopupClient::send_toast` 는 `try_send` 뿐(키 경로 비차단),
 worker 가 연결 실패 시 보류하고 200 ms 주기로 재시도한다. 발생 지점: ATF 교정·억제·학습(`auto_typefix.rs`
@@ -1101,26 +1101,26 @@ worker 가 연결 실패 시 보류하고 200 ms 주기로 재시도한다. 발�
 
 | 무엇 | 어디 |
 | --- | --- |
-| 엔진 popup 상태 접근 | `crates/unim/src/input_engine/popup_dispatch.rs:244` `popup_state()` |
-| view model 생성 | `crates/unim/src/popup/view_model.rs:82` `PopupState::view_model(home_row)` |
-| home_row | `crates/unim/src/input_engine/engine.rs:266` `home_row_labels()` |
-| column-major 인덱싱 근거 | `crates/unim/src/popup/popup_layout.rs:89-124` (`col*rows+row`), POPUP_SPEC §4.2 |
-| rows=9 고정 정책 | `crates/unim/src/popup/popup_layout.rs:21-48`, POPUP_SPEC §4.4 |
-| 트리거 시 북마크 플래그 | `crates/unim/src/input_engine/candidates.rs:63` `set_bookmark_flags` |
-| Linux 와이어 형태(참조) | `crates/unim-popup-types/src/lib.rs` `PopupRenderPayload` + `popup_render_flags` |
-| 대체 대상 | `crates/unim-tsf/src/popup_window.rs` (삭제), `key_handler.rs:474-508` drain, `text_service.rs:46,341,421,580` |
-| DLL 로그 | `crates/unim-tsf/src/register.rs:196` `dbg_log` (`UNIM_DEBUG_LOG=true`) — popup_ipc 에서 쓰려면 현행 `pub(crate)` 가시성으로 충분 |
-| 색·레이아웃 기준 | POPUP_SPEC §3~§5, Linux `crates/unim-popup-service/src/gtk_ui.rs` |
-| **마우스 클릭 적용**(§11.G) | `crates/unim/src/popup/popup_keys.rs:141` `handle_click(row,col)→PopupKeyResult` |
-| 클릭 확정 경로 | `crates/unim/src/input_engine/popup_dispatch.rs:190` `popup_select(idx)` (Enter 동일 경로, commit_buffer+HidePopup) |
-| 페이지 클릭 | `crates/unim/src/input_engine/popup_dispatch.rs:263` `popup_change_page(PageDirection)` |
-| 탭 클릭(이모지) | `crates/unim/src/input_engine/popup_dispatch.rs:389` `refresh_emoji_category_items(cat_index)` + `popup_state_mut` |
-| 확장 토글(한자) | `crates/unim/src/popup/popup_keys.rs:311` `toggle_hanja_expanded()` via `popup_state_mut()` |
-| 외부클릭 취소 | `crates/unim/src/input_engine/popup_dispatch.rs:225` `popup_cancel()` (원본 커밋+HidePopup) |
-| 가변 popup 상태 | `crates/unim/src/input_engine/popup_dispatch.rs:249` `popup_state_mut()` |
-| PageDirection 와이어값 | `crates/unim/src/input_engine/types.rs:34` `Prev=0,Next=1` |
-| 마우스 확정 문서삽입 | `crates/unim-tsf/src/composition.rs:395` `insert_text(ctx,tid,text)` (edit session) |
-| OnKeyDown 컨텍스트 보관 | `crates/unim-tsf/src/text_service.rs:392` `pic`(ITfContext) — `last_context` 캐시 위치 |
-| 정방향 파이프 DUPLEX | `crates/unim-popup-win/src/pipe_server.rs:19,109` (이미 `PIPE_ACCESS_DUPLEX`) |
-| worker 송신 핸들 access | `crates/unim-tsf/src/popup_ipc.rs:408` `try_connect` (GENERIC_WRITE→READ\|WRITE) |
-| 렌더러 클릭 진입점 | `crates/unim-popup-win/src/window.rs:286` `WM_LBUTTONDOWN`(V1 no-op 교체) |
+| 엔진 popup 상태 접근 | `crates/core/unim/src/input_engine/popup_dispatch.rs:244` `popup_state()` |
+| view model 생성 | `crates/core/unim/src/popup/view_model.rs:82` `PopupState::view_model(home_row)` |
+| home_row | `crates/core/unim/src/input_engine/engine.rs:266` `home_row_labels()` |
+| column-major 인덱싱 근거 | `crates/core/unim/src/popup/popup_layout.rs:89-124` (`col*rows+row`), POPUP_SPEC §4.2 |
+| rows=9 고정 정책 | `crates/core/unim/src/popup/popup_layout.rs:21-48`, POPUP_SPEC §4.4 |
+| 트리거 시 북마크 플래그 | `crates/core/unim/src/input_engine/candidates.rs:63` `set_bookmark_flags` |
+| Linux 와이어 형태(참조) | `crates/linux/unim-popup-types/src/lib.rs` `PopupRenderPayload` + `popup_render_flags` |
+| 대체 대상 | `crates/windows/unim-tsf/src/popup_window.rs` (삭제), `key_handler.rs:474-508` drain, `text_service.rs:46,341,421,580` |
+| DLL 로그 | `crates/windows/unim-tsf/src/register.rs:196` `dbg_log` (`UNIM_DEBUG_LOG=true`) — popup_ipc 에서 쓰려면 현행 `pub(crate)` 가시성으로 충분 |
+| 색·레이아웃 기준 | POPUP_SPEC §3~§5, Linux `crates/linux/unim-popup-service/src/gtk_ui.rs` |
+| **마우스 클릭 적용**(§11.G) | `crates/core/unim/src/popup/popup_keys.rs:141` `handle_click(row,col)→PopupKeyResult` |
+| 클릭 확정 경로 | `crates/core/unim/src/input_engine/popup_dispatch.rs:190` `popup_select(idx)` (Enter 동일 경로, commit_buffer+HidePopup) |
+| 페이지 클릭 | `crates/core/unim/src/input_engine/popup_dispatch.rs:263` `popup_change_page(PageDirection)` |
+| 탭 클릭(이모지) | `crates/core/unim/src/input_engine/popup_dispatch.rs:389` `refresh_emoji_category_items(cat_index)` + `popup_state_mut` |
+| 확장 토글(한자) | `crates/core/unim/src/popup/popup_keys.rs:311` `toggle_hanja_expanded()` via `popup_state_mut()` |
+| 외부클릭 취소 | `crates/core/unim/src/input_engine/popup_dispatch.rs:225` `popup_cancel()` (원본 커밋+HidePopup) |
+| 가변 popup 상태 | `crates/core/unim/src/input_engine/popup_dispatch.rs:249` `popup_state_mut()` |
+| PageDirection 와이어값 | `crates/core/unim/src/input_engine/types.rs:34` `Prev=0,Next=1` |
+| 마우스 확정 문서삽입 | `crates/windows/unim-tsf/src/composition.rs:395` `insert_text(ctx,tid,text)` (edit session) |
+| OnKeyDown 컨텍스트 보관 | `crates/windows/unim-tsf/src/text_service.rs:392` `pic`(ITfContext) — `last_context` 캐시 위치 |
+| 정방향 파이프 DUPLEX | `crates/windows/unim-popup-win/src/pipe_server.rs:19,109` (이미 `PIPE_ACCESS_DUPLEX`) |
+| worker 송신 핸들 access | `crates/windows/unim-tsf/src/popup_ipc.rs:408` `try_connect` (GENERIC_WRITE→READ\|WRITE) |
+| 렌더러 클릭 진입점 | `crates/windows/unim-popup-win/src/window.rs:286` `WM_LBUTTONDOWN`(V1 no-op 교체) |

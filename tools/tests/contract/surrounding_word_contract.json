@@ -1,5 +1,5 @@
 {"version": 1,
- "doc": "대상③ 적합성 픽스처 — 사건열 -> 기대 결과. 러너: crates/unim/src/input_engine/tests_surrounding_contract.rs. caps 5=push(R|P), 3=S(R|S). 시각 t 는 ms. 사건 poll(trigger=report|deadline)은 호스트의 재판정 시도 — 기대의 poll 이 wait(계속 대기)/done(판정 끝).",
+ "doc": "대상③ 적합성 픽스처 — 사건열 -> 기대 결과. 러너: crates/core/unim/src/input_engine/tests_surrounding_contract.rs. caps 5=push(R|P), 3=S(R|S). 시각 t 는 ms. 사건 poll(trigger=report|deadline)은 호스트의 재판정 시도 — 기대의 poll 이 wait(계속 대기)/done(판정 끝).",
  "cases": [
   {"name": "push_texteditor_focus_click_hanja",
    "note": "TextEditor: 창 전환 -> 같은 창 클릭(포인터 힌트 없음, 커서만 이동) -> 한자키 = 300ms 대기 뒤 한자(R5·R6·R8)",

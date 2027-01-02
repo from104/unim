@@ -1,6 +1,6 @@
 # C-API 예제
 
-`crates/unim-capi/`가 제공하는 FFI로 C 프로그램이 UNIM Core 엔진을 직접 사용하는 예제.
+`crates/core/unim-capi/`가 제공하는 FFI로 C 프로그램이 UNIM Core 엔진을 직접 사용하는 예제.
 
 ## 파일
 
@@ -15,14 +15,14 @@ C-API 라이브러리는 Rust 빌드 산출물로 생성됩니다. 먼저 워크
 ```bash
 cd /path/to/unim
 cargo build -p unim-capi --release
-# 산출물: target/release/libunim_capi.{so,a}, crates/unim-capi/include/unim.h
+# 산출물: target/release/libunim_capi.{so,a}, crates/core/unim-capi/include/unim.h
 ```
 
 예제 컴파일:
 
 ```bash
 cd docs/examples/capi-c
-gcc -I../../../crates/unim-capi/include \
+gcc -I../../../crates/core/unim-capi/include \
     -L../../../target/release \
     -o minimal_session minimal_session.c \
     -lunim_capi -ldl -lpthread
@@ -52,5 +52,5 @@ UNIM C-API Test Finished
 
 ## 관련 문서
 
-- [`crates/unim-capi/SPEC.md`](../../../crates/unim-capi/SPEC.md) — 전체 C-API 명세
-- [`crates/unim-capi/include/unim.h`](../../../crates/unim-capi/include/unim.h) — 헤더 파일 (타입·함수 시그니처)
+- [`crates/core/unim-capi/SPEC.md`](../../../crates/core/unim-capi/SPEC.md) — 전체 C-API 명세
+- [`crates/core/unim-capi/include/unim.h`](../../../crates/core/unim-capi/include/unim.h) — 헤더 파일 (타입·함수 시그니처)

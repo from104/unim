@@ -19,10 +19,10 @@ model: opus
 
 ### 2. 변경 파일 분류
 - 변경 파일을 다음 7개 카테고리로 분류:
-  - `crates/unim/src/` (Core 엔진)
-  - `crates/unim-dbus/` (DBus 서비스)
+  - `crates/core/unim/src/` (Core 엔진)
+  - `crates/linux/unim-dbus/` (DBus 서비스)
   - `unim-gui-*` (프론트엔드 GTK/Qt/XIM)
-  - `crates/unim-gnome-extension/` (GNOME Shell)
+  - `crates/linux/unim-gnome-extension/` (GNOME Shell)
   - `unim-config/` (CLI)
   - `unim-config/locales/` (번역)
   - 기타 (Cargo, Makefile, docs)
@@ -30,10 +30,10 @@ model: opus
 
 ### 3. 5개 동기화 지점 누락 검증
 config.rs에 새 필드가 추가됐다면 반드시 다음이 함께 변경되어야 한다:
-1. `crates/unim/src/config.rs`, `crates/unim/src/config/` — 필드 + 기본값 + serde 어노테이션
+1. `crates/core/unim/src/config.rs`, `crates/core/unim/src/config/` — 필드 + 기본값 + serde 어노테이션
 2. `unim-config/src/main.rs` — ConfigKey enum + 서브커맨드
 3. `unim-config/locales/{en,ko}.yml` — 번역
-4. `crates/unim-dbus/src/config_kv.rs`, `crates/unim-dbus/src/service/` — DBus 인터페이스 (필요 시)
+4. `crates/linux/unim-dbus/src/config_kv.rs`, `crates/linux/unim-dbus/src/service/` — DBus 인터페이스 (필요 시)
 5. `unim-gui-gtk/` — GTK 설정 UI (필요 시)
 
 > **GNOME Shell 전용 키는 별도 gschema에서 관리** — 위 5지점에 포함되지 않는 케이스가 있음.
@@ -73,7 +73,7 @@ config.rs에 새 필드가 추가됐다면 반드시 다음이 함께 변경되�
 | ... |
 
 ## 5지점 동기화 검증
-- [✅] crates/unim/src/config.rs
+- [✅] crates/core/unim/src/config.rs
 - [❌] unim-cli — 누락됨
 ...
 

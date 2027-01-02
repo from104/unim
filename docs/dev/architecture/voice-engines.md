@@ -7,13 +7,13 @@
 | 크레이트 | 하는 일 | 기대는 것 |
 |---|---|---|
 | `unim-voice-api` | 엔진과 서비스 사이의 약속(`Engine`, `SpeechEngine`, `LoadRequest`, `DevicePref`, `GpuDevice`, `SAMPLE_RATE`, 구간별 옵션 `RecognizeOptions`·`CancelToken`·`Timestamps`, 오류 `AsrError`) | 표준 라이브러리만 |
-| `crates/unim-voice-engines/transcribe-cpp` | GGUF 모델(Cohere Transcribe 등). Vulkan 기능 | `unim-voice-api`, transcribe-cpp |
-| `crates/unim-voice-engines/sherpa-onnx` | ONNX 모델. CPU. 지금 카탈로그 모델 없음(2026-12-19 Zipformer·Dolphin 제외) | `unim-voice-api`, sherpa-onnx |
+| `crates/voice/unim-voice-engines/transcribe-cpp` | GGUF 모델(Cohere Transcribe 등). Vulkan 기능 | `unim-voice-api`, transcribe-cpp |
+| `crates/voice/unim-voice-engines/sherpa-onnx` | ONNX 모델. CPU. 지금 카탈로그 모델 없음(2026-12-19 Zipformer·Dolphin 제외) | `unim-voice-api`, sherpa-onnx |
 | `unim-asr` | 엔진 id·모델 id 형(`VoiceEngine`, `VoiceModel`, `VoiceBackend`), 엔진 표(`ENGINES`)·모델 표(`CATALOG`). 기능 `engine`: 엔진 등록 목록, 연산 장치 판정(`decide_device`), 소리 게이트, VAD, 리샘플(`Resampler`), 후처리, 한 구간 인식(`pipeline`). 기능 `download`: 모델 받기(진행 이벤트·멈춤 표). UNIM 설정·D-Bus·IME 를 모르고 모델 폴더는 인자로 받는다 | 기본은 serde·serde_json 만. 기능을 켜면 위 크레이트·HTTPS |
 | `unim-voice` | 서비스. 상주 처리 단계(`serve.rs`, `stages.rs`), 마이크, 단축키, UNIM 모델 폴더 규칙으로 모델 고르기 | `unim-asr`, 코어 `unim` |
 | 코어 `unim::voice_models` | `unim-asr` 의 카탈로그를 다시 내보내고, UNIM 모델 폴더 규칙(사용자·시스템·exe 옆)을 더한다. 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터 | `unim-asr`(기본 기능), `dirs` |
 
-TinyASR 은 별도 프로그램으로 띄운다(`unim-voice-ipc`, `crates/unim-voice-engines/tinyasr`) — `voice-engine-process.md`.
+TinyASR 은 별도 프로그램으로 띄운다(`unim-voice-ipc`, `crates/voice/unim-voice-engines/tinyasr`) — `voice-engine-process.md`.
 
 엔진 크레이트끼리는 서로 모른다. 엔진은 코어 설정·모델 표·처리 단계도 모른다. 카탈로그가 엔진에 넘기는 값은 파일 경로, 언어 힌트, 엔진만 해석하는 모델 종류(`kind`) 문자열 셋이다.
 
@@ -30,17 +30,17 @@ sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo
 | `sherpa` | sherpa-onnx 엔진 |
 | `tinyasr` (기본) | TinyASR 을 별도 프로그램으로 띄운다. 엔진은 링크하지 않는다 |
 
-`make build-voice`(deb·rpm)와 Windows 배포 빌드는 `dynamic-backends` 를 켠다. CPU 계산 부분이 명령어 집합마다 따로(`libggml-cpu-haswell.so` 등) 나오고 실행할 때 맞는 것을 고른다. 끄고 하나로 링크하면 꾸러미 빌드에서 `SOURCE_DATE_EPOCH` 때문에 ggml 이 SSE4.2·AVX·AVX2·FMA 를 모두 꺼서 CPU 인식이 15배 넘게 느려진다(0.5.3 까지의 deb·rpm). Linux 에서 라이브러리는 `<PREFIX>/lib/unim-voice` 에 모두 함께 있어야 한다 — 실행 파일의 RUNPATH(`crates/unim-voice/build.rs`)가 그 자리를 가리키고, ggml 은 `libtranscribe` 가 있는 폴더에서 나머지를 찾는다.
+`make build-voice`(deb·rpm)와 Windows 배포 빌드는 `dynamic-backends` 를 켠다. CPU 계산 부분이 명령어 집합마다 따로(`libggml-cpu-haswell.so` 등) 나오고 실행할 때 맞는 것을 고른다. 끄고 하나로 링크하면 꾸러미 빌드에서 `SOURCE_DATE_EPOCH` 때문에 ggml 이 SSE4.2·AVX·AVX2·FMA 를 모두 꺼서 CPU 인식이 15배 넘게 느려진다(0.5.3 까지의 deb·rpm). Linux 에서 라이브러리는 `<PREFIX>/lib/unim-voice` 에 모두 함께 있어야 한다 — 실행 파일의 RUNPATH(`crates/voice/unim-voice/build.rs`)가 그 자리를 가리키고, ggml 은 `libtranscribe` 가 있는 폴더에서 나머지를 찾는다.
 
 엔진 하나만 넣은 빌드: `cargo build -p unim-voice --no-default-features --features sherpa`. 엔진이 없는 빌드도 컴파일된다. 그때는 모델을 올리지 못한다는 오류가 난다.
 
 ## 엔진 더하기
 
-1. `crates/unim-voice-engines/<이름>/` 에 크레이트를 만든다. `unim-voice-api` 에만 기대고 `pub static ENGINE` 하나를 낸다.
-2. `crates/unim-asr/Cargo.toml` 에 선택 의존성과 기능을 더하고(`crates/unim-voice/Cargo.toml` 에 같은 이름의 넘김 기능), `crates/unim-asr/src/engine.rs` 의 `registry()` 에 한 줄을 넣는다.
-3. `crates/unim-asr/src/catalog.rs` 의 `ENGINES` 에 행(id·이름·확장자·주소)을, `CATALOG` 에 모델 행을 더한다.
+1. `crates/voice/unim-voice-engines/<이름>/` 에 크레이트를 만든다. `unim-voice-api` 에만 기대고 `pub static ENGINE` 하나를 낸다.
+2. `crates/voice/unim-asr/Cargo.toml` 에 선택 의존성과 기능을 더하고(`crates/voice/unim-voice/Cargo.toml` 에 같은 이름의 넘김 기능), `crates/voice/unim-asr/src/engine.rs` 의 `registry()` 에 한 줄을 넣는다.
+3. `crates/voice/unim-asr/src/catalog.rs` 의 `ENGINES` 에 행(id·이름·확장자·주소)을, `CATALOG` 에 모델 행을 더한다.
 
-설정(`crates/unim/src/config.rs`), 설정 앱, CLI, D-Bus 코드는 고치지 않는다. `VoiceEngine::ALL` 은 `ENGINES` 에서 만들어진다. 시험 `registry_matches_core_engine_table` 이 등록 목록과 코어 표가 맞는지 보고, `new_engine_plugs_in_with_one_registry_line` 이 코어가 모르는 가짜 엔진으로 끼워 넣기를 본다.
+설정(`crates/core/unim/src/config.rs`), 설정 앱, CLI, D-Bus 코드는 고치지 않는다. `VoiceEngine::ALL` 은 `ENGINES` 에서 만들어진다. 시험 `registry_matches_core_engine_table` 이 등록 목록과 코어 표가 맞는지 보고, `new_engine_plugs_in_with_one_registry_line` 이 코어가 모르는 가짜 엔진으로 끼워 넣기를 본다.
 
 ## 처리 단계
 

@@ -90,7 +90,7 @@ UNIM 13인 영구 하네스의 hub. **사용자(기현) → 메인 세션(PM) �
 - **Arch**: PKGBUILD 갱신
 - **RPM**: spec 파일 작성·갱신 (필요 시)
 - **GNOME**: extensions.gnome.org 패킹 (`make pack`)
-- 버전 정합성: Cargo workspace.package.version ↔ crates/unim-gnome-extension/metadata.json ↔ packaging/debian/changelog ↔ PKGBUILD
+- 버전 정합성: Cargo workspace.package.version ↔ crates/linux/unim-gnome-extension/metadata.json ↔ packaging/debian/changelog ↔ PKGBUILD
 
 ### 4. 장기 기억 운영
 

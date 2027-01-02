@@ -95,32 +95,32 @@ setup_local_modules() {
     # GTK3 는 CMakeLists.txt 에서 PREFIX "" 를 지정해 lib 접두사 없이
     # im-unim.so 로 빌드된다(GTK4/Qt5/Qt6 는 기본 lib 접두사가 붙는다) —
     # libim-unim.so 로 찾으면 조건이 항상 거짓이라 링크가 조용히 빠졌었다.
-    if [ -f "$PROJECT_ROOT/crates/unim-frontends/gtk3/build/im-unim.so" ]; then
-        ln -sf "$PROJECT_ROOT/crates/unim-frontends/gtk3/build/im-unim.so" "$gtk3_mod_dir/im-unim.so"
+    if [ -f "$PROJECT_ROOT/crates/linux/unim-frontends/gtk3/build/im-unim.so" ]; then
+        ln -sf "$PROJECT_ROOT/crates/linux/unim-frontends/gtk3/build/im-unim.so" "$gtk3_mod_dir/im-unim.so"
         log_success "  GTK3 모듈 → 로컬 빌드 연결"
     fi
     
     # GTK4 모듈 디렉터리 구조 (GTK_PATH용)
     local gtk4_mod_dir="$SANDBOX_DIR/gtk-4.0/4.0.0/immodules"
     mkdir -p "$gtk4_mod_dir"
-    if [ -f "$PROJECT_ROOT/crates/unim-frontends/gtk4/build/libim-unim.so" ]; then
-        ln -sf "$PROJECT_ROOT/crates/unim-frontends/gtk4/build/libim-unim.so" "$gtk4_mod_dir/libim-unim.so"
+    if [ -f "$PROJECT_ROOT/crates/linux/unim-frontends/gtk4/build/libim-unim.so" ]; then
+        ln -sf "$PROJECT_ROOT/crates/linux/unim-frontends/gtk4/build/libim-unim.so" "$gtk4_mod_dir/libim-unim.so"
         log_success "  GTK4 모듈 → 로컬 빌드 연결"
     fi
     
     # Qt5 플러그인 디렉터리 구조 (QT_PLUGIN_PATH용)
     local qt5_dir="$SANDBOX_DIR/qt5/plugins/platforminputcontexts"
     mkdir -p "$qt5_dir"
-    if [ -f "$PROJECT_ROOT/crates/unim-frontends/qt5/build/libunim.so" ]; then
-        ln -sf "$PROJECT_ROOT/crates/unim-frontends/qt5/build/libunim.so" "$qt5_dir/libunim.so"
+    if [ -f "$PROJECT_ROOT/crates/linux/unim-frontends/qt5/build/libunim.so" ]; then
+        ln -sf "$PROJECT_ROOT/crates/linux/unim-frontends/qt5/build/libunim.so" "$qt5_dir/libunim.so"
         log_success "  Qt5 플러그인 → 로컬 빌드 연결"
     fi
     
     # Qt6 플러그인 디렉터리 구조 (QT_PLUGIN_PATH용)
     local qt6_dir="$SANDBOX_DIR/qt6/plugins/platforminputcontexts"
     mkdir -p "$qt6_dir"
-    if [ -f "$PROJECT_ROOT/crates/unim-frontends/qt6/build/libunim.so" ]; then
-        ln -sf "$PROJECT_ROOT/crates/unim-frontends/qt6/build/libunim.so" "$qt6_dir/libunim.so"
+    if [ -f "$PROJECT_ROOT/crates/linux/unim-frontends/qt6/build/libunim.so" ]; then
+        ln -sf "$PROJECT_ROOT/crates/linux/unim-frontends/qt6/build/libunim.so" "$qt6_dir/libunim.so"
         log_success "  Qt6 플러그인 → 로컬 빌드 연결"
     fi
     

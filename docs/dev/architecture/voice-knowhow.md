@@ -19,7 +19,7 @@
 
 - `RunOptions.family = Some(RunExtension::Whisper(..))`를 넘기면 Qwen3-ASR 같은 다른 계열은 예열 단계에서 `invalid argument (status 1)`로 실패한다.
   - 모델은 올라가고 나서 실패한다. 그래서 "로드 성공"만 보고 된다고 판단하면 안 된다.
-- 지금 코드(`crates/unim-voice/src/asr.rs`)는 `model.arch()`로 갈라 탄다.
+- 지금 코드(`crates/voice/unim-voice/src/asr.rs`)는 `model.arch()`로 갈라 탄다.
   - `whisper*`이면 예전처럼 `initial_prompt`(띄어쓰기로 이은 단어목록)를 넘기고, 다시 풀 때는 온도 0만 쓴다.
   - 그 밖의 계열이면 엔진 공통 `RunOptions.vocabulary: Vec<String>`(낱말 목록)으로 넘긴다. 다시 풀 때는 단어목록만 뺀 기본 옵션을 쓴다.
     - 온도 조절은 whisper 확장에만 있다.
@@ -140,12 +140,12 @@
   - Cohere Transcribe 2.0 Nano(`handy-computer/cohere-transcribe-2.0-nano-gguf`, Apache-2.0, 구조 `cohere_v2`, transcribe.cpp 0.6.0 이상 필요)는 2026-12-08 로컬 시험(FLEURS ko 10문장)에서 CER 10.0%(Qwen 11.8%, whisper 10.7%), CPU 가 Qwen 보다 3~4배 빠르고 528MB 라서 CPU 기본 권장이 되었다. 숫자는 아라비아 숫자로 적고, 공통 `vocabulary`(단어목록)는 무시한다. `unim-voice` 는 0.6.0 때문에 Rust 1.82 가 필요하다(`rust-version` 을 이 패키지만 올림).
   - 내장 그래픽만 있으면 `auto` 는 모델만이 아니라 **실행도 CPU** 로 한다(`main.rs` 가 `Asr::load` 에 `Cpu` 를 넘긴다). 까닭: 회사 PC UHD 630 에서 whisper 가 CPU 보다 약 2배 느렸다(RTF CPU 0.89~1.30, Vulkan 1.84~2.87). 내장 그래픽을 쓰려면 연산 장치를 `gpu` 로 못 박는다.
 - 특정 모델을 골랐는데 파일이 없으면 stderr 경고 후 자동으로 내려간다. `--model <경로>` 는 항상 이긴다. 시작 로그에 고른 id·장치·경로를 찍는다(`unim-voice: 모델 선택 …`).
-- 반영: 데몬 엔진 워커가 설정 파일 변경을 감지해 `backend` 와 똑같이 `model` 이 바뀌면 떠 있는 음성 서비스에 `Quit` 을 보낸다. 다음 토글 때 새 설정으로 다시 뜬다(`unim-voice --serve` 는 시작 때 한 번만 설정을 읽는다). 코드: `crates/unim-dbus/src/engine_worker.rs`, `crates/unim-voice/src/model_path.rs`(`resolve_for`).
+- 반영: 데몬 엔진 워커가 설정 파일 변경을 감지해 `backend` 와 똑같이 `model` 이 바뀌면 떠 있는 음성 서비스에 `Quit` 을 보낸다. 다음 토글 때 새 설정으로 다시 뜬다(`unim-voice --serve` 는 시작 때 한 번만 설정을 읽는다). 코드: `crates/linux/unim-dbus/src/engine_worker.rs`, `crates/voice/unim-voice/src/model_path.rs`(`resolve_for`).
 - 아직 안 한 곳: 트레이 팝업 메뉴(`unim-popup-service` voice_menu)·GNOME 확장 패널은 `backend` 만 노출한다.
 
 ### 7.1 받을 수 있는 모델(카탈로그)과 고정 커밋 (0.5.0)
 
-`unim::voice_models::CATALOG`(`crates/unim-asr/src/catalog.rs`, 코어가 다시 내보냄)가 단일 출처다. 받기 주소는 `https://huggingface.co/<repo>/resolve/<커밋>/<파일>` — **`main` 이 아니라 40자 커밋 해시로 고정**하고, 크기·sha256 도 같이 박는다(저장소가 바뀌어도 같은 바이트만 받는다).
+`unim::voice_models::CATALOG`(`crates/voice/unim-asr/src/catalog.rs`, 코어가 다시 내보냄)가 단일 출처다. 받기 주소는 `https://huggingface.co/<repo>/resolve/<커밋>/<파일>` — **`main` 이 아니라 40자 커밋 해시로 고정**하고, 크기·sha256 도 같이 박는다(저장소가 바뀌어도 같은 바이트만 받는다).
 
 | id | repo | 커밋 | 파일 | 크기(바이트) | 라이선스 |
 |---|---|---|---|---|---|
@@ -155,9 +155,9 @@
 
 sha256 은 각각 `257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220`, `f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8`, `2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89`. 권장은 `recommended(gpu)`: GPU 면 whisper-turbo, CPU 면 Cohere Transcribe 2.0 Nano.
 
-- **Qwen 파일 이름 바꿈**: 받는 이름은 `Qwen3-ASR-0.6B-Q8_0.gguf` 다. (2026-12-19 정정: `file_names` 는 없어졌고 카탈로그 항목은 파일 이름 하나만 안다. 예전 소문자 이름 `qwen3-asr-0.6b-Q8_0.gguf` 는 카탈로그 모델로 잡히지 않고 `local:` 모델로 보인다. 카탈로그 파일과 이름이 대소문자만 다른 파일은 `local:` 목록에서 뺀다 — Windows 에서 같은 파일이 두 번 보이지 않게.) 이름 규칙을 건드릴 때는 `model_path.rs`(unim-voice)가 아니라 `crates/unim-asr/src/catalog.rs` 를 고친다.
+- **Qwen 파일 이름 바꿈**: 받는 이름은 `Qwen3-ASR-0.6B-Q8_0.gguf` 다. (2026-12-19 정정: `file_names` 는 없어졌고 카탈로그 항목은 파일 이름 하나만 안다. 예전 소문자 이름 `qwen3-asr-0.6b-Q8_0.gguf` 는 카탈로그 모델로 잡히지 않고 `local:` 모델로 보인다. 카탈로그 파일과 이름이 대소문자만 다른 파일은 `local:` 목록에서 뺀다 — Windows 에서 같은 파일이 두 번 보이지 않게.) 이름 규칙을 건드릴 때는 `model_path.rs`(unim-voice)가 아니라 `crates/voice/unim-asr/src/catalog.rs` 를 고친다.
 - **구음장애판은 받을 수 없다**: `whisper-turbo-ko-dys`·`qwen3-asr-0.6b-ko-dys` 는 코드(설정값·`auto` 순서·모델 경로)에는 남아 있지만 **카탈로그에 없다.** `--download-model` 은 `unknown-model` 로 거절하고, 설정 앱·CLI 는 목록에 올리지 않으며, `remove_user_copy` 도 카탈로그 밖 id 는 오류다. **받을 곳(URL·저장소)을 사용자 문서·도움말·코드 어디에도 적지 않는다**(배포 조건 문의 답장 전까지 §1.2). 사용자 문서(`docs/user/**`, README, 도움말, CHANGELOG)에도 이 모델을 언급하지 않는다.
-- **`--download-model <id>` 줄 규약**(`crates/unim-asr/src/download.rs` 머리말, 표준 출력의 탭 구분 줄 하나가 이벤트 하나): `start<TAB>id<TAB>전체<TAB>이어받기시작`, `progress<TAB>받은<TAB>전체`(250ms 에 한 번 이하), `verify`, `done<TAB>경로`, `error<TAB>code[<TAB>상세]`(code: `unknown-model`·`busy`·`no-space`·`network`·`http`·`checksum`·`io`). 종료 코드 0 완료 · 1 오류 · 2 알 수 없는 id · 3 표준 출력 닫힘(`.part` 는 남김). 파서는 `unim_gui_common::voice_model_download::parse_line`, 설정 앱(GTK·Slint)과 `unim-cli voice model` 이 같이 쓴다. 이어받기·잠금은 항상 `<파일>.<sha256 앞 8자>.part` 에만 쓰고(핀이 바뀌면 옛 조각을 이어 받지 않게. 옛 이름 `<파일>.part` 는 받기 시작·지우기 때 치운다) sha256 이 맞을 때만 이름을 바꾼다. 프록시는 `HTTPS_PROXY`. 동의는 호출한 쪽(설정 앱 동의창·CLI 확인 질문)이 받는다 — 받는 쪽은 묻지 않는다.
+- **`--download-model <id>` 줄 규약**(`crates/voice/unim-asr/src/download.rs` 머리말, 표준 출력의 탭 구분 줄 하나가 이벤트 하나): `start<TAB>id<TAB>전체<TAB>이어받기시작`, `progress<TAB>받은<TAB>전체`(250ms 에 한 번 이하), `verify`, `done<TAB>경로`, `error<TAB>code[<TAB>상세]`(code: `unknown-model`·`busy`·`no-space`·`network`·`http`·`checksum`·`io`). 종료 코드 0 완료 · 1 오류 · 2 알 수 없는 id · 3 표준 출력 닫힘(`.part` 는 남김). 파서는 `unim_gui_common::voice_model_download::parse_line`, 설정 앱(GTK·Slint)과 `unim-cli voice model` 이 같이 쓴다. 이어받기·잠금은 항상 `<파일>.<sha256 앞 8자>.part` 에만 쓰고(핀이 바뀌면 옛 조각을 이어 받지 않게. 옛 이름 `<파일>.part` 는 받기 시작·지우기 때 치운다) sha256 이 맞을 때만 이름을 바꾼다. 프록시는 `HTTPS_PROXY`. 동의는 호출한 쪽(설정 앱 동의창·CLI 확인 질문)이 받는다 — 받는 쪽은 묻지 않는다.
 
 ### 7.2 모델 없음·받기 뒤의 서비스 동작
 

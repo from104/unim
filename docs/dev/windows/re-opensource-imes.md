@@ -272,7 +272,7 @@ WOW64 프로세스를 가리키면 **CPU 가 64-bit 인 wow64 에뮬레이션 �
 - MS RegisterProfile(hklsubstitute 인자): https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itfinputprocessorprofilemgr-registerprofile
 - katahiromz/ImeStudy(VFT_DRV/VFT2_DRV_INPUTMETHOD, ImmInstallIME 안내): https://github.com/katahiromz/ImeStudy
 - 날개셋 나무위키: https://namu.wiki/w/날개셋%20한글%20입력기
-- 내부: docs/dev/windows/imm32-load-research.md(ImmInstallIME 절차 상세), crates/unim-imm32/, crates/unim-windows-common/src/activation.rs
+- 내부: docs/dev/windows/imm32-load-research.md(ImmInstallIME 절차 상세), crates/windows/unim-imm32/, crates/windows/unim-windows-common/src/activation.rs
 
 *다음 실측: ① 32-bit ListDLLs/Process Explorer 로 카톡의 SysWOW64\imm32.dll·msctf.dll
 로드 직접확인 ② UNIM TSF TIP/.ime 에 로드 로그 심어 카톡 포커스 시 생성 여부 ③ ReactOS

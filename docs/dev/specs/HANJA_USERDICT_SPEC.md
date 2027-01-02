@@ -7,7 +7,7 @@
 > - 상태: **초안 v1.0 (2026-11-16) — 기현님 승인 대기.** 0.4.5 에 싣는다(릴리스 보류 중).
 > - 짝 문서: 구현 계획 [`docs/dev/architecture/hanja-userdict-plan.md`](../architecture/hanja-userdict-plan.md)
 > - 지키는 규격: [`HANJA_WORD_SPEC.md`](HANJA_WORD_SPEC.md)(대상 규칙·§2.8 로그), [`POPUP_SPEC.md`](POPUP_SPEC.md)(**무변경** — 팝업 모양·키·시그니처 그대로)
-> - 본보기: AutoTypeFix 역방향 사용자 사전(`crates/unim/src/typefix_userdict.rs`) — 파일·경로·CLI·설정 페이지 패턴을 그대로 따르되, 아래 §8 의 데이터 보호 규칙은 더 엄격하게 한다.
+> - 본보기: AutoTypeFix 역방향 사용자 사전(`crates/core/unim/src/typefix_userdict.rs`) — 파일·경로·CLI·설정 페이지 패턴을 그대로 따르되, 아래 §8 의 데이터 보호 규칙은 더 엄격하게 한다.
 
 ---
 
@@ -16,12 +16,12 @@
 | # | 결정 | 근거 |
 |---|---|---|
 | D1 | 파일 `<config_dir>/unim/hanja-userdict.json`, JSON(0.6 전에는 YAML — 처음 읽을 때 한 번 옮긴다), `version: 1` | ATF 사전과 같은 위치·형식(`paths::config_dir()` — Windows `%APPDATA%\unim\`, TSF 샌드박스는 `UNIM_CONFIG_DIR` 로 자동 해결) |
-| D2 | 사용자 층은 **코어(`crates/unim/src/hanja/user_dict.rs`)의 프로세스 전역 캐시**로 두고, 엔진이 **한자키를 누를 때마다 1회 `stat`** 해 바뀌었으면 다시 읽는다 | 데몬·TSF·IMM32·capi 가 모두 `InputEngine` 을 쓰므로 호스트별 배선 0. ATF 처럼 데몬 워커가 들고 있으면 TSF 를 따로 배선해야 한다. 한자키는 드물어 throttle 불필요 → "다음 한자키부터 적용" 이 정확히 성립 |
+| D2 | 사용자 층은 **코어(`crates/core/unim/src/hanja/user_dict.rs`)의 프로세스 전역 캐시**로 두고, 엔진이 **한자키를 누를 때마다 1회 `stat`** 해 바뀌었으면 다시 읽는다 | 데몬·TSF·IMM32·capi 가 모두 `InputEngine` 을 쓰므로 호스트별 배선 0. ATF 처럼 데몬 워커가 들고 있으면 TSF 를 따로 배선해야 한다. 한자키는 드물어 throttle 불필요 → "다음 한자키부터 적용" 이 정확히 성립 |
 | D3 | 내장 사전(`OnceLock<Arc<HanjaDictionary>>`)은 **그대로 불변·공유**. 조회는 엔진 헬퍼 `hanja_search`/`hanja_contains` 가 두 층을 합친다 | 메모리(내장 ~100MB) 재파싱 없음 |
 | D4 | 후보 순서 = **즐겨찾기(기존 stable sort) → 사용자 항목(파일 순) → 내장(사전 순)**. 같은 한자는 1번만, 사용자 위치에 | 등록 의도 존중. 즐겨찾기 동작 무변경 |
 | D5 | 데몬 D-Bus·config 키 **추가 없음** | CLI·설정앱은 파일을 직접 고치고 엔진이 mtime 으로 감지(ATF 와 같음). 빈 파일 = 꺼짐이라 토글 불필요 → Config 3지점 싱크 대상 아님 |
 | D6 | CLI 는 기존 사전 그룹에 맞춰 **`unim-cli dict hanja …`** | `dict user-dict`·`dict blacklist` 와 같은 자리 |
-| D7 | 설정 페이지: **GTK(`unim-settings-gtk`, 0.5.0 에서 제거)·Slint(`unim-settings`, Linux+Windows)** 두 곳 | Win32 대체 대화상자(`crates/unim-tsf/src/settings_dialog.rs`)는 `unim-settings.exe` 가 없을 때만 뜨는 폴백이라 제외. GNOME 확장 prefs 는 단축키 전용이라 제외 |
+| D7 | 설정 페이지: **GTK(`unim-settings-gtk`, 0.5.0 에서 제거)·Slint(`unim-settings`, Linux+Windows)** 두 곳 | Win32 대체 대화상자(`crates/windows/unim-tsf/src/settings_dialog.rs`)는 `unim-settings.exe` 가 없을 때만 뜨는 폴백이라 제외. GNOME 확장 prefs 는 단축키 전용이라 제외 |
 | D8 | 읽을 수 없는 파일은 **절대 덮어쓰지 않는다** | 정보 유실 방지(ATF 로더는 파싱 실패 시 빈 사전으로 돌아가 다음 저장에서 원본을 지운다 — 같은 실수 금지) |
 | D9 | 자동 학습 없음. 내장 사전과 같은 `(한글, 한자)` 도 등록 허용(맨 앞으로 + 뜻 덮어쓰기 효과) | 내장 사전은 버전마다 바뀌므로 검증을 내장 사전에 묶지 않는다. 설정앱이 100MB 내장 사전을 띄우지 않아도 된다 |
 
@@ -126,7 +126,7 @@ entries:
 
 - 파일 직접 R/W(데몬 경유 아님), 쓰기마다 **디스크에서 다시 읽고 → 고치고 → 원자적 저장**.
 - 종료 코드: 성공 0, 하나라도 실패 1. `dict` 서브커맨드 없음 안내(`dict_no_subcommand_hint`)에 `hanja` 추가.
-- 메시지(ko 기준, en 짝 필수 — `crates/unim-cli/locales/{ko,en}.yml`, 키 접두 `hanja_dict_*`, 도움말 `help_hd_*`):
+- 메시지(ko 기준, en 짝 필수 — `crates/apps/unim-cli/locales/{ko,en}.yml`, 키 접두 `hanja_dict_*`, 도움말 `help_hd_*`):
 
 | 상황 | 메시지 |
 |---|---|
@@ -191,8 +191,8 @@ entries:
 
 ## 9. 시험
 
-- **코어 단위**(`crates/unim/src/hanja/user_dict.rs`): 검증 표 §2 전 항목(경계: 18/19자, 호환·확장 B 한자 통과, 자모·라틴·〇 거부, 뜻 60/61자·줄바꿈), 쌍 중복·다중 한자, add/remove(쌍·전부)/update(위치·`added_at` 유지), YAML 왕복, 없는 파일, 깨진 파일(엔진 빈 층·쓰기 거부·보관), version 2 쓰기 거부, 무효 항목 보존 저장, 병합 순서·중복 제거·뜻 규칙, 캐시 서명 변경·삭제 감지.
-- **엔진**(새 `crates/unim/src/input_engine/tests_hanja_userdict.rs`, 사용자 층 고정 주입): 단음절 맨 앞, ①(음절·단어 모드)·축소, ② 사용자 단어만, ③ 후보 포함·순서 규칙 무변경, ③ 재타, **★ 토글 뒤 사용자 항목 유지**, 뜻(사용자/내장 원본/합성), 팝업 중 파일 변경 무시·다음 한자키 반영.
+- **코어 단위**(`crates/core/unim/src/hanja/user_dict.rs`): 검증 표 §2 전 항목(경계: 18/19자, 호환·확장 B 한자 통과, 자모·라틴·〇 거부, 뜻 60/61자·줄바꿈), 쌍 중복·다중 한자, add/remove(쌍·전부)/update(위치·`added_at` 유지), YAML 왕복, 없는 파일, 깨진 파일(엔진 빈 층·쓰기 거부·보관), version 2 쓰기 거부, 무효 항목 보존 저장, 병합 순서·중복 제거·뜻 규칙, 캐시 서명 변경·삭제 감지.
+- **엔진**(새 `crates/core/unim/src/input_engine/tests_hanja_userdict.rs`, 사용자 층 고정 주입): 단음절 맨 앞, ①(음절·단어 모드)·축소, ② 사용자 단어만, ③ 후보 포함·순서 규칙 무변경, ③ 재타, **★ 토글 뒤 사용자 항목 유지**, 뜻(사용자/내장 원본/합성), 팝업 중 파일 변경 무시·다음 한자키 반영.
 - **무회귀**: 사용자 파일이 없을 때 기존 한자 시험 전부(`tests_hanja_word` 60건 등) 무수정 통과. 단위 시험은 실제 `~/.config` 를 읽지 않는다(`cfg(test)` 기본 빈 층).
 - **CLI**: `UNIM_CONFIG_DIR=<임시>` 로 명령별 성공·실패·종료 코드.
 - **수동(실기)**: 데몬 실행 중 `unim-cli dict hanja add 서기현 徐基鉉` → gedit 에서 `서기현`+한자키(①), 커서를 단어 안에(③), 선택(②) → 첫 후보 徐基鉉. 설정앱에서 고치기·지우기 → 다음 한자키 반영. 로그에 평문 없음.

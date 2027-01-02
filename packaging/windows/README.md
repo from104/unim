@@ -74,7 +74,7 @@ OS 가 TIP 메타데이터를 읽는 표준 위치를 채운다. 사용자 프�
 
 ### (B) DllRegisterServer (wxs `SelfRegCost="1"`)
 
-`SelfRegCost` 가 `SelfReg` 테이블을 만들어 MSI 가 `InstallFinalize` 직전에 `DllRegisterServer` 를 호출. 이는 [`crates/unim-tsf/src/register.rs::register_server()`](../../crates/unim-tsf/src/register.rs) 가 실행돼 다음 COM API 를 호출:
+`SelfRegCost` 가 `SelfReg` 테이블을 만들어 MSI 가 `InstallFinalize` 직전에 `DllRegisterServer` 를 호출. 이는 [`crates/windows/unim-tsf/src/register.rs::register_server()`](../../crates/windows/unim-tsf/src/register.rs) 가 실행돼 다음 COM API 를 호출:
 
 - `ITfInputProcessorProfiles::Register(&UNIM_CLSID)`
 - `ITfInputProcessorProfiles::AddLanguageProfile(0x0412, …)`
@@ -101,17 +101,17 @@ register-tsf.bat   :: 관리자 권한, regsvr32 로 DllRegisterServer 재호출
 
 | 항목 | 값 | 정의 위치 |
 |---|---|---|
-| `UNIM_CLSID` | `{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}` | `crates/unim-tsf/src/globals.rs` |
-| `UNIM_PROFILE_GUID` | `{B2C3D4E5-F6A7-8901-BCDE-F12345678901}` | `crates/unim-tsf/src/globals.rs` |
-| `UNIM_DISPLAY_ATTR_INPUT` | `{C3D4E5F6-A7B8-9012-CDEF-123456789012}` | `crates/unim-tsf/src/globals.rs` |
-| `UNIM_DISPLAY_ATTR_CONVERTED` | `{D4E5F6A7-B8C9-0123-DEF0-234567890123}` | `crates/unim-tsf/src/globals.rs` |
-| `UNIM_LANGBAR_ITEM_GUID` | `{E5F6A7B8-C9D0-1234-EF01-345678901234}` | `crates/unim-tsf/src/globals.rs` |
-| LangID | `0x0412` (Korean) | `crates/unim-tsf/src/globals.rs` |
+| `UNIM_CLSID` | `{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}` | `crates/windows/unim-tsf/src/globals.rs` |
+| `UNIM_PROFILE_GUID` | `{B2C3D4E5-F6A7-8901-BCDE-F12345678901}` | `crates/windows/unim-tsf/src/globals.rs` |
+| `UNIM_DISPLAY_ATTR_INPUT` | `{C3D4E5F6-A7B8-9012-CDEF-123456789012}` | `crates/windows/unim-tsf/src/globals.rs` |
+| `UNIM_DISPLAY_ATTR_CONVERTED` | `{D4E5F6A7-B8C9-0123-DEF0-234567890123}` | `crates/windows/unim-tsf/src/globals.rs` |
+| `UNIM_LANGBAR_ITEM_GUID` | `{E5F6A7B8-C9D0-1234-EF01-345678901234}` | `crates/windows/unim-tsf/src/globals.rs` |
+| LangID | `0x0412` (Korean) | `crates/windows/unim-tsf/src/globals.rs` |
 | UpgradeCode (MSI) | `{4F1A2B3C-5D6E-7F80-9A1B-2C3D4E5F6A7B}` | `packaging/windows/wix/unim.wxs` (Product 속성) |
 
 **변경 시 절차**:
 
-1. `crates/unim-tsf/src/globals.rs` 수정.
+1. `crates/windows/unim-tsf/src/globals.rs` 수정.
 2. `bash packaging/windows/wix/gen-guids.sh` 실행 → `packaging/windows/wix/generated/guids.wxi` 갱신.
 3. 두 파일 모두 커밋. CI 는 `git diff --exit-code packaging/windows/wix/generated/` 로 드리프트 검사.
 
