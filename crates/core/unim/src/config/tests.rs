@@ -887,3 +887,45 @@ fn legacy_config_yaml_migrates_to_json_with_same_values() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn only_what_the_window_changed_lands_on_the_newer_file() {
+    let mut base = Config::default();
+    base.engine.toggle_keys = vec!["F2".into(), "Hangul".into()];
+    let mut disk = base.clone();
+    disk.engine.korean.layout = "ko_3bul_390".into();
+    disk.engine.auto_typefix.enabled = !base.engine.auto_typefix.enabled;
+    disk.engine.voice.keywords = vec!["낱말".into()];
+    let mut window = base.clone();
+    window.engine.ignore_key_repeat = !base.engine.ignore_key_repeat;
+    window.engine.toggle_keys = vec!["Hangul".into()];
+    window.engine.korean.active_rule_sets = Some(vec!["a".into()]);
+
+    let merged = window.merged_onto(&base, &disk).unwrap();
+    let mut expected = disk.clone();
+    expected.engine.ignore_key_repeat = window.engine.ignore_key_repeat;
+    expected.engine.toggle_keys.clone_from(&window.engine.toggle_keys);
+    expected.engine.korean.active_rule_sets = Some(vec!["a".into()]);
+    let json = |c: &Config| serde_json::to_value(c).unwrap();
+    assert_eq!(json(&merged), json(&expected));
+
+    // 창이 비운 값은 지우고, 창에서 아무것도 바꾸지 않았으면 디스크 그대로다.
+    let cleared = base.merged_onto(&window, &merged).unwrap();
+    assert!(cleared.engine.korean.active_rule_sets.is_none());
+    assert_eq!(json(&base.merged_onto(&base, &disk).unwrap()), json(&disk));
+
+    // 창이 맵을 비워도 그사이 다른 프로그램이 더한 항목은 남는다.
+    let sets = |c: &mut Config, name: &str| c.engine.korean.layout_rule_sets.insert(name.into(), vec!["a".into()]);
+    let mut full = Config::default();
+    sets(&mut full, "old");
+    let mut newer = full.clone();
+    sets(&mut newer, "new");
+    let merged = Config::default().merged_onto(&full, &newer).unwrap();
+    assert_eq!(merged.engine.korean.layout_rule_sets.keys().collect::<Vec<_>>(), ["new"]);
+
+    // 값이 객체인 항목을 지우면 빈 껍데기를 남기지 않는다.
+    let doc = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+    let mut target = doc(r#"{"m":{"m1":{"x":1},"m2":{"x":1}}}"#);
+    super::overlay_changes(&doc(r#"{"m":{"m1":{"x":1}}}"#), &doc("{}"), &mut target);
+    assert_eq!(target, doc(r#"{"m":{"m2":{"x":1}}}"#));
+}

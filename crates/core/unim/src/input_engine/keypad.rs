@@ -275,17 +275,22 @@ impl InputEngine {
     ///
     /// 이 누름이 글을 확정했으면(후보 팝업을 닫으며 원래 글을 되돌린 경우) 지울 글자는 아직 앱에
     /// 가지 않은 그 글의 끝이다. 신호는 확정문과 함께 보낼 수 없으므로 여기서 떼어 낸다.
-    pub(super) fn keypad_backspace_signal(&mut self, before_len: usize) -> InputResult {
-        if self.commit_buffer.len() > before_len {
-            self.commit_buffer.pop();
-            return if self.commit_buffer.is_empty() {
-                InputResult::preedit_updated()
-            } else {
-                InputResult::committed()
-            };
-        }
+    pub(super) fn keypad_backspace_signal(&mut self) -> InputResult {
         self.keypad.pending_backspace = true;
         InputResult::consumed()
+    }
+
+    /// 이 키가 확정한 글(아직 앱에 가지 않았다)의 끝 글자를 지운다. 확정한 것이 없으면 `None`.
+    pub(super) fn erase_restored_text(&mut self, before_len: usize) -> Option<InputResult> {
+        if self.commit_buffer.len() <= before_len {
+            return None;
+        }
+        self.commit_buffer.pop();
+        Some(if self.commit_buffer.is_empty() {
+            InputResult::preedit_updated()
+        } else {
+            InputResult::committed()
+        })
     }
 
     pub(super) fn clear_keypad_signal(&mut self) {

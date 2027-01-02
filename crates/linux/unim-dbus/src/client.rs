@@ -29,6 +29,9 @@ pub trait InputMethod {
     /// 전체 설정을 JSON 문자열로 조회 (`ConfigChangedJson` signal과 동일 직렬화)
     fn get_config_json(&self) -> Result<String>;
 
+    /// 이미 저장한 설정 파일을 다시 읽고 `ConfigChangedJson` 으로 알리게 한다
+    fn reload_config(&self) -> Result<()>;
+
     /// 전체 설정을 JSON 문자열로 수신하여 저장·반영·브로드캐스트
     fn set_config_json(&self, json: &str) -> Result<()>;
 

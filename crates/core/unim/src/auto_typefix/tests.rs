@@ -435,3 +435,64 @@ fn test_reverse_short_word_waits_only_inside_a_word() {
     std::thread::sleep(std::time::Duration::from_millis(60));
     assert!(us(&mut buf));
 }
+
+/// 엔진으로 치고, 교정이 나면 Windows 처럼 코어가 준 수만큼 지운 문서를 돌려준다. `,` 는 쉬기다.
+fn rules_document(keys: &str, word_mode: bool) -> (String, bool) {
+    let mut config = crate::config::Config::default();
+    config.engine.auto_typefix.method = crate::config::AtfMethod::Rules;
+    config.engine.auto_typefix.reverse_time_window_ms = 400;
+    config.engine.korean.layout = "ko_2bulstd".into();
+    let mut engine = crate::input_engine::InputEngine::new(&config);
+    engine.set_word_mode(word_mode);
+    engine.set_input_category(InputCategory::Korean);
+    let mut buf = KeystrokeBuffer::new();
+    let mut doc = String::new();
+    for c in keys.chars() {
+        if c == ',' {
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            continue;
+        }
+        let key = KeyCode::from_name(&c.to_uppercase().to_string());
+        let r = engine.press_key(key, ModifierState::default(), &config);
+        buf.push(key, ModifierState::default());
+        if r.commit_changed {
+            buf.update_on_commit(engine.commit_str());
+            doc.push_str(engine.commit_str());
+            engine.clear_commit();
+        }
+        if r.preedit_changed {
+            buf.update_on_preedit(engine.preedit_str());
+        }
+        buf.word_mode = word_mode;
+        let fix = super::check(&mut buf, &config, InputCategory::Korean, false, &empty_bl(), &EmptyUserDict).into_fix();
+        if let Some(fix) = fix {
+            if !fix.replace_composition {
+                for _ in 0..fix.delete_chars - u32::from(fix.clear_preedit) {
+                    doc.pop();
+                }
+            }
+            return (doc + &fix.commit_text, true);
+        }
+    }
+    (doc + engine.preedit_str(), false)
+}
+
+#[test]
+fn rules_fix_after_a_pause_keeps_the_text_before_it() {
+    // 쉬지 않은 낱말
+    assert_eq!(rules_document("pro", false), ("pro".into(), true));
+    // 쉬기 전 글이 조합으로 남아 있다가 새 낱말의 첫 글쇠에 확정된다.
+    assert_eq!(rules_document("ab,pro", false), ("뮤pro".into(), true));
+    // 쉬기 전에 이미 확정된 글도 있다.
+    assert_eq!(rules_document("rkskek,pro", false), ("가나다pro".into(), true));
+}
+
+#[test]
+fn rules_do_not_fix_a_word_that_joined_the_text_before_it() {
+    // 첫 글쇠가 앞 글자의 받침이 되면 낱말만 떼어 지울 수 없다.
+    let (doc, fixed) = rules_document("rk,str", false);
+    assert!(!fixed && doc.starts_with('간'), "{doc}");
+    // 단어 모드의 조합은 한 덩어리라 앞 글까지 바뀐다.
+    let (doc, fixed) = rules_document("ab,pro", true);
+    assert!(!fixed && doc.starts_with('뮤'), "{doc}");
+}

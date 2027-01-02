@@ -653,7 +653,10 @@ impl KeyDown<'_> {
                 self.atf_state
                     .note_passthrough(k.keycode, k.modifiers, crate::caret_guard::key_stamp());
             }
-            // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
+            // 되돌릴 글이 없는 팝업(이모지·선택 영역 한자)은 닫히기만 하고 여기로 온다.
+            if self.popup.is_active() {
+                drain_popup_actions(self.engine, self.popup, None);
+            }
             return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
         }
 

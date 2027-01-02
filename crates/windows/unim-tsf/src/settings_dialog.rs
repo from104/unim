@@ -269,20 +269,6 @@ struct RuleSetEntry {
     hwnd: HWND,
 }
 
-/// ATF 켜기·순방향·역방향 세 체크박스의 기준값(`DlgState::atf_baseline` 참고).
-#[derive(Clone, Copy)]
-struct AtfBaseline {
-    enabled: bool,
-    forward: bool,
-    reverse: bool,
-}
-
-impl AtfBaseline {
-    fn of(atf: &unim::config::AutoTypeFixConfig) -> Self {
-        Self { enabled: atf.enabled, forward: atf.forward, reverse: atf.reverse }
-    }
-}
-
 /// `GWLP_USERDATA` 로 HWND 에 붙어 다니는 상태.
 struct DlgState {
     config: Config,
@@ -310,11 +296,9 @@ struct DlgState {
     blacklist: Blacklist,
     /// 사용자 사전 데이터 (별도 yaml, config 와 독립)
     userdict: UserDictionary,
-    /// M-09: 다이얼로그가 마지막으로 열리거나 저장했을 때의 ATF 3플래그.
-    /// 이 값과 체크박스 현재 상태가 같으면 "사용자가 이 다이얼로그에서 건드리지
-    /// 않았다"는 뜻이므로, 저장 시 재로드한 디스크 값(ATF 토글 핫키가 남겼을 수
-    /// 있는 값)을 그대로 살린다. 다르면 사용자가 명시적으로 바꾼 것이므로 그 값을 쓴다.
-    atf_baseline: AtfBaseline,
+    /// 창을 열었을 때나 마지막으로 저장했을 때 화면이 보이던 설정. 지금 화면과 다른 항목만
+    /// 사용자가 바꾼 것으로 보고 저장한다([`try_save`]).
+    base: Config,
     /// 처리 중인 `WM_COMMAND` 깊이. 0 이 아니면 그 프레임이 이 상태를 쥐고 있으므로 파괴를
     /// 미룬다 — 명령 안의 `MessageBoxW` 중첩 루프가 대기 중인 `WM_CLOSE` 를 처리하는 경우.
     cmd_depth: u32,
@@ -1403,6 +1387,11 @@ unsafe fn build_all_controls(hwnd: HWND, state: &mut DlgState) { unsafe {
     create_button(hwnd, "확인",   ID_BTN_OK,     DLG_W - 3 * 88 - 8, btn_y, 80, 28);
     create_button(hwnd, "취소",   ID_BTN_CANCEL, DLG_W - 2 * 88 - 8, btn_y, 80, 28);
     create_button(hwnd, "적용",   ID_BTN_APPLY,  DLG_W - 88 - 8, btn_y, 80, 28);
+
+    // 화면이 보일 수 없는 값(목록에 없는 자판 등)은 읽어 들이기만 해도 바뀐다. 사용자가 바꾼 것으로
+    // 보지 않게, 손대지 않은 화면을 한 번 읽은 것을 기준으로 삼는다.
+    collect_all(state);
+    state.base = state.config.clone();
 }}
 
 // ─── 탭 페이지 전환 ─────────────────────────────────────────────────────────
@@ -1615,51 +1604,34 @@ unsafe fn collect_all(state: &mut DlgState) { unsafe {
 
 // ─── 저장 시도 ───────────────────────────────────────────────────────────────
 
-// M-09: 다이얼로그는 열릴 때 config 스냅샷 하나를 들고 있다가 [확인]/[적용] 시
-// 그 스냅샷을 통째로 되쓴다. 그런데 다이얼로그가 열려 있는 동안 ATF 토글 핫키
-// (text_service.rs OnKeyDown)가 config.json 에 enabled/forward/reverse 를 직접
-// 저장할 수 있다 — 스냅샷을 그대로 되쓰면 그 변경이 사라진다.
-// 해법: 저장 직전 디스크를 재로드하고, 다이얼로그를 연 뒤 사용자가 실제로 건드리지
-// 않은 플래그(체크박스 값 == 베이스라인)만 재로드한 디스크 값으로 되살린다.
-// 사용자가 이 다이얼로그에서 직접 바꾼 플래그는 사용자 입력이 우선한다.
+// 창이 열려 있는 동안 다른 프로그램(설정 앱·CLI·ATF 토글 단축키)이 설정을 바꿀 수 있다.
+// 창을 연 뒤 사용자가 실제로 바꾼 항목만 디스크의 최신 설정에 얹어 저장한다.
 unsafe fn try_save(hwnd: HWND, state: &mut DlgState) { unsafe {
-    let fresh = Config::load_from_default_path();
-    // 지금 디스크를 읽지 못했으면 fresh 는 기본값이다. 섞지 않고, 저장도 fresh 쪽의
-    // 거부 오류로 끝내 아래 안내 창을 띄운다. 창이 기본값으로 열렸던 경우
-    // (state.config.load_failed)도 저장이 거부되며, 창을 다시 열어야 풀린다.
-    let saved = if fresh.load_failed {
-        fresh.save_to_default_path()
-    } else {
-        let atf = &mut state.config.engine.auto_typefix;
-        if atf.enabled == state.atf_baseline.enabled {
-            atf.enabled = fresh.engine.auto_typefix.enabled;
+    let saved = state.config.save_changes_since(&state.base, std::time::Duration::from_secs(2));
+
+    let saved = match saved {
+        Ok(saved) => saved,
+        Err(e) => {
+            let msg = format!("설정 저장 실패:\n{e}");
+            let msg_w = to_wide_nul(&msg);
+            let title_w = to_wide_nul("UNIM 설정");
+            MessageBoxW(
+                Some(hwnd),
+                PCWSTR(msg_w.as_ptr()),
+                PCWSTR(title_w.as_ptr()),
+                MB_OK | MB_ICONERROR,
+            );
+            return;
         }
-        if atf.forward == state.atf_baseline.forward {
-            atf.forward = fresh.engine.auto_typefix.forward;
-        }
-        if atf.reverse == state.atf_baseline.reverse {
-            atf.reverse = fresh.engine.auto_typefix.reverse;
-        }
-        state.config.save_to_default_path()
     };
 
-    if let Err(e) = saved {
-        let msg = format!("설정 저장 실패:\n{e}");
-        let msg_w = to_wide_nul(&msg);
-        let title_w = to_wide_nul("UNIM 설정");
-        MessageBoxW(
-            Some(hwnd),
-            PCWSTR(msg_w.as_ptr()),
-            PCWSTR(title_w.as_ptr()),
-            MB_OK | MB_ICONERROR,
-        );
-        return;
-    }
-
-    // 새 베이스라인 확정 + 체크박스를 병합 결과와 동기화(핫키가 값을 바꿨다면
-    // 사용자에게도 보여야 다음 [적용]에서 다시 "미변경"으로 정확히 인식된다).
-    state.atf_baseline = AtfBaseline::of(&state.config.engine.auto_typefix);
-    let AtfBaseline { enabled, forward, reverse } = state.atf_baseline;
+    // 토글 단축키로 바뀔 수 있는 세 체크박스는 저장된 값으로 맞춰 보인다. 나머지는 화면 값이 새 기준이다.
+    // 디스크 값을 기준으로 삼으면 화면에 남은 옛 값이 다음 [적용]에서 바꾼 것으로 보여 디스크를 덮는다.
+    let fix = &saved.engine.auto_typefix;
+    let (enabled, forward, reverse) = (fix.enabled, fix.forward, fix.reverse);
+    let shown = &mut state.config.engine.auto_typefix;
+    (shown.enabled, shown.forward, shown.reverse) = (enabled, forward, reverse);
+    state.base = state.config.clone();
     let pg = state.hwnd_page_typefix;
     if let Some(h) = get_ctrl(pg, ID_CHK_ATF_ENABLED) {
         set_checkbox_checked(h, enabled);
@@ -2070,12 +2042,12 @@ pub fn show_settings_dialog(hwnd_parent: HWND) {
                 Blacklist::default_path(),
             );
         }
-        let atf_baseline = AtfBaseline::of(&config.engine.auto_typefix);
 
         let state = Box::new(DlgState {
             cmd_depth: 0,
             close_pending: false,
             closing: false,
+            base: config.clone(),
             config,
             parent: hwnd_parent,
             hwnd_tab: HWND::default(),
@@ -2089,7 +2061,6 @@ pub fn show_settings_dialog(hwnd_parent: HWND) {
             chord_slider_y: 0,
             blacklist,
             userdict,
-            atf_baseline,
         });
         let state_ptr = Box::into_raw(state);
 

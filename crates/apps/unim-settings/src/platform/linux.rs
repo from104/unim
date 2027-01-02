@@ -3,7 +3,7 @@
 //! B2(Linux 실동작) 단계에서 로케일 판정·flock 싱글턴·DBus 저장 통지를 실구현한다.
 //! 저장 통지는 기존 GTK 설정창의 `save_and_notify` 와 **동일
 //! 메커니즘**: 파일 선저장은 호출부(main.rs `persist_config`) 책임이고, 여기서는
-//! `DBus` `SetConfigJson` fire-and-forget 만 담당한다.
+//! `DBus` `ReloadConfig` fire-and-forget 만 담당한다.
 //! 마법사 seen 버전은 XDG state 파일(`~/.local/state/unim/wizard-seen-version`)에
 //! 저장한다(B4). `dirs` 는 이 크레이트의 직접 의존이 아니라(코어 `unim` 의 전이
 //! 의존) 여기서 `dirs::state_dir()`→`data_dir()` 의 XDG 규칙만 재현하며, 코어
@@ -64,11 +64,11 @@ pub fn acquire_singleton_or_foreground() -> bool {
     }
 }
 
-/// 저장 후 데몬 통지 — GTK `save_and_notify` 와 동일하게 `DBus` `SetConfigJson` 을
-/// fire-and-forget 로 보낸다(데몬이 저장 + `ConfigChangedJson` 브로드캐스트).
+/// 저장 후 데몬 통지 — `DBus` `ReloadConfig` 를 fire-and-forget 로 보낸다(데몬이 파일을 다시 읽고
+/// `ConfigChangedJson` 브로드캐스트).
 /// 파일 선저장은 호출부(`persist_config`)의 책임이며, 데몬이 없어도 파일은 남는다.
 pub fn notify_config_saved(cfg: &Config, label: &str) {
-    unim_gui_common::settings_dbus::save_config_via_dbus(cfg, label);
+    unim_gui_common::settings_dbus::notify_config_saved_via_dbus(cfg, label);
 }
 
 // ── 오프라인 사용자 매뉴얼(HTML) ──

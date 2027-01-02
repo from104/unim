@@ -493,26 +493,47 @@ impl UnimTextService_Impl {
         // press_key 가 매칭한 ATF 토글을 여기서 소비해 config 반전·persist·비프한다.
         // InputResult(repr(C) ABI)를 건드리지 않는 out-of-band 채널(take_atf_toggle).
         // enabled/forward/reverse 플래그는 key_handler 가 매 키 config 에서 직접 읽으므로
-        // (엔진 캐시 아님) in-memory 반전만으로 즉시 효력이 난다. save_to_default_path 는
-        // 영속화 + 타 앱(maybe_reload_config mtime 폴링) 자동 전파용이며, 저장 직후
-        // config_mtime 스냅샷을 갱신해 다음 키에서 '자기 저장'이 스퓨리어스 엔진 재생성
-        // (조합 flush + 6.76MB 한자사전 재파싱)을 유발하지 않게 한다(리스크 2 대응).
+        // (엔진 캐시 아님) in-memory 반전만으로 즉시 효력이 난다. 저장은 영속화 + 타 앱
+        // (maybe_reload_config mtime 폴링) 자동 전파용이며, 저장 직후 config_mtime 스냅샷을
+        // 갱신해 다음 키에서 '자기 저장'이 스퓨리어스 엔진 재생성(조합 flush + 6.76MB
+        // 한자사전 재파싱)을 유발하지 않게 한다(리스크 2 대응).
+        //
+        // 이 앱의 config 는 다른 프로그램이 그사이 저장한 값을 아직 모를 수 있다. 통째로 쓰지 않고
+        // 잠근 채 디스크의 최신 값에서 이 플래그만 뒤집는다. 글쇠를 오래 붙들지 않게 잠깐만 기다리고,
+        // 못 잡으면 잠그지 않고 저장한다.
         let kind = engine.take_atf_toggle()?;
-        let atf = &mut config.engine.auto_typefix;
-        let flag = match kind {
-            AtfToggleKind::Enabled => Some(&mut atf.enabled),
-            AtfToggleKind::Forward => Some(&mut atf.forward),
-            AtfToggleKind::Reverse => Some(&mut atf.reverse),
-            AtfToggleKind::Keypad => None,
+        let flag_of = |c: &mut Config, flip: Option<bool>| {
+            let atf = &mut c.engine.auto_typefix;
+            let flag = match kind {
+                AtfToggleKind::Enabled => &mut atf.enabled,
+                AtfToggleKind::Forward => &mut atf.forward,
+                AtfToggleKind::Reverse => &mut atf.reverse,
+                AtfToggleKind::Keypad => return None,
+            };
+            *flag = flip.unwrap_or(!*flag);
+            Some(*flag)
         };
-        let (now_on, saved) = if let Some(flag) = flag {
-            *flag = !*flag;
-            let on = *flag;
-            (on, config.save_to_default_path().map(|()| true))
+        let lock = Config::lock_default_file(std::time::Duration::from_millis(200));
+        if let Err(e) = &lock {
+            crate::register::dbg_log(&format!("설정 잠금 실패, 잠그지 않고 저장: {e:?}"));
+        }
+        let file_time = || {
+            Config::default_config_path()
+                .and_then(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+        };
+        let time_before = file_time();
+        let mut disk = Config::load_from_default_path();
+        // 이 앱이 아직 읽지 않은 변경 위에서 뒤집는다. 파일을 읽지 못했으면 이 앱의 값을 뒤집는다.
+        let flipped = if disk.load_failed { flag_of(config, None) } else { flag_of(&mut disk, None) };
+        let (now_on, saved) = if let Some(on) = flipped {
+            flag_of(&mut disk, Some(on));
+            flag_of(config, Some(on));
+            // 아직 읽지 않은 변경이 디스크에 있었으면 시각을 맞추지 않아, 다음 글쇠에서 다시 읽게 한다.
+            let known = time_before.is_some() && *self.config_mtime.lock().unwrap() == time_before;
+            (on, disk.save_to_default_path().map(|()| known))
         } else {
-            // 키패드 자판은 엔진 안에 들어 있어 다시 만들어야 듣는다. 디스크의 최신 값에 이것만 얹고
-            // 파일 시각은 맞춰 두지 않아, 다음 글쇠에서 설정과 엔진을 다시 읽게 한다.
-            let mut disk = Config::load_from_default_path();
+            // 키패드 자판은 엔진 안에 들어 있어 다시 만들어야 듣는다. 파일 시각은 맞춰 두지 않아,
+            // 다음 글쇠에서 설정과 엔진을 다시 읽게 한다.
             let on = disk.engine.toggle_keypad();
             let saved = disk.save_to_default_path().map(|()| false);
             // 이 글쇠가 방금 쓴 0.3초 간격 제한을 풀어, 바로 이어 친 글쇠부터 새 상태로 받는다.
@@ -523,15 +544,15 @@ impl UnimTextService_Impl {
             Ok(false) => {}
             Ok(true) => {
                 // 자기 저장 mtime 재감지 차단 → 다음 키 spurious rebuild 방지.
-                if let Some(path) = Config::default_config_path()
-                    && let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) {
-                        *self.config_mtime.lock().unwrap() = Some(mtime);
-                    }
+                if let Some(mtime) = file_time() {
+                    *self.config_mtime.lock().unwrap() = Some(mtime);
+                }
             }
             Err(e) => {
                 crate::register::dbg_log(&format!("ATF 토글 config 저장 실패: {e:?}"));
             }
         }
+        drop(lock);
         // 차등 비프 + 스크린리더 능동 통지 (toggle_announce_beep 설정 존중).
         if self.langbar_state.lock().unwrap().is_some() {
             crate::lang_bar::LangBarState::announce_atf_toggle(

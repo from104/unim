@@ -89,7 +89,7 @@ export class VoiceSettings {
                     this._onChanged();
                 }
             });
-        // 설정 앱(GTK·Slint)은 SetConfigJson → ConfigChangedJson(전체 config) 만 보낸다.
+        // 설정 앱(GTK·Slint)은 ReloadConfig → ConfigChangedJson(전체 config) 만 보낸다.
         this._jsonSigId = Gio.DBus.session.signal_subscribe(
             IM_NAME, IM_IFACE, 'ConfigChangedJson', IM_PATH, null, Gio.DBusSignalFlags.NONE,
             (_c, _s, _p, _i, _sig, params) => {

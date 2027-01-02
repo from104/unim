@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Voice input (Linux): the small voice bar appeared even when the voice package (`unim-voice`) was not installed
 - The daemon's `GetConfig` and `GetConfigJson` returned the old value right after you turned numeric keypad input or AutoTypeFix on or off with a shortcut, or changed a setting with `unim-cli`
 - Ahnmatae keyboard guide: the order for tense consonants, the places of the double quotes and typography symbols, and the relation between moachigi and bidirectional combining did not match the actual behavior
+- Settings app: if you deleted a suppressed word, a user dictionary word, a Hanja user dictionary entry or a text snippet and pressed [Undo], the deleted content was lost when the file could not be written. [Undo] now comes back so you can press it again
+- Settings app: [Undo] could disappear as soon as it appeared after you deleted a text snippet
+- English input on the numeric keypad: typing an abbreviation and `..`, then pressing `0` (space), did not expand the snippet
+- Settings: when the settings app, `unim-cli`, the input method and the voice bar saved at the same moment, one of the changes was lost
+- Windows: pressing the AutoTypeFix shortcut right after another program changed the settings, or saving from the fallback settings window inside the input method, put the changed settings back to their old values
+- Windows: Backspace in the special character popup did not close it, and the initial consonant that was not deleted got mixed in before the next letter
+- AutoTypeFix: with rule-based correction, if you typed Korean, paused for more than 5 seconds and then typed an English word without a space, the text from before the pause was deleted too. Now only that word is corrected, and it is left alone if its first key joined the previous syllable as a final consonant
 
 ## [0.5.3] 2027-01-01
 

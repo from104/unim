@@ -79,6 +79,19 @@ impl HangulInputContext {
         done
     }
 
+    /// 치는 중인 영문 숫자패드 글자가 빈칸인가.
+    #[must_use]
+    pub fn latin_is_space(&self) -> bool {
+        self.latin.as_ref().is_some_and(|tap| tap.ch() == ' ')
+    }
+
+    /// 치는 중인 영문 글자를 확정하지 않고 버린다.
+    pub fn latin_drop(&mut self) {
+        if self.latin.take().is_some() {
+            self.preedit.clear();
+        }
+    }
+
     fn latin_sync(&mut self) {
         if let Some(tap) = &self.latin {
             self.preedit = tap.ch().to_string();
@@ -99,8 +112,8 @@ impl HangulInputContext {
 
     pub(super) fn pad_backspace(&mut self) -> bool {
         // 영문은 거듭 누르기를 한 번씩 되돌리지 않고 글자를 지운다(휴대폰과 같다).
-        if self.latin.take().is_some() {
-            self.preedit.clear();
+        if self.latin.is_some() {
+            self.latin_drop();
             return true;
         }
         let done = self.pad_composing() && self.pad.as_mut().is_some_and(KeypadComposer::backspace);

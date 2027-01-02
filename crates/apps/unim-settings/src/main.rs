@@ -120,68 +120,92 @@ fn wire_undo(
         let ui = ui_weak.unwrap();
         let tr = ui.global::<Tr>();
         ui.set_toast_visible(false);
-        let snapshot = delete_snapshot.borrow_mut().take();
-        match snapshot {
-            Some(DeleteSnapshot::AtfDefaults(snap)) => {
+        let Some(snapshot) = delete_snapshot.borrow_mut().take() else { return };
+        // 되돌리지 못했으면 그 내용을 돌려받는다.
+        let kept = match snapshot {
+            DeleteSnapshot::AtfDefaults(snap) => {
                 let mut cfg = config.borrow_mut();
                 let prev = std::mem::replace(&mut cfg.engine.auto_typefix, snap);
                 push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
                 if persist_and_report(&ui, &cfg, "undo_atf_defaults", tr.get_atf_undone())
                     == SaveOutcome::Failed
                 {
-                    // 되돌릴 값을 잃지 않게 스냅샷을 다시 넣고 토스트를 다시 띄운다.
                     let snap = std::mem::replace(&mut cfg.engine.auto_typefix, prev);
                     push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
-                    *delete_snapshot.borrow_mut() = Some(DeleteSnapshot::AtfDefaults(snap));
-                    atf_page::show_undo_toast(&ui, tr.get_atf_restored());
+                    Some(DeleteSnapshot::AtfDefaults(snap))
+                } else {
+                    None
                 }
             }
-            Some(DeleteSnapshot::Blacklist(snap)) => {
-                let mut bl = blacklist.borrow_mut();
-                if bl_commit(&ui, &mut bl, snap) {
+            DeleteSnapshot::Blacklist(snap) => {
+                if bl_commit(&ui, &mut blacklist.borrow_mut(), snap.clone()) {
                     ui.set_status_text(tr.get_delete_undone());
+                    None
+                } else {
+                    Some(DeleteSnapshot::Blacklist(snap))
                 }
             }
-            Some(DeleteSnapshot::Userdict(snap)) => {
-                let mut ud = userdict.borrow_mut();
-                if ud_commit(&ui, &mut ud, snap) {
+            DeleteSnapshot::Userdict(snap) => {
+                if ud_commit(&ui, &mut userdict.borrow_mut(), snap.clone()) {
                     ui.set_status_text(tr.get_delete_undone());
+                    None
+                } else {
+                    Some(DeleteSnapshot::Userdict(snap))
                 }
             }
-            Some(DeleteSnapshot::HanjaDict(entry, pos, sig)) => {
-                // 파일이 삭제 직후 그대로면 원래 위치에, 그 사이 바뀌었으면 맨 뒤에 끼운다.
-                // 완전히 같은 항목이 이미 있으면 아무것도 하지 않는다.
-                let unchanged = hanja_file_sig() == sig;
-                if let Some(mut d) = hanja_load_for_write(&ui, &hanja) {
-                    if d.entries.contains(&entry) {
-                        hanja_refresh(&ui, &hanja);
-                        ui.set_status_text(tr.get_delete_undone());
-                    } else {
-                        let at = if unchanged {
-                            pos.min(d.entries.len())
-                        } else {
-                            d.entries.len()
-                        };
-                        d.entries.insert(at, entry);
-                        match d.save_default() {
-                            Ok(()) => {
-                                hanja_refresh(&ui, &hanja);
-                                ui.set_hanja_selected(i32::try_from(at).unwrap_or(i32::MAX));
-                                ui.set_status_text(tr.get_delete_undone());
-                            }
-                            Err(e) => ui.set_status_text(
-                                tr.invoke_save_failed(e.to_string().as_str().into()),
-                            ),
-                        }
-                    }
+            DeleteSnapshot::HanjaDict(entry, pos, sig) => {
+                if undo_hanja_delete(&ui, &hanja, &entry, pos, sig) {
+                    None
+                } else {
+                    Some(DeleteSnapshot::HanjaDict(entry, pos, sig))
                 }
             }
-            Some(DeleteSnapshot::Snippet(undo)) => {
-                snippet_ui::undo_delete(&ui, &snippet_state, undo);
+            DeleteSnapshot::Snippet(undo) => {
+                if snippet_ui::undo_delete(&ui, &snippet_state, &undo) {
+                    None
+                } else {
+                    Some(DeleteSnapshot::Snippet(undo))
+                }
             }
-            None => {}
+        };
+        if let Some(kept) = kept {
+            // 다시 눌러 볼 수 있게 토스트도 같은 문구로 다시 띄운다. 까닭은 상태 줄이나 그 쪽의 배너에 나와 있다.
+            *delete_snapshot.borrow_mut() = Some(kept);
+            atf_page::show_undo_toast(&ui, ui.get_toast_message());
         }
     });
+}
+
+/// 한자 사용자 사전에서 지운 항목을 되살린다. 파일에 쓰지 못했으면 `false`.
+///
+/// 파일이 삭제 직후 그대로면 원래 위치에, 그 사이 바뀌었으면 맨 뒤에 끼운다.
+/// 완전히 같은 항목이 이미 있으면 아무것도 하지 않는다.
+fn undo_hanja_delete(
+    ui: &SettingsWindow,
+    hanja: &HanjaState,
+    entry: &HanjaUserEntry,
+    pos: usize,
+    sig: HanjaSig,
+) -> bool {
+    let tr = ui.global::<Tr>();
+    let unchanged = hanja_file_sig() == sig;
+    let Some(mut d) = hanja_load_for_write(ui, hanja) else {
+        return false;
+    };
+    if d.entries.contains(entry) {
+        hanja_refresh(ui, hanja);
+    } else {
+        let at = if unchanged { pos.min(d.entries.len()) } else { d.entries.len() };
+        d.entries.insert(at, entry.clone());
+        if let Err(e) = d.save_default() {
+            ui.set_status_text(tr.invoke_save_failed(e.to_string().as_str().into()));
+            return false;
+        }
+        hanja_refresh(ui, hanja);
+        ui.set_hanja_selected(i32::try_from(at).unwrap_or(i32::MAX));
+    }
+    ui.set_status_text(tr.get_delete_undone());
+    true
 }
 
 /// 설정 창을 만들고 글꼴·번역·검색처럼 설정값과 무관한 준비를 마친다.

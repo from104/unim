@@ -39,6 +39,11 @@ pub struct KeystrokeBuffer {
     /// 조합이 두 글자(`ㄷㄴ`)로 보인다.
     preedit_chars: usize,
     preedit_chars_before_key: usize,
+    /// 비운 뒤로 화면에 나간 확정문과 지금 조합. 시간이 지나 글쇠가 버려져도 글은 화면에 남는다.
+    committed: String,
+    preedit: String,
+    /// 시간이 지나 버린 글쇠가 있다. 확정 글자 수에 남은 글쇠가 내지 않은 글이 섞여 있다.
+    expired: bool,
     /// 마지막으로 키를 받은 때
     last_key: Option<Instant>,
     pub(super) word: WordState,
@@ -121,6 +126,9 @@ impl Default for KeystrokeBuffer {
             last_commit_chars: 0,
             preedit_chars: 0,
             preedit_chars_before_key: 0,
+            committed: String::new(),
+            preedit: String::new(),
+            expired: false,
             last_key: None,
             word: WordState::default(),
         }
@@ -186,6 +194,9 @@ impl KeystrokeBuffer {
         self.last_commit_chars = 0;
         self.preedit_chars = 0;
         self.preedit_chars_before_key = 0;
+        self.committed.clear();
+        self.preedit.clear();
+        self.expired = false;
     }
 
     /// 치던 낱말 한가운데서 글이 키 밖의 방법으로 바뀌었다(한자·모음 끌어오기·되돌리기 등). 글쇠를 버리고, 이 낱말의
@@ -316,6 +327,7 @@ impl KeystrokeBuffer {
             if now.duration_since(front.timestamp) > window {
                 cut = Some(front.timestamp);
                 self.entries.pop_front();
+                self.expired = true;
             } else {
                 break;
             }
@@ -367,12 +379,28 @@ impl KeystrokeBuffer {
     pub fn update_on_commit(&mut self, commit_str: &str) {
         self.last_commit_chars = commit_str.chars().count();
         self.committed_chars += self.last_commit_chars;
+        self.committed.push_str(commit_str);
     }
 
     /// preedit 변경 시 `has_preedit` 업데이트
     pub fn update_on_preedit(&mut self, preedit_str: &str) {
         self.has_preedit = !preedit_str.is_empty();
         self.preedit_chars = preedit_str.chars().count();
+        self.preedit.clear();
+        self.preedit.push_str(preedit_str);
+    }
+
+    /// 글쇠가 버려진 적이 있는가.
+    pub(super) fn has_expired_keys(&self) -> bool {
+        self.expired
+    }
+
+    /// 화면의 글이 `word`(남은 글쇠를 한글로 읽은 글)로 끝나면, 그 가운데 확정된 글자 수.
+    ///
+    /// 앞 글자의 받침으로 붙었거나 조합이 앞 글까지 품고 있으면 낱말만 떼어 지울 수 없어 `None` 이다.
+    pub(super) fn committed_part_of(&self, word: &str) -> Option<usize> {
+        let committed = word.strip_suffix(self.preedit.as_str())?;
+        self.committed.ends_with(committed).then(|| committed.chars().count())
     }
 
     /// 마지막 글쇠를 누르기 직전의 조합 글자 수

@@ -332,6 +332,11 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
     // 폴링 자체가 없어 스퓨리어스 엔진 재생성 문제도 발생하지 않는다). 저장 실패는
     // IMM32 로깅 관례대로 로그만 남기고 삼킨다.
     let toggled = ctx.engine.take_atf_toggle();
+    // 읽기부터 저장까지 잠가 다른 프로그램의 저장을 덮지 않는다. 잠깐 기다려 못 잡으면 그냥 저장한다.
+    let lock = toggled.map(|_| Config::lock_default_file(std::time::Duration::from_millis(200)));
+    if let Some(Err(e)) = &lock {
+        crate::register::dbg_log(&format!("설정 잠금 실패, 잠그지 않고 저장: {e:?}"));
+    }
     if toggled == Some(AtfToggleKind::Keypad) {
         // 이 창의 엔진은 설정을 다시 읽지 않는다(키패드 자판도 지원하지 않는다). 다른 앱에 알리기만 한다.
         let mut disk = Config::load_from_default_path();
@@ -340,6 +345,7 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
             crate::register::dbg_log(&format!("숫자패드 입력 토글 저장 실패: {e:?}"));
         }
     } else if let Some(kind) = toggled {
+        // 이 창은 설정을 다시 읽지 않으므로 뒤집는 기준은 이 창에서 지금 듣는 값이다.
         let now_on = {
             let atf = &mut cfg.engine.auto_typefix;
             let flag = match kind {
@@ -364,6 +370,7 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
         }
         crate::register::dbg_log(&format!("feed_key: ATF 토글 핫키 {kind:?} → on={now_on}"));
     }
+    drop(lock);
 
     let commit = if result.commit_changed {
         let c = ctx.engine.commit_str().to_string();

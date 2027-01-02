@@ -1,6 +1,6 @@
 //! `AutoTypeFix` 감지와 적용
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use crate::service::EngineResponse;
 use unim::auto_typefix::{self, FixUndo, KeystrokeBuffer, UndoneWord};
 use unim::input_engine::{AtfToggleKind, InputEngine};
@@ -30,7 +30,9 @@ impl WorkerState {
         // 파일을 고쳤다면 그 변경이 통째로 되돌아간다(lost update — 실측:
         // `SetConfig korean_layout=ko_3bul390` 직후 2초 내 Shift+F8 → 파일이
         // ko_2bulstd 로 복귀). 그래서 스로틀을 우회해 디스크 최신 상태를 먼저
-        // 읽고, 그 위에 토글 필드만 얹어 저장한다.
+        // 읽고, 그 위에 토글 필드만 얹어 저장한다. 읽기와 쓰기 사이에 다른 프로그램이 저장하지
+        // 못하게 잠근다. 글쇠 처리 중이라 오래 기다리지 않고, 못 잡으면 잠금 없이 저장한다.
+        let lock = unim::config::Config::lock_default_file(Duration::from_millis(200));
         if self.config.reload_now() {
             unim_log!(
                 "ENGINE_WORKER",
@@ -60,6 +62,7 @@ impl WorkerState {
                 e
             );
         }
+        drop(lock);
         // mtime 스냅샷을 **무효화**해 다음 리로드가 반드시 파일을 다시 읽게 한다.
         //
         // 종전에는 여기서 `sync_last_modified()` 로 스냅샷을 방금 쓴 파일
