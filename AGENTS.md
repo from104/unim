@@ -31,6 +31,7 @@ This file moved to [`docs/dev/architecture/AGENTS.md`](docs/dev/architecture/AGE
 
 컴파일 속도와 증분 빌드를 항상 최적화한다(기현 님 지시, 2027-01-02). 한 줄을 고치고 처음부터 다시 빌드하지 않는다.
 
+- **작업은 로컬 폴더 `~/work/unim` 에서 한다**(기현 님 원칙). 새 clone 이나 worktree 는 동시에 다른 작업이 돌 때만 만들고, 병합 뒤에는 이 폴더를 최신 develop 으로 맞춘다. 올리지 않은 커밋과 파일은 허락 없이 지우지 않는다.
 - **고치는 중에는** `cargo check -p <크레이트>`, 확인은 `cargo test -p <크레이트> --lib <이름>`. 코어 한 줄 수정 뒤 check 1초, 시험 빌드 3초쯤이다. `--workspace` 시험은 여러 크레이트에 걸친 변경을 마칠 때 한 번만 돌린다.
 - **증분 빌드를 끄지 않는다.** `CARGO_INCREMENTAL=0` 이면 같은 한 줄에 시험 빌드가 5.5초에서 24초로 늘어난다.
 - **`target/` 을 지우거나 새로 만들지 않는다.** `cargo clean`, 새 clone, 일마다 다른 `CARGO_TARGET_DIR`, `RUSTFLAGS`·프로필·기능 조합 바꾸기는 모두 처음부터 컴파일하게 만든다. 여러 작업 폴더가 `CARGO_TARGET_DIR` 하나를 나눠 쓰면 다른 폴더의 옛 결과가 섞이므로 그것도 하지 않는다.
