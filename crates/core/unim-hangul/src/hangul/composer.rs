@@ -1,7 +1,7 @@
 use crate::hangul::char::HangulChar;
 use crate::hangul::jamo::JamoEnum;
 use crate::hangul::jamo::{Cho, Jong, Jung};
-use crate::unim_log;
+use unim_env::unim_log;
 /**
  * 한글 조합 취상위 클래스
  * @author "`KiHyeon` Seo" <from104@gmail.com>

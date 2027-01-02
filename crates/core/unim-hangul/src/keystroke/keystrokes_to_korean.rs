@@ -35,11 +35,11 @@ use std::collections::HashMap;
 /// # 예시
 /// ```
 /// use std::collections::HashMap;
-/// use unim::hangul::jamo::JamoEnum;
-/// use unim::hangul::Cho;
-/// use unim::hangul::HangulComposer2Bul;
-/// use unim::hangul::HangulComposer;
-/// use unim::keystroke::keystrokes_to_korean::keystrokes_to_korean;
+/// use unim_hangul::hangul::jamo::JamoEnum;
+/// use unim_hangul::hangul::Cho;
+/// use unim_hangul::hangul::HangulComposer2Bul;
+/// use unim_hangul::hangul::HangulComposer;
+/// use unim_hangul::keystroke::keystrokes_to_korean::keystrokes_to_korean;
 ///
 /// let mut keyboard_map = HashMap::new();
 /// keyboard_map.insert('g', JamoEnum::Cho(Cho::H)); // ㅎ

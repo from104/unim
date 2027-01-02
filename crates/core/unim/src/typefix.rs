@@ -72,9 +72,6 @@ impl Drop for CachedSimulator {
 /// 스레드마다 기억하는 시뮬레이터 수. QWERTY 아닌 영문 자판에서 한/영 판정이 QWERTY 자리 것을 하나 더 쓴다.
 const SIM_CACHE_SLOTS: usize = 2;
 
-/// 지문 재확인 최소 간격.
-pub(crate) const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
-
 /// 사용자 자판 폴더 지문을 최대 1초에 한 번만 다시 계산한다(그 사이엔 직전 값).
 fn throttled_user_fingerprint() -> String {
     throttled_fingerprint_with(|| format!("{:?}", crate::keystroke::profile::user_dir_fingerprint()))
@@ -84,7 +81,7 @@ fn throttled_fingerprint_with(compute: impl FnOnce() -> String) -> String {
     FP_CHECK.with(|c| {
         let mut c = c.borrow_mut();
         if let Some((at, fp)) = c.as_ref()
-            && at.elapsed() < FP_RECHECK {
+            && at.elapsed() < crate::keystroke::FP_RECHECK {
                 return fp.clone();
             }
         let fp = compute();
@@ -645,5 +642,22 @@ mod tests {
         assert_eq!(eng_to_kor("gkrryy", "ko_2bul_noshift", "qwerty"), "하꾜");
         assert_eq!(eng_to_kor("sorryy", "ko_2bul_noshift", "qwerty"), "내꾜");
         assert_eq!(eng_to_kor("dkqqkk", "ko_2bul_noshift", "qwerty"), "아빠");
+    }
+
+    /// 홀로 쓴 자모가 변환 결과에서 사라지면 선택 영역 바꾸기가 사용자의 글을 지운다.
+    #[test]
+    fn lone_jamo_is_not_dropped() {
+        for (layout, text, keys) in [
+            ("ko_2bulstd", "ㅠㅠ ㅋㅋ ㄳ ㅘ ㆍ", "bb zz rt hk ㆍ"),
+            ("ko_2bulstd", "ㅗ디ㅣㅐ", "hello"),
+            ("ko_3bul390", "ㅠㅠ ㅋㅋ ㄳ", "55 00 xq"),
+            ("ko_3bul_p3", "ㅠㅠ ㅋㅋ", "55 00"),
+            ("ko_3bul390", "왜", "j/r"),
+        ] {
+            assert_eq!(crate::typefix::kor_to_eng(text, layout, "en_qwerty"), keys, "{layout}");
+        }
+        // 안마태는 ㅋ·ㅔ 글쇠가 없어 두 글쇠를 합쳐 친다.
+        let keys = crate::typefix::kor_to_eng("카페", "ko_3bul_anmatae", "en_qwerty");
+        assert_eq!(crate::typefix::eng_to_kor(&keys, "ko_3bul_anmatae", "en_qwerty"), "카페");
     }
 }

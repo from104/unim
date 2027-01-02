@@ -290,8 +290,8 @@ impl KeyCode {
     /// Qwerty인 경우 기존 `to_char()`/`to_shifted_char()`를 직접 호출하여 성능 영향 제로.
     #[must_use]
     pub fn to_char_for_layout(&self, layout: &str, shifted: bool) -> Option<char> {
-        let normalized = crate::config::normalize_english_layout_name(layout);
-        if normalized == crate::config::ENGLISH_LAYOUT_QWERTY || normalized == "en_qwerty" {
+        let normalized = crate::layout::normalize_english_layout_name(layout);
+        if normalized == crate::layout::ENGLISH_LAYOUT_QWERTY || normalized == "en_qwerty" {
             return if shifted {
                 self.to_shifted_char()
             } else {

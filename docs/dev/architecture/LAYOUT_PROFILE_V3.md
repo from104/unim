@@ -32,7 +32,7 @@ v2 §12 비목표(*chord/glide* · *time-based 조건*) 두 항목이 v3에서 �
 
 JSON에 `supports_moachigi: true` 마커가 존재하면 v3 의도. `schema_version` 필드는 호환을 위해 명시 권장이지만 **암묵 v3**도 허용 — `supports_moachigi`만 있고 `schema_version` 부재여도 파싱은 성공한다.
 
-판별 로직 ([schema.rs:306, 315](../../../crates/core/unim/src/keystroke/profile/schema.rs)):
+판별 로직 ([schema.rs:306, 315](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs)):
 
 ```rust
 fn is_v3(&self) -> bool {
@@ -84,7 +84,7 @@ pub struct MoachigiSpec {
 }
 ```
 
-코드: [schema.rs:39-50](../../../crates/core/unim/src/keystroke/profile/schema.rs#L39-L50), [schema.rs:395-405](../../../crates/core/unim/src/keystroke/profile/schema.rs#L395-L405) (loader가 capability에만 따라 `Some/None` 결정).
+코드: [schema.rs:39-50](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs#L39-L50), [schema.rs:395-405](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs#L395-L405) (loader가 capability에만 따라 `Some/None` 결정).
 
 ### 2.3 키맵 JSON에 옵션 값 두지 않는 이유
 
@@ -275,7 +275,7 @@ EngineRequest::ChordIdleFlush { context_id, epoch } => {
 
 v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. region 인자 추가 안 함 — composer가 받은 `JamoEnum::Cho|Jung|Jong` variant로 자체 분류.
 
-코드: [composer_with_3bul.rs](../../../crates/core/unim/src/hangul/composer_with_3bul.rs).
+코드: [composer_with_3bul.rs](../../../crates/core/unim-hangul/src/hangul/composer_with_3bul.rs).
 
 ---
 
@@ -283,7 +283,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 
 ### 7.1 파일
 
-[`crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json`](../../../crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json)
+[`crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json`](../../../crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json)
 
 ### 7.2 핵심 메타
 
@@ -348,11 +348,11 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 
 | 책임 | 파일:line |
 |---|---|
-| `MoachigiSpec` 정의 | [schema.rs:39-50](../../../crates/core/unim/src/keystroke/profile/schema.rs#L39-L50) |
-| `RawProfile.supports_moachigi` 필드 | [schema.rs:90, 306, 315](../../../crates/core/unim/src/keystroke/profile/schema.rs) |
-| `LayoutProfile.moachigi: Option<MoachigiSpec>` | [schema.rs:355, 421](../../../crates/core/unim/src/keystroke/profile/schema.rs) |
-| v3 capability 결정 (`Some` ↔ `None`) | [schema.rs:395-405](../../../crates/core/unim/src/keystroke/profile/schema.rs#L395-L405) |
-| `LoadError::ArchaicJamoNotSupported` | [loader.rs:38, 107](../../../crates/core/unim/src/keystroke/profile/loader.rs) |
+| `MoachigiSpec` 정의 | [schema.rs:39-50](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs#L39-L50) |
+| `RawProfile.supports_moachigi` 필드 | [schema.rs:90, 306, 315](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs) |
+| `LayoutProfile.moachigi: Option<MoachigiSpec>` | [schema.rs:355, 421](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs) |
+| v3 capability 결정 (`Some` ↔ `None`) | [schema.rs:395-405](../../../crates/core/unim-hangul/src/keystroke/profile/schema.rs#L395-L405) |
+| `LoadError::ArchaicJamoNotSupported` | [loader.rs:38, 107](../../../crates/core/unim-hangul/src/keystroke/profile/loader.rs) |
 | `KoreanConfig.bidirectional_combine` / `.chord_window_ms` | [`crates/core/unim/src/config/korean.rs`](../../../crates/core/unim/src/config/korean.rs) |
 | `chord_buffer` 모듈 | [crates/core/unim/src/input_engine/chord_buffer.rs](../../../crates/core/unim/src/input_engine/chord_buffer.rs) |
 | chord 통합 (press_key) | [crates/core/unim/src/input_engine/press_key.rs](../../../crates/core/unim/src/input_engine/press_key.rs) |
@@ -362,7 +362,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 | GTK Moachigi group | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) (`MoachigiHandle`) |
 | CLI ConfigKey (set/show) | [`crates/apps/unim-cli/src/config/registry.rs`](../../../crates/apps/unim-cli/src/config/registry.rs) |
 | DBus get/set 라우팅 | [`crates/linux/unim-dbus/src/config_kv.rs`](../../../crates/linux/unim-dbus/src/config_kv.rs) |
-| 빌트인 안마태 자판 | [crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json](../../../crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json) |
+| 빌트인 안마태 자판 | [crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json](../../../crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json) |
 
 ---
 
@@ -441,6 +441,6 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 - v1 베이스: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md)
 - v2 베이스: [`docs/archive/plans/LAYOUT_PROFILE_V2.md`](../../archive/plans/LAYOUT_PROFILE_V2.md)
 - 사용자 가이드: [`docs/user/keymaps/anmatae.md`](../../user/keymaps/anmatae.md) · [`anmatae-en.md`](../../user/keymaps/anmatae-en.md)
-- 자판 JSON: [`crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json`](../../../crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json)
+- 자판 JSON: [`crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json`](../../../crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json)
 - 사전 조사: `docs/references/research/안마태 자판 조사.md`, `쿼티형 세벌식 초안.md` (옵시디언 vault)
 - 안마태 신부, 김진형 (2003), "모아치기 한글 입력 자판 설계"

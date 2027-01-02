@@ -352,4 +352,4 @@ chord 진행 중 Escape는 buffer를 폐기(discard)한다. 미확정 자모 전
 
 - 안마태 신부, 김진형 (2003), "모아치기 한글 입력 자판 설계"
 - UNIM 자판 프로파일 v3 schema: `docs/dev/architecture/LAYOUT_PROFILE_V3.md`
-- 자판 JSON 파일: `crates/core/unim/src/keystroke/keymap/ko_3bul_anmatae.json`
+- 자판 JSON 파일: `crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_anmatae.json`

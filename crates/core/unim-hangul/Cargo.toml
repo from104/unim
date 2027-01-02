@@ -1,0 +1,18 @@
+[package]
+name = "unim-hangul"
+version.workspace = true
+rust-version.workspace = true
+edition = "2024"
+description = "UNIM: 한글 조합, 자판, 글쇠 해석"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+unim-env.workspace = true
+
+[lints]
+workspace = true

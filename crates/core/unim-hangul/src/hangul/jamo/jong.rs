@@ -11,7 +11,7 @@ use crate::hangul::char::HangulError;
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{Jong, Jamo};
+/// use unim_hangul::hangul::jamo::{Jong, Jamo};
 ///
 /// let giyeok_batchim = Jong::G;
 /// assert_eq!(giyeok_batchim.get_sequence(), 1);
@@ -133,7 +133,7 @@ impl Jamo for Jong {
     /// # 예시
     ///
     /// ```
-    /// use unim::hangul::jamo::{Jong, Jamo};
+    /// use unim_hangul::hangul::jamo::{Jong, Jamo};
     /// assert_eq!(Jong::G.get_unicode(), 'ᆨ'); // U+11A8
     /// assert_eq!(Jong::LG.get_unicode(), 'ᆰ'); // U+11B0
     /// assert_eq!(Jong::E.get_unicode(), '\u{0000}'); // Null
@@ -215,7 +215,7 @@ impl Jong {
     /// # 예시
     ///
     /// ```
-    /// use unim::hangul::jamo::Jong;
+    /// use unim_hangul::hangul::jamo::Jong;
     ///
     /// assert_eq!(Jong::from_sequence(1), Some(Jong::G)); // ㄱ 받침
     /// assert_eq!(Jong::from_sequence(21), Some(Jong::NG)); // ㅇ 받침
@@ -271,7 +271,7 @@ impl Jong {
     /// # 예시
     ///
     /// ```
-    /// use unim::hangul::jamo::{Cho, Jong};
+    /// use unim_hangul::hangul::jamo::{Cho, Jong};
     ///
     /// assert_eq!(Jong::G.to_cho(), Ok(Cho::G)); // ㄱ 받침 -> ㄱ 초성
     /// assert_eq!(Jong::NG.to_cho(), Ok(Cho::E)); // ㅇ 받침 -> ㅇ 초성
@@ -280,13 +280,13 @@ impl Jong {
     /// ```
     ///
     /// ```
-    /// use unim::hangul::jamo::Jong;
+    /// use unim_hangul::hangul::jamo::Jong;
     /// // 겹받침 변환 시도 (Err 반환)
     /// assert!(Jong::LG.to_cho().is_err());
     /// ```
     ///
     /// ```
-    /// use unim::hangul::jamo::Jong;
+    /// use unim_hangul::hangul::jamo::Jong;
     /// // 종성 비움 변환 시도 (Err 반환)
     /// assert!(Jong::E.to_cho().is_err());
     /// ```

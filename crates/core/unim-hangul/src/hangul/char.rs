@@ -5,7 +5,7 @@
  * 유니코드 5.2 기준의 한글 음절 규칙을 따릅니다.
  */
 use crate::hangul::jamo::{Cho, Jung, Jong, get_cho_by_sequence, get_jung_by_sequence, get_jong_by_sequence, Jamo, JamoEnum};
-use crate::unim_log;
+use unim_env::unim_log;
 
 /**
  * 한글 처리 관련 오류를 나타내는 열거형입니다.
@@ -201,7 +201,7 @@ impl HangulChar {
      *
      * # 예시
      * ```
-     * use unim::hangul::*;
+     * use unim_hangul::hangul::*;
      * let korean = HangulChar::from_syllable('한').unwrap();
      * assert_eq!(korean.get_cho(), Some(Cho::H));
      * assert_eq!(korean.get_jung(), Some(Jung::A));
@@ -727,7 +727,7 @@ impl HangulChar {
      *
      * # 예시
      * ```
-     * use unim::hangul::*;
+     * use unim_hangul::hangul::*;
      * let korean = HangulChar::from_syllable('한').unwrap();
      * assert_eq!(korean.to_compat_jamo_string(), "ㅎㅏㄴ");
      *

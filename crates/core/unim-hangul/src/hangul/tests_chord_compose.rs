@@ -8,7 +8,7 @@
 mod tests {
     use crate::hangul::composer::CombinedJamoMap;
     use crate::hangul::jamo::{Cho, JamoEnum};
-    use crate::input_engine::chord_compose::{compose_chord, ChordEntry, ChordEntryKind};
+    use crate::hangul::chord_compose::{compose_chord, ChordEntry, ChordEntryKind};
     use crate::keystroke::profile::builtin::KO_3BUL_ANMATAE;
     use crate::keystroke::profile::build_combined_jamo_map;
     use crate::keystroke::profile::loader::parse_profile_str;

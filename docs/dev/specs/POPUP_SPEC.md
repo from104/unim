@@ -40,7 +40,7 @@ GNOME Shell 확장(St 위젯). 프런트엔드는 커서 좌표를 올려 보내
 
 ### 1.3 데이터 소스 (코어 공유)
 
-- **한자 데이터**: `crates/core/unim/src/hangul/hanja.rs` — `include_str!("../data/hanja.txt")` 빌드 시 임베드
+- **한자 데이터**: `crates/core/unim/src/hanja/dict.rs` — `include_str!("../data/hanja.txt")` 빌드 시 임베드
 - **특수문자 데이터**: `crates/core/unim/src/special_chars/` (`mod.rs` + `data.rs`) — 초성(ㄱ~ㅎ) → 특수문자 정적 매핑
 
 ---

@@ -17,7 +17,7 @@
 
 use std::fmt;
 
-use crate::unim_log;
+use unim_env::unim_log;
 
 use super::builtin;
 use super::schema::{LayoutProfile, RawProfile};

@@ -9,7 +9,7 @@
 
 mod candidates;
 mod chord_buffer;
-pub mod chord_compose;
+pub use unim_hangul::hangul::chord_compose;
 mod engine;
 mod engine_state;
 mod hanja_lookup;
@@ -56,8 +56,6 @@ mod tests_unpack_lone;
 mod tests_popup_change_page;
 #[cfg(test)]
 mod tests_profile;
-#[cfg(test)]
-mod tests_chord_compose;
 #[cfg(test)]
 mod tests_toggle;
 #[cfg(test)]

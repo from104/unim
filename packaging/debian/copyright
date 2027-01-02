@@ -32,14 +32,14 @@ Comment:
  licensed (covered by the wildcard Files: * stanza above); only the
  emoji table data is governed by the Unicode License.
 
-Files: crates/core/unim/src/keystroke/keymap/ko_3bul_p3.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_p2.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_sin3_p2.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_2011.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_2012.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_2014.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_2015p.json
- crates/core/unim/src/keystroke/keymap/ko_3bul_sin3_2012.json
+Files: crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_p3.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_p2.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_sin3_p2.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_2011.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_2012.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_2014.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_2015p.json
+ crates/core/unim-hangul/src/keystroke/keymap/ko_3bul_sin3_2012.json
 Copyright: 팥알 (https://pat.im)
  2026 from104
 License: MIT

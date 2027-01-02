@@ -8,7 +8,7 @@ use super::Jamo;
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{Jung, Jamo};
+/// use unim_hangul::hangul::jamo::{Jung, Jamo};
 ///
 /// let a = Jung::A;
 /// assert_eq!(a.get_sequence(), 0);
@@ -155,7 +155,7 @@ impl Jung {
     /// # 예시
     ///
     /// ```
-    /// use unim::hangul::jamo::Jung;
+    /// use unim_hangul::hangul::jamo::Jung;
     ///
     /// assert_eq!(Jung::from_sequence(0), Some(Jung::A));
     /// assert_eq!(Jung::from_sequence(20), Some(Jung::I));

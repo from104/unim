@@ -10,7 +10,7 @@ use crate::hangul::char::HangulError;
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{Cho, Jamo};
+/// use unim_hangul::hangul::jamo::{Cho, Jamo};
 ///
 /// let giyeok = Cho::G;
 /// assert_eq!(giyeok.get_sequence(), 0);
@@ -170,7 +170,7 @@ impl Cho {
     /// # 예시
     ///
     /// ```
-    /// use unim::hangul::jamo::Cho;
+    /// use unim_hangul::hangul::jamo::Cho;
     ///
     /// assert_eq!(Cho::from_sequence(0), Some(Cho::G));
     /// assert_eq!(Cho::from_sequence(11), Some(Cho::E));
@@ -222,7 +222,7 @@ impl Cho {
     /// # 예시
     ///
     /// ```
-    /// use unim::hangul::jamo::{Cho, Jong};
+    /// use unim_hangul::hangul::jamo::{Cho, Jong};
     ///
     /// assert_eq!(Cho::G.to_jong(), Ok(Jong::G)); // ㄱ -> ㄱ
     /// assert_eq!(Cho::E.to_jong(), Ok(Jong::NG)); // ㅇ -> ㅇ (종성)

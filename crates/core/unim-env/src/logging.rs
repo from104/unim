@@ -184,7 +184,7 @@ pub fn log_message(module: &str, message: &str) {
 /// # Examples
 ///
 /// ```no_run
-/// use unim::unim_log;
+/// use unim_env::unim_log;
 ///
 /// let keycode = 42u16;
 /// let new_mode = "Korean";

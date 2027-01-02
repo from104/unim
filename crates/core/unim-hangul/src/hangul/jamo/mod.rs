@@ -87,7 +87,7 @@ pub use Jung as Jungsung;
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{is_cho, Cho, Jung, Jong};
+/// use unim_hangul::hangul::jamo::{is_cho, Cho, Jung, Jong};
 ///
 /// assert!(is_cho(&Cho::G));
 /// assert!(is_cho(&Cho::F));
@@ -111,7 +111,7 @@ pub fn is_cho<T: Jamo>(o: &T) -> bool {
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{is_jung, Cho, Jung, Jong};
+/// use unim_hangul::hangul::jamo::{is_jung, Cho, Jung, Jong};
 ///
 /// assert!(is_jung(&Jung::A));
 /// assert!(is_jung(&Jung::F));
@@ -135,7 +135,7 @@ pub fn is_jung<T: Jamo>(o: &T) -> bool {
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{is_jong, Cho, Jung, Jong};
+/// use unim_hangul::hangul::jamo::{is_jong, Cho, Jung, Jong};
 ///
 /// assert!(is_jong(&Jong::G));
 /// assert!(is_jong(&Jong::E)); // 종성 없음도 종성 범위에 포함
@@ -166,7 +166,7 @@ pub fn is_jong<T: Jamo>(o: &T) -> bool {
 /// # 예시
 ///
 /// ```
-/// use unim::hangul::jamo::{is_jamo, Cho, Jung, Jong, JamoEnum};
+/// use unim_hangul::hangul::jamo::{is_jamo, Cho, Jung, Jong, JamoEnum};
 ///
 /// assert!(is_jamo(&Cho::G));
 /// assert!(is_jamo(&Jung::A));

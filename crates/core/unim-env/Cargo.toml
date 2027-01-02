@@ -1,0 +1,17 @@
+[package]
+name = "unim-env"
+version.workspace = true
+rust-version.workspace = true
+edition = "2024"
+description = "UNIM: 로그와 사용자 폴더 위치(가장 아래 층)"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+dirs.workspace = true
+jiff.workspace = true
+
+[lints]
+workspace = true

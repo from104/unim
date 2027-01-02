@@ -19,7 +19,7 @@ use crate::keystroke::KeyboardMap;
 
 impl HangulInputContext {
     /// 지금 조합 상태에서 갈마들이 글쇠가 낼 자모. `normal` 은 배열 칸의 자모.
-    pub(crate) fn resolve_galma(&mut self, g: &GalmaAlt, normal: Option<JamoEnum>) -> Option<JamoEnum> {
+    pub fn resolve_galma(&mut self, g: &GalmaAlt, normal: Option<JamoEnum>) -> Option<JamoEnum> {
         let parse = |s: &Option<String>| {
             s.as_ref()
                 .and_then(|s| s.chars().next())

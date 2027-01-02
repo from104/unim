@@ -375,21 +375,4 @@ mod reverse_map_determinism_tests {
         // 완전 결정적 규칙: 소문자 중 코드포인트가 가장 작은 'a'가 선택돼야 한다.
         assert_eq!(forward_result.get(&JamoEnum::Jung(Jung::O)), Some(&'a'));
     }
-
-    /// 홀로 쓴 자모가 변환 결과에서 사라지면 선택 영역 바꾸기가 사용자의 글을 지운다.
-    #[test]
-    fn lone_jamo_is_not_dropped() {
-        for (layout, text, keys) in [
-            ("ko_2bulstd", "ㅠㅠ ㅋㅋ ㄳ ㅘ ㆍ", "bb zz rt hk ㆍ"),
-            ("ko_2bulstd", "ㅗ디ㅣㅐ", "hello"),
-            ("ko_3bul390", "ㅠㅠ ㅋㅋ ㄳ", "55 00 xq"),
-            ("ko_3bul_p3", "ㅠㅠ ㅋㅋ", "55 00"),
-            ("ko_3bul390", "왜", "j/r"),
-        ] {
-            assert_eq!(crate::typefix::kor_to_eng(text, layout, "en_qwerty"), keys, "{layout}");
-        }
-        // 안마태는 ㅋ·ㅔ 글쇠가 없어 두 글쇠를 합쳐 친다.
-        let keys = crate::typefix::kor_to_eng("카페", "ko_3bul_anmatae", "en_qwerty");
-        assert_eq!(crate::typefix::eng_to_kor(&keys, "ko_3bul_anmatae", "en_qwerty"), "카페");
-    }
 }

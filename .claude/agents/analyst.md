@@ -23,8 +23,8 @@ UNIM 코드베이스를 깊이 분석하여 자동 한영 오타 수정 기능�
 
 ### 1. 키 처리 파이프라인 분석
 - `src/input_engine.rs` — press_key() 흐름에서 오타 감지를 끼워넣을 수 있는 지점
-- `crates/core/unim/src/hangul/` — 한글 조합기의 내부 상태를 활용한 감지 가능성
-- `crates/core/unim/src/keystroke/` — 키스트로크 매핑 역방향 활용
+- `crates/core/unim-hangul/src/hangul/` — 한글 조합기의 내부 상태를 활용한 감지 가능성
+- `crates/core/unim-hangul/src/keystroke/` — 키스트로크 매핑 역방향 활용
 
 ### 2. Surrounding Text 인프라
 - `src/input_engine.rs` — set_surrounding_text() 호출 빈도와 데이터 신뢰성

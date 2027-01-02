@@ -268,7 +268,7 @@ fn test_to_char_for_layout_all_non_qwerty_vs_json() {
     let layouts = ["dvorak", "colemak", "colemak_dh", "workman"];
 
     for layout in layouts {
-        let keymap_file = crate::config::english_layout_keymap_name(layout);
+        let keymap_file = crate::layout::english_layout_keymap_name(layout);
         let json_str = get_keymap_json(&keymap_file);
         let json: serde_json::Value = serde_json::from_str(json_str).unwrap();
         let lower_layout = &json["layout"]["lower"];
@@ -300,7 +300,7 @@ fn test_to_char_for_layout_all_non_qwerty_vs_json() {
 
 #[test]
 fn test_to_char_for_layout_space_all_layouts() {
-    for layout in crate::config::ENGLISH_LAYOUT_BUILTINS {
+    for layout in crate::layout::ENGLISH_LAYOUT_BUILTINS {
         assert_eq!(
             KeyCode::Space.to_char_for_layout(layout, false),
             Some(' '),

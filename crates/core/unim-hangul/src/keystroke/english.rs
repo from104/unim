@@ -11,7 +11,7 @@ use super::keyboard_map::EnglishKeymap;
 use super::profile::{KeyLayout, LayoutProfile, ProfileRegistry, parse_profile_str, user_dir_fingerprint};
 use super::{EN_QWERTY, get_keymap_json, layout_doc, resolve_user_profile};
 use crate::keycode::KeyCode as K;
-use crate::config::{ENGLISH_LAYOUT_BUILTINS, english_layout_keymap_name};
+use crate::layout::{ENGLISH_LAYOUT_BUILTINS, english_layout_keymap_name};
 
 const QWERTY: &str = "en_qwerty";
 
@@ -135,7 +135,7 @@ pub fn cached_english_keymap(layout: &str) -> Rc<EnglishKeymap> {
     CACHE.with_borrow_mut(|cache| {
         let mut fingerprint = None;
         if let Some(c) = cache.as_mut().filter(|c| c.layout == layout) {
-            if c.checked.elapsed() < crate::typefix::FP_RECHECK {
+            if c.checked.elapsed() < crate::keystroke::FP_RECHECK {
                 return c.keymap.clone();
             }
             let now = user_dir_fingerprint();

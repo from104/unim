@@ -36,7 +36,7 @@ const BYPASS_MODIFIER_MASK =
     Clutter.ModifierType.MOD1_MASK |  // Alt
     Clutter.ModifierType.SUPER_MASK;
 
-/* repeat 태깅 — crates/core/unim/src/keycode/modifiers.rs 의 UNIM_* 상수와 값 동기.
+/* repeat 태깅 — crates/core/unim-hangul/src/keycode/modifiers.rs 의 UNIM_* 상수와 값 동기.
  * JS 비트연산은 32bit signed — (1<<31) 금지, 리터럴 + >>>0 을 사용한다. */
 const UNIM_KEY_REPEAT_MASK = 0x20000000;
 const UNIM_REPEAT_AWARE_MASK = 0x80000000;
@@ -47,8 +47,8 @@ const CLUTTER_FLAG_REPEATED = Clutter.EventFlags?.REPEATED ?? (1 << 2);
 // 사용자가 설정한 조합 트리거(예: `key:Ctrl+B` — tmux prefix)만은 engine 으로
 // divert 해서 한→영 모드 전환을 일으켜야 한다(키 자체는 여전히 앱으로 통과).
 //
-// **핵심 제약**: divert 여부 판정은 engine(crates/core/unim/src/keycode/modifiers.rs::
-// from_x11_mask, crates/core/unim/src/keycode/conversion.rs::from_evdev_keycode,
+// **핵심 제약**: divert 여부 판정은 engine(crates/core/unim-hangul/src/keycode/modifiers.rs::
+// from_x11_mask, crates/core/unim-hangul/src/keycode/conversion.rs::from_evdev_keycode,
 // crates/core/unim/src/input_engine/press_key.rs::match_auto_english_trigger)과 비트 단위로
 // 동일해야 한다. 어긋나면 비트리거 조합(Ctrl+C 등)이 engine 으로 새고, 조합 중
 // engine 이 committed()(consumed=true)로 키를 소비해 Ctrl+C 가 앱에 안 가는

@@ -8,6 +8,9 @@ pub mod profile;
 pub use english::{cached_english_keymap, english_layout_doc, resolve_english_layout, user_english_layouts};
 pub use keyboard_map::{EnglishKeymap, Key, KeyboardMap, Keystroke};
 
+/// 사용자 자판 폴더의 지문을 다시 확인하는 최소 간격.
+pub const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
+
 const EN_QWERTY: &str = include_str!("keymap/en_qwerty.json");
 const EN_DVORAK: &str = include_str!("keymap/en_dvorak.json");
 const EN_COLEMAK: &str = include_str!("keymap/en_colemak.json");
@@ -124,7 +127,7 @@ fn resolve_user_profile(
     registry: &profile::ProfileRegistry,
     name: &str,
 ) -> Option<profile::LayoutProfile> {
-    let normalized = crate::config::normalize_korean_layout_name(name);
+    let normalized = crate::layout::normalize_korean_layout_name(name);
     // 컨텍스트 구성(`build_korean_context`)과 같게 정규화한 이름만 조회한다 —
     // 날 별칭(`3bul390`)으로 키맵은 사용자 파일, 조합은 내장이 되는 어긋남을 막는다.
     let found = normalized.as_str();
@@ -157,7 +160,7 @@ fn layout_doc(p: &profile::LayoutProfile) -> serde_json::Value {
 pub fn korean_is_three_bul_with(registry: &profile::ProfileRegistry, korean_layout: &str) -> bool {
     match resolve_user_profile(registry, korean_layout) {
         Some(p) => p.is_three_bul(),
-        None => crate::config::is_sebeolsik_layout(korean_layout),
+        None => crate::layout::is_sebeolsik_layout(korean_layout),
     }
 }
 
@@ -224,7 +227,7 @@ pub fn resolve_korean_keymap_with_rules(
             None => std::collections::HashMap::new(),
         };
         let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();
-        (crate::config::is_sebeolsik_layout(korean_layout), doc, meta, combos)
+        (crate::layout::is_sebeolsik_layout(korean_layout), doc, meta, combos)
     };
     let en_doc = english_layout_doc(registry, english_keymap_name);
 
