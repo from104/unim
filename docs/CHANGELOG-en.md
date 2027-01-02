@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - GNOME Wayland: clicking a candidate after turning the page of the Hanja or special-character popup entered the one at the same place on the first page. Right-click favorites in the Hanja popup now also apply to the candidate you click
 - Voice input (Linux): the small voice bar appeared even when the voice package (`unim-voice`) was not installed
 - The daemon's `GetConfig` and `GetConfigJson` returned the old value right after you turned numeric keypad input or AutoTypeFix on or off with a shortcut, or changed a setting with `unim-cli`
+- Sebeolsik 390 and Final: five shifted keys typed the wrong character. In 390, `Shift+S` is ㄶ. In Final, `Shift+F` is ㄻ, `Shift+4` is ㄿ, `Shift+5` is ㄾ, and `Shift+=` is `+`. Both layout definitions are now version 1.2
 - Ahnmatae keyboard guide: the order for tense consonants, the places of the double quotes and typography symbols, and the relation between moachigi and bidirectional combining did not match the actual behavior
 - Settings app: if you deleted a suppressed word, a user dictionary word, a Hanja user dictionary entry or a text snippet and pressed [Undo], the deleted content was lost when the file could not be written. [Undo] now comes back so you can press it again
 - Settings app: [Undo] could disappear as soon as it appeared after you deleted a text snippet
