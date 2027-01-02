@@ -203,6 +203,55 @@ fn test_sun_arae_3bul391_same_rules() {
     }
 }
 
+/// 공병우 자판 둘의 윗글쇠 받침. 한글문화원 배열(1990·1991)과 글쇠마다 맞고,
+/// 같은 받침이 두 글쇠에 들어 있지 않다.
+#[test]
+fn sebeolsik_390_and_final_batchim_keys_match_published_layout() {
+    const TOP: &str = "~!@#$%^&*()_+|";
+    const ROWS: [&str; 4] = [TOP, "QWERTYUIOP{}", "ASDFGHJKL:\"", "ZXCVBNM<>?"];
+    let cases: [(&str, &[(char, &str)], usize); 2] = [
+        ("ko_3bul390", &[('S', "ᆭ"), ('D', "ᆰ"), ('C', "ᆱ"), ('V', "ᆶ")], 21),
+        (
+            "ko_3bul391",
+            &[
+                ('$', "ᆵ"),
+                ('%', "ᆴ"),
+                ('+', "+"),
+                ('E', "ᆬ"),
+                ('R', "ᆶ"),
+                ('S', "ᆭ"),
+                ('F', "ᆱ"),
+            ],
+            27,
+        ),
+    ];
+    for (name, expected, batchim_count) in cases {
+        let json: serde_json::Value =
+            serde_json::from_str(crate::keystroke::get_keymap_json(name)).unwrap();
+        let row = |case: &str, i: usize| -> Vec<String> {
+            let key = ["1st", "2nd", "3rd", "4th"][i];
+            serde_json::from_value(json["layout"][case][key].clone()).unwrap()
+        };
+        for &(key, want) in expected {
+            let (r, c) = ROWS
+                .iter()
+                .enumerate()
+                .find_map(|(r, keys)| keys.chars().position(|k| k == key).map(|c| (r, c)))
+                .unwrap();
+            assert_eq!(row("upper", r)[c], want, "{name} 윗글쇠 {key}");
+        }
+        let mut batchim: Vec<String> = (0..4)
+            .flat_map(|i| [row("upper", i), row("lower", i)].concat())
+            .filter(|s| s.chars().all(|c| ('\u{11A8}'..='\u{11C2}').contains(&c)))
+            .collect();
+        let total = batchim.len();
+        batchim.sort();
+        batchim.dedup();
+        assert_eq!(batchim.len(), total, "{name}: 같은 받침이 두 글쇠에 있다");
+        assert_eq!(total, batchim_count, "{name}: 받침 글쇠 수");
+    }
+}
+
 /// 비밀번호 칸이 쓰는 글자 찾기: 고른 영문 자판대로 내고 엔진에는 남기지 않는다.
 #[test]
 fn english_key_char_follows_layout_and_leaves_nothing() {
