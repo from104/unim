@@ -1,0 +1,16 @@
+[package]
+name = "unim-launch"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Tiny launcher that opens the shared library holding a UNIM program"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# 워크스페이스 선언을 물려받으면서 default-features 를 끄는 것은 오래된 cargo(EL10)가 거절한다.
+libc = { version = "0.2", default-features = false }
+
+[lints]
+workspace = true

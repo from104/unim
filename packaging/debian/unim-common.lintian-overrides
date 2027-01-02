@@ -10,8 +10,7 @@
 # enough for lintian's heuristic to flag every Rust binary that embeds it.
 # There is no system libyaml.so dependency: nothing is dynamically linked,
 # and Rust crates are not unbundled by Debian policy.
-unim-common: embedded-library libyaml [usr/bin/unim-cli]
-unim-common: embedded-library libyaml [usr/libexec/unim-daemon]
+unim-common: embedded-library libyaml [usr/lib/unim/libunim_base.so]
 unim-common: embedded-library libyaml [usr/lib/*/libunim_capi.so.*]
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -7,6 +7,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# 한자 사전을 바이너리에 넣지 않고 `lib/unim/hanja.bin` 에서 읽는다. 사전을 쓰는 바이너리 셋이 한 벌을 나눠 쓴다.
+# 배포 빌드(Makefile `SHARED`)가 켠다.
+hanja-file = []
+
 [dependencies]
 unim-env.workspace = true
 unim-hangul = { workspace = true, features = ["unim"] }
@@ -29,11 +34,14 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+# 펼친 한자 사전 파일을 앱마다 복사하지 않고 메모리에 얹는다.
+memmap2 = "0.9"
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
 ] }
 
 [lib]

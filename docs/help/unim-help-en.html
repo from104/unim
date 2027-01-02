@@ -718,19 +718,24 @@ unim-cli dict hanja path                                   # file location
 <tr><td>ㄱ</td><td>Symbols</td><td><code>!</code>, <code>@</code>, <code>÷</code>, <code>≠</code>, <code>∞</code></td></tr>
 <tr><td>ㄴ</td><td>Brackets</td><td><code>「」</code>, <code>『』</code>, <code>≪≫</code></td></tr>
 <tr><td>ㄷ</td><td>Math</td><td><code>∂</code>, <code>∇</code>, <code>√</code>, <code>∫</code></td></tr>
-<tr><td>ㄹ</td><td>Units</td><td><code>＄</code>, <code>％</code>, <code>℃</code>, <code>Å</code></td></tr>
+<tr><td>ㄹ</td><td>Units</td><td><code>＄</code>, <code>％</code>, <code>℃</code>, <code>€</code></td></tr>
 <tr><td>ㅁ</td><td>Shapes</td><td><code>■</code>, <code>□</code>, <code>●</code>, <code>○</code></td></tr>
 <tr><td>ㅂ</td><td>Lines</td><td><code>─</code>, <code>│</code>, <code>┌</code>, <code>┐</code></td></tr>
-<tr><td>ㅅ</td><td>Hangul jamo</td><td><code>ㄱ</code>, <code>ㄴ</code>, <code>ㅏ</code></td></tr>
+<tr><td>ㅅ</td><td>Hangul symbols</td><td><code>㉠</code>, <code>㉮</code>, <code>㈀</code>, <code>㈎</code></td></tr>
 <tr><td>ㅇ</td><td>Circled</td><td><code>①</code>, <code>ⓐ</code></td></tr>
-<tr><td>ㅈ</td><td>Parenthesized Hangul</td><td><code>㈀</code>, <code>㈁</code></td></tr>
-<tr><td>ㅊ/ㅋ</td><td>Parenthesized digits</td><td><code>⑴</code>, <code>⑵</code></td></tr>
+<tr><td>ㅈ</td><td>Roman numerals</td><td><code>Ⅰ</code>, <code>Ⅱ</code>, <code>ⅰ</code></td></tr>
+<tr><td>ㅊ</td><td>Fractions, superscripts and subscripts</td><td><code>½</code>, <code>¼</code>, <code>²</code>, <code>₁</code></td></tr>
+<tr><td>ㅋ</td><td>Parenthesized digits</td><td><code>⑴</code>, <code>⑵</code></td></tr>
 <tr><td>ㅌ</td><td>Parenthesized letters</td><td><code>⒜</code>, <code>⒝</code></td></tr>
 <tr><td>ㅍ</td><td>Greek</td><td><code>Α</code>, <code>β</code>, <code>γ</code></td></tr>
 <tr><td>ㅎ</td><td>Misc</td><td><code>●</code>, <code>♨</code>, <code>☏</code></td></tr>
+<tr><td>ㄲ</td><td>Extended Latin</td><td><code>Æ</code>, <code>Ø</code>, <code>ß</code>, <code>œ</code></td></tr>
+<tr><td>ㄸ</td><td>Hiragana</td><td><code>あ</code>, <code>い</code>, <code>う</code></td></tr>
+<tr><td>ㅃ</td><td>Katakana</td><td><code>ア</code>, <code>イ</code>, <code>ウ</code></td></tr>
+<tr><td>ㅆ</td><td>Cyrillic</td><td><code>Б</code>, <code>Д</code>, <code>Ж</code></td></tr>
 </tbody></table>
 </div>
-<p>Example: type <code>ㅁ</code>, press Hanja, pick <code>2</code> from the shapes grid → <code>□</code> is committed.</p>
+<p>Example: type <code>ㅁ</code>, press Hanja, pick <code>□</code> from the shapes grid → <code>□</code> is committed.</p>
 <h4 id="user-guide--44-autotypefix">4.4 AutoTypeFix</h4>
 <p>Auto-recovers text typed in the wrong mode. Two directions:</p>
 <ul>
@@ -1620,6 +1625,7 @@ systemctl --user start unim-daemon
 </tbody></table>
 </div>
 <p>Turn on the double-final option (<code>double_final_ext</code>) under Layout Options in the settings app to type a double final in one stroke with Shift after a vowel (<code>m</code> <code>f</code> <code>E</code> = <code>핥</code> on 3-P3). The symbol extension and old Hangul of the original layouts are not supported.</p>
+<p>In Sebeolsik layouts, pressing the final ㄱ or ㅅ twice also makes ㄲ or ㅆ. Turn on the strict double-final option (<code>strict_double_final</code>) under Layout Options to type them only with their own keys. It appears only in layouts that have both keys (390, Final, 3-P3 and others) and is off by default.</p>
 <h5 id="faq--other-sebeolsik-layouts">Other Sebeolsik layouts</h5>
 <p>Three-set layouts made by various people. They were checked against the charts below, and each layout file names its author and source.</p>
 <div class="tablewrap"><table><thead><tr><th>Layout</th><th>Author</th><th>Notes</th><th>Chart</th></tr></thead><tbody>
