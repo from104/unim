@@ -14,7 +14,9 @@
 
 | 컴포넌트 | 경로 | 언어 | 역할 |
 | -------- | ---- | ---- | ---- |
-| **Core Engine** | `crates/core/unim/src/` | Rust | 한글 조합/분해 로직, 설정, 키맵 |
+| **Core Engine** | `crates/core/unim/src/` | Rust | 키 처리, 설정, 한자, 자동 오타 교정, 팝업 규칙 |
+| **Hangul** | `crates/core/unim-hangul/` | Rust | 한글 조합/분해, 자판, 글쇠 해석. 설정과 화면은 모른다. 다른 크레이트는 `unim::hangul`·`unim::keystroke`·`unim::keycode` 로 쓴다 |
+| **Env** | `crates/core/unim-env/` | Rust | 로그와 사용자 폴더 위치(가장 아래 층) |
 | **C-API** | `crates/core/unim-capi/` | Rust (FFI) | Core를 C/C++에서 사용하기 위한 래퍼 |
 | **DBus Daemon** | `crates/linux/unim-daemon/` | Rust | 중앙 엔진 서버 (unim-daemon) |
 | **DBus Library** | `crates/linux/unim-dbus/` | Rust | DBus 서비스/클라이언트 구현 |
@@ -203,12 +205,12 @@ print(f'big_anon_arenas={c}')"
 ## 핵심 파일
 
 - **엔진 로직**: `crates/core/unim/src/input_engine/` - 한글/영어 키 처리, 모드 전환, 팝업 키 네비게이션
-- **한글 조합**: `crates/core/unim/src/hangul/` - 2벌식/3벌식 조합 로직
-- **키맵**: `crates/core/unim/src/keystroke/` - 키보드 레이아웃 매핑
+- **한글 조합**: `crates/core/unim-hangul/src/hangul/` - 2벌식/3벌식 조합 로직
+- **키맵**: `crates/core/unim-hangul/src/keystroke/` - 키보드 레이아웃 매핑
 - **설정**: `crates/core/unim/src/config.rs`, `crates/core/unim/src/config/` - 설정 구조체 (Source of Truth)
 - **자동 오타 교정**: `src/auto_typefix.rs` - forward/reverse 교정기
 - **AutoTypeFix 억제 사전**: `crates/core/unim/src/typefix_blacklist.rs` - Tentative/Confirmed/Inactive 3상태 블랙리스트, 재시도 기반 자동 학습, mtime 핫리로드
-- **로깅**: `crates/core/unim/src/logging.rs` - 통합 로깅 매크로
+- **로깅**: `crates/core/unim-env/src/logging.rs` - 통합 로깅 매크로
 - **엔진 워커**: `crates/linux/unim-dbus/src/engine_worker.rs`, `crates/linux/unim-dbus/src/engine_worker/` - FocusIn/Out, Reset, ProcessKey 요청 처리
 - **DBus 서비스**: `crates/linux/unim-dbus/src/service.rs`, `crates/linux/unim-dbus/src/service/` - DBus 메서드/시그널, 팝업 시그널 발행
 - **GNOME 키 핸들러**: `crates/linux/unim-gnome-extension/key_handler.js` - 키 큐 패턴, 재진입 방지

@@ -135,7 +135,7 @@ fn conversion_keeps_the_old_interface() {
     // 직접 만든 영문 자판도 설정과 변환에 쓸 수 있다. `en_` 으로 시작하는 이름도 그대로 둔다.
     let layouts = home.0.join("config/unim/layouts");
     fs::create_dir_all(&layouts).unwrap();
-    let mine = include_str!("../../../core/unim/src/keystroke/keymap/en_dvorak.json").replacen("\"dvorak\"", "\"en_mine\"", 1);
+    let mine = include_str!("../../../core/unim-hangul/src/keystroke/keymap/en_dvorak.json").replacen("\"dvorak\"", "\"en_mine\"", 1);
     fs::write(layouts.join("en_mine.json"), mine).unwrap();
     assert_eq!(stdout(&home.run(&["-d", "-e", "en_mine", "-t", "안녕"])), dvorak);
     assert_eq!(stdout(&home.run(&["-e", "en_mine", "-t", dvorak.trim()])), "안녕\n");

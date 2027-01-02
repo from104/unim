@@ -203,7 +203,7 @@ fn builtin_3bul_noshift_resolves_the_same_at_schema_v4() {
     // 스키마를 1 에서 4 로 올려도(v1/v2 경로 → v3 경로) 다른 필드 해석이 그대로다.
     // 현재 JSON 에서 v4 표시만 걷어 낸 사본(옛 v1 모양)과 해소 결과를 비교한다.
     use crate::keystroke::profile::{load_builtin_profile, parse_profile_str, resolve_inherits};
-    let cur = include_str!("../keystroke/keymap/ko_3bul_noshift.json");
+    let cur = crate::keystroke::get_keymap_json("ko_3bul_noshift");
     let old = cur
         .replace("\"schema_version\": 4,", "\"schema_version\": 1,")
         .replace(",\n  \"unpack_lone_double_on_space\": false", "");

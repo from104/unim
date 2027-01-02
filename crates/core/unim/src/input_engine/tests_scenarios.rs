@@ -156,6 +156,28 @@ fn test_scenario_special_char_fallback() {
     }
 }
 
+/// 쌍자음 하나를 조합하고 한자 키를 누르면 그 자음의 문자표가 열리고,
+/// 둘째 쪽(81자 뒤)의 글자도 후보에 있다.
+#[test]
+fn double_consonant_opens_its_symbol_table() {
+    let shift = ModifierState { shift: true, ..ModifierState::default() };
+    for (key, target, last) in [
+        (KeyCode::R, "ㄲ", 'ŉ'),
+        (KeyCode::E, "ㄸ", 'ん'),
+        (KeyCode::Q, "ㅃ", 'ヶ'),
+        (KeyCode::T, "ㅆ", 'я'),
+    ] {
+        let mut engine = create_test_engine();
+        engine.set_input_category(InputCategory::Korean);
+        engine.press_key(key, shift, &Config::default());
+        assert_eq!(engine.preedit_str(), target);
+        let result = engine.start_hanja_conversion();
+        assert!(result.special_char_candidates_available, "{target}");
+        assert_eq!(engine.get_special_char_target(), target);
+        assert_eq!(engine.get_special_char_candidates().last(), Some(&last), "{target}");
+    }
+}
+
 // I-AM 통합 테스트 — 안마태 자판 (Phase 3 Final)
 
 /// 안마태 레이아웃으로 엔진을 초기화하는 헬퍼.

@@ -760,18 +760,23 @@ In Korean mode, type a single jamo (consonant) and then press the Hanja key. The
 | ㄱ | Symbols | `!`, `@`, `÷`, `≠`, `∞` |
 | ㄴ | Brackets | `「」`, `『』`, `≪≫` |
 | ㄷ | Math | `∂`, `∇`, `√`, `∫` |
-| ㄹ | Units | `＄`, `％`, `℃`, `Å` |
+| ㄹ | Units | `＄`, `％`, `℃`, `€` |
 | ㅁ | Shapes | `■`, `□`, `●`, `○` |
 | ㅂ | Lines | `─`, `│`, `┌`, `┐` |
-| ㅅ | Hangul jamo | `ㄱ`, `ㄴ`, `ㅏ` |
+| ㅅ | Hangul symbols | `㉠`, `㉮`, `㈀`, `㈎` |
 | ㅇ | Circled | `①`, `ⓐ` |
-| ㅈ | Parenthesized Hangul | `㈀`, `㈁` |
-| ㅊ/ㅋ | Parenthesized digits | `⑴`, `⑵` |
+| ㅈ | Roman numerals | `Ⅰ`, `Ⅱ`, `ⅰ` |
+| ㅊ | Fractions, superscripts and subscripts | `½`, `¼`, `²`, `₁` |
+| ㅋ | Parenthesized digits | `⑴`, `⑵` |
 | ㅌ | Parenthesized letters | `⒜`, `⒝` |
 | ㅍ | Greek | `Α`, `β`, `γ` |
 | ㅎ | Misc | `●`, `♨`, `☏` |
+| ㄲ | Extended Latin | `Æ`, `Ø`, `ß`, `œ` |
+| ㄸ | Hiragana | `あ`, `い`, `う` |
+| ㅃ | Katakana | `ア`, `イ`, `ウ` |
+| ㅆ | Cyrillic | `Б`, `Д`, `Ж` |
 
-Example: type `ㅁ`, press Hanja, pick `2` from the shapes grid → `□` is committed.
+Example: type `ㅁ`, press Hanja, pick `□` from the shapes grid → `□` is committed.
 
 ### 4.4 AutoTypeFix
 

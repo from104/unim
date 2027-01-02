@@ -74,6 +74,8 @@ jobs:
         run: |
           cargo clippy --target ${{ env.WIN_TARGET }} --locked --all-targets `
             -p unim `
+            -p unim-env `
+            -p unim-hangul `
             -p unim-asr `
             -p unim-capi `
             -p unim-tsf `
@@ -102,6 +104,8 @@ jobs:
         run: |
           cargo test --target ${{ env.WIN_TARGET }} --locked `
             -p unim `
+            -p unim-env `
+            -p unim-hangul `
             -p unim-asr `
             -p unim-capi `
             -p unim-cli `

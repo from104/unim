@@ -426,6 +426,21 @@ mod tests {
         }
     }
 
+    /// libhangul 최신 사전에서 가져온 낱말.
+    #[test]
+    fn words_synced_from_libhangul() {
+        let dict = HanjaDictionary::new();
+        for (hangul, hanja) in [
+            ("범용", "汎用"),
+            ("범용전자계산기", "汎用電子計算機"),
+            ("희토류광물", "稀土類鑛物"),
+            ("희토류코발트자석", "稀土類코발트磁石"),
+        ] {
+            let found = dict.search(hangul);
+            assert!(found.iter().any(|e| e.hanja == hanja), "{hangul}");
+        }
+    }
+
     #[test]
     fn test_search_last_syllable() {
         let dict = HanjaDictionary::new();

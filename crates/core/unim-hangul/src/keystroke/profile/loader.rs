@@ -1,0 +1,488 @@
+//! 프로필 로더 — JSON 문자열 또는 내장 이름에서 `LayoutProfile` 생성.
+//!
+//! # 범위
+//! - `parse_profile_str(json)` — serde 역직렬화 + v1/v3 마커 검증 + 정규화.
+//! - `load_builtin_profile(name)` — 내장 종 조회 + 파싱.
+//!
+//! 0.2.0부터 v0(legacy) 스키마는 거부된다. v1 마커
+//! (`schema_version`/`metadata`/`inherits`/`combinations`/`rule_sets`/`active_rule_sets`)
+//! 중 하나라도 존재해야 v1로 인정한다. 사용자가 작성한 v0 JSON은
+//! `LoadError::UnsupportedSchema`로 명확히 거부된다.
+//!
+//! v3 마커(`supports_moachigi`/`bidirectional_combine`/`chord_window_ms>0`) 또는
+//! `schema_version == 3`이면 v3 검증 후 `LayoutProfile::from_raw_v3`로 정규화한다.
+//!
+//! Phase 3-rework2: `moachigi` 블록, `jamo_symbol_map`, `LayoutTypeV3`, `MoachigiOverride` 폐기.
+//! v3 인식은 `supports_moachigi`/`bidirectional_combine`/`chord_window_ms` 3 최상위 필드로.
+
+use std::fmt;
+
+use crate::unim_log;
+
+use super::builtin;
+use super::schema::{LayoutProfile, RawProfile};
+
+/// 프로필 로드 실패 원인.
+#[derive(Debug)]
+pub enum LoadError {
+    /// 내장·사용자 네임스페이스 어디에도 해당 이름이 없음.
+    NotFound(String),
+    /// JSON 파싱 실패. serde 오류 메시지 포함.
+    Parse(serde_json::Error),
+    /// v0(0.1.x) 포맷 — v1 마커가 모두 부재. 0.2.0부터 거부.
+    /// `name` 필드는 사용자 가시성을 위해 raw JSON에서 추출.
+    UnsupportedSchema { profile_name: String },
+    /// 옛한글(고어) 자모 코드포인트가 layout/combinations에 발견됨.
+    ///
+    /// 자판 명세는 현대 한글 자모만 지원한다.
+    ArchaicJamoNotSupported { codepoint: u32, location: String },
+    /// `schema_version` 이 이 UNIM 보다 새 버전(`> MAX_SCHEMA_VERSION`).
+    /// `RawProfile` 파싱 전에 검사한다 — 새 버전 필드가 `deny_unknown_fields` 오류로
+    /// 묻히지 않고, 옛 도구가 모르는 버전을 읽어 다시 저장하지 못하게.
+    UnsupportedVersion { profile_name: String, version: u64 },
+    /// `schema_version` 이 양의 정수가 아니다(0, 음수, 실수, 문자열 등).
+    InvalidVersion { profile_name: String, value: String },
+    /// 상위 버전 필드를 낮은 `schema_version` 에서 씀.
+    FieldNeedsVersion { profile_name: String, field: &'static str, min_version: u8 },
+    /// `type: "keypad"` 자판인데 `keypad` 블록이 명세에 어긋난다.
+    InvalidKeypad { profile_name: String, reason: String },
+    /// 키패드 자판을 본 자판으로 읽으려 했다. 키패드 자판은 `parse_keypad_str` 로 읽는다.
+    IsKeypad { profile_name: String },
+}
+
+/// 이 UNIM 이 읽을 수 있는 가장 높은 자판 명세 버전.
+pub const MAX_SCHEMA_VERSION: u8 = 7;
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LoadError::NotFound(name) => write!(f, "layout profile not found: {name}"),
+            LoadError::Parse(e) => write!(f, "failed to parse layout profile JSON: {e}"),
+            LoadError::UnsupportedSchema { profile_name } => write!(
+                f,
+                "layout profile '{profile_name}' uses the legacy v0 schema, which is no longer \
+                 supported in 0.2.0+. Convert to v1 schema (see docs/archive/plans/LAYOUT_PROFILE_V1.md)."
+            ),
+            LoadError::ArchaicJamoNotSupported { codepoint, location } => write!(
+                f,
+                "archaic (old Korean) jamo U+{codepoint:04X} found at '{location}' — \
+                 layout profiles support modern Hangul jamo only."
+            ),
+            LoadError::UnsupportedVersion { profile_name, version } => write!(
+                f,
+                "layout profile '{profile_name}' uses schema version {version}, which is newer \
+                 than this UNIM supports (1-{MAX_SCHEMA_VERSION}). Update UNIM to use it."
+            ),
+            LoadError::InvalidVersion { profile_name, value } => write!(
+                f,
+                "layout profile '{profile_name}' has an invalid schema_version {value} \
+                 (expected a whole number 1-{MAX_SCHEMA_VERSION})"
+            ),
+            LoadError::FieldNeedsVersion { profile_name, field, min_version } => write!(
+                f,
+                "layout profile '{profile_name}' uses '{field}', which needs schema_version \
+                 {min_version} or later"
+            ),
+            LoadError::InvalidKeypad { profile_name, reason } => {
+                write!(f, "keypad layout '{profile_name}': {reason}")
+            }
+            LoadError::IsKeypad { profile_name } => write!(
+                f,
+                "'{profile_name}' is a keypad layout and cannot be used as the main Korean layout"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            LoadError::Parse(e) => Some(e),
+            LoadError::NotFound(_)
+            | LoadError::UnsupportedSchema { .. }
+            | LoadError::ArchaicJamoNotSupported { .. }
+            | LoadError::UnsupportedVersion { .. }
+            | LoadError::InvalidVersion { .. }
+            | LoadError::FieldNeedsVersion { .. }
+            | LoadError::InvalidKeypad { .. }
+            | LoadError::IsKeypad { .. } => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for LoadError {
+    fn from(e: serde_json::Error) -> Self {
+        LoadError::Parse(e)
+    }
+}
+
+/// 코드포인트가 옛한글(고어) 범위에 속하는지 검사.
+///
+/// 거부 대상 범위:
+/// - U+1140..=U+115F  Hangul Jamo 옛한글 초성 (ᅀ ᅌ ᅙ 등)
+/// - U+11C3..=U+11FF  Hangul Jamo 옛한글 종성 (U+11C3 이후)
+/// - U+302E..=U+302F  방점
+/// - U+3165..=U+318E  Hangul Compatibility Jamo 옛한글 (ㆍ U+318D 포함)
+/// - U+A960..=U+A97F  Hangul Jamo Extended-A
+/// - U+D7B0..=U+D7FF  Hangul Jamo Extended-B
+fn is_archaic_jamo(cp: u32) -> bool {
+    matches!(cp,
+        0x1140..=0x115F   // Hangul Jamo 옛한글 초성
+        | 0x11C3..=0x11FF // Hangul Jamo 옛한글 종성 (현대 종성 마지막은 U+11C2 ᇂ)
+        | 0x302E..=0x302F // 방점
+        | 0x3165..=0x318E // Hangul Compatibility Jamo 옛한글
+        | 0xA960..=0xA97F // Hangul Jamo Extended-A
+        | 0xD7B0..=0xD7FF // Hangul Jamo Extended-B
+    )
+}
+
+/// 문자열에서 옛한글 코드포인트를 검색. 발견 시 첫 번째 반환.
+fn find_archaic_jamo(s: &str) -> Option<u32> {
+    s.chars().map(|c| c as u32).find(|&cp| is_archaic_jamo(cp))
+}
+
+/// `layout/combinations/rule_sets` 전체에서 옛한글 자모 거부.
+fn reject_archaic_jamo(raw: &RawProfile) -> Result<(), LoadError> {
+    let check = |s: &str, loc: &str| -> Result<(), LoadError> {
+        if let Some(cp) = find_archaic_jamo(s) {
+            return Err(LoadError::ArchaicJamoNotSupported {
+                codepoint: cp,
+                location: loc.to_string(),
+            });
+        }
+        Ok(())
+    };
+
+    // layout.lower/upper 행 검사
+    for (row_name, row) in [
+        ("layout.lower.1st", &raw.layout.lower.row1),
+        ("layout.lower.2nd", &raw.layout.lower.row2),
+        ("layout.lower.3rd", &raw.layout.lower.row3),
+        ("layout.lower.4th", &raw.layout.lower.row4),
+        ("layout.upper.1st", &raw.layout.upper.row1),
+        ("layout.upper.2nd", &raw.layout.upper.row2),
+        ("layout.upper.3rd", &raw.layout.upper.row3),
+        ("layout.upper.4th", &raw.layout.upper.row4),
+    ] {
+        for cell in row {
+            check(cell, row_name)?;
+        }
+    }
+
+    // combinations 검사
+    if let Some(combos) = &raw.combinations {
+        for triple in &combos.cho {
+            check(&triple.first,  "combinations.cho.first")?;
+            check(&triple.second, "combinations.cho.second")?;
+            check(&triple.result, "combinations.cho.result")?;
+        }
+        for triple in &combos.jung {
+            check(&triple.first,  "combinations.jung.first")?;
+            check(&triple.second, "combinations.jung.second")?;
+            check(&triple.result, "combinations.jung.result")?;
+        }
+        for triple in &combos.jong {
+            check(&triple.first,  "combinations.jong.first")?;
+            check(&triple.second, "combinations.jong.second")?;
+            check(&triple.result, "combinations.jong.result")?;
+        }
+    }
+
+    // rule_sets combinations 검사
+    if let Some(rule_sets) = &raw.rule_sets {
+        for (rs_name, rs) in rule_sets {
+            for triple in &rs.combinations {
+                check(&triple.first,  &format!("rule_sets[{rs_name}].combinations.first"))?;
+                check(&triple.second, &format!("rule_sets[{rs_name}].combinations.second"))?;
+                check(&triple.result, &format!("rule_sets[{rs_name}].combinations.result"))?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// JSON 문자열을 파싱해 `LayoutProfile`로 변환.
+///
+/// v1 마커가 하나도 없으면 `LoadError::UnsupportedSchema`로 거부한다 (v0 거부).
+/// v3 마커가 존재하면 v3 경로로 파싱한다.
+///
+/// # Errors
+///
+/// 실패하면 `LoadError` 를 돌려준다.
+pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
+    precheck_schema_version(json)?;
+    if super::keypad::is_keypad_json(json) {
+        let head: VersionHeader = serde_json::from_str(json)?;
+        let profile_name = head.name.as_ref().and_then(|v| v.as_str()).unwrap_or("?").to_string();
+        return Err(LoadError::IsKeypad { profile_name });
+    }
+    let raw: RawProfile = serde_json::from_str(json)?;
+    if !raw.has_v1_markers() {
+        let profile_name = raw.name.clone();
+        unim_log!(
+            "LOADER",
+            "WARNING: layout profile '{}' uses the legacy v0 schema and will be rejected. \
+             Convert to v1 (see docs/archive/plans/LAYOUT_PROFILE_V1.md).",
+            profile_name
+        );
+        return Err(LoadError::UnsupportedSchema { profile_name });
+    }
+    // 옛한글 자모 거부 — 모든 스키마 버전에 적용.
+    reject_archaic_jamo(&raw)?;
+    if raw.supports_vowel_pull.is_some() && raw.schema_version.unwrap_or(1) < 4 {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "supports_vowel_pull",
+            min_version: 4,
+        });
+    }
+    if raw.unpack_lone_double_on_space.is_some() && raw.schema_version.unwrap_or(1) < 4 {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "unpack_lone_double_on_space",
+            min_version: 4,
+        });
+    }
+    let raw_metas = raw
+        .key_meta
+        .iter()
+        .chain(raw.rule_sets.iter().flat_map(|m| m.values()).filter_map(|rs| rs.key_meta.as_ref()));
+    if raw.schema_version.unwrap_or(1) < 5 && raw_metas.flatten().any(|(_, m)| m.galma.is_some()) {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "key_meta.galma",
+            min_version: 5,
+        });
+    }
+    if raw.schema_version.unwrap_or(1) < 7
+        && raw.rule_sets.iter().flat_map(|m| m.values()).any(|rs| !rs.remove_combinations.is_empty())
+    {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "rule_sets.remove_combinations",
+            min_version: 7,
+        });
+    }
+    if raw.is_v3() {
+        Ok(LayoutProfile::from_raw_v3(raw))
+    } else {
+        Ok(LayoutProfile::from_raw(raw))
+    }
+}
+
+/// 선검사용 머리 — 나머지 필드는 읽고 버린다(`deny_unknown_fields` 없음).
+#[derive(serde::Deserialize)]
+struct VersionHeader {
+    #[serde(default)]
+    schema_version: Option<serde_json::Value>,
+    #[serde(default)]
+    name: Option<serde_json::Value>,
+}
+
+/// `schema_version` 만 먼저 읽어 지원 범위를 검사한다.
+///
+/// - 키가 없거나 `null` → 통과(v1 기본, 예전 `Option<u8>` 과 같은 해석).
+/// - `1..=MAX_SCHEMA_VERSION` 정수 → 통과.
+/// - 그보다 큰 양의 정수 → `UnsupportedVersion`(새 UNIM 이 필요).
+/// - 0·음수·실수·문자열 등 → `InvalidVersion`.
+/// - JSON 자체가 깨졌으면 `Parse`.
+pub(super) fn precheck_schema_version(json: &str) -> Result<(), LoadError> {
+    let head: VersionHeader = serde_json::from_str(json)?;
+    let sv = match head.schema_version {
+        None | Some(serde_json::Value::Null) => return Ok(()),
+        Some(v) => v,
+    };
+    let profile_name = || {
+        head.name
+            .as_ref()
+            .and_then(|v| v.as_str())
+            .unwrap_or("?")
+            .to_string()
+    };
+    match sv.as_u64() {
+        Some(n) if (1..=u64::from(MAX_SCHEMA_VERSION)).contains(&n) => Ok(()),
+        Some(n) if n > u64::from(MAX_SCHEMA_VERSION) => Err(LoadError::UnsupportedVersion {
+            profile_name: profile_name(),
+            version: n,
+        }),
+        _ => Err(LoadError::InvalidVersion {
+            profile_name: profile_name(),
+            value: sv.to_string(),
+        }),
+    }
+}
+
+/// 내장 프로필을 이름으로 로드. `name`은 정식 이름(`en_qwerty`) 또는 별칭(`qwerty`) 허용.
+///
+/// # Errors
+///
+/// 실패하면 `LoadError` 를 돌려준다.
+pub fn load_builtin_profile(name: &str) -> Result<LayoutProfile, LoadError> {
+    let json =
+        builtin::get_builtin_json(name).ok_or_else(|| LoadError::NotFound(name.to_string()))?;
+    parse_profile_str(json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_builtin_is_not_found_error() {
+        let err = load_builtin_profile("no_such_profile").unwrap_err();
+        assert!(matches!(err, LoadError::NotFound(_)));
+    }
+
+    /// 0.2.0 신규 — v0 포맷(=v1 마커 모두 부재) JSON은 명시적으로 거부된다.
+    #[test]
+    fn legacy_v0_json_is_rejected_as_unsupported_schema() {
+        let v0_json = r#"{
+            "language": "korean",
+            "name": "legacy_user_layout",
+            "type": "2bul",
+            "layout": {
+                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
+                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
+            }
+        }"#;
+        let err = parse_profile_str(v0_json).unwrap_err();
+        match err {
+            LoadError::UnsupportedSchema { profile_name } => {
+                assert_eq!(profile_name, "legacy_user_layout");
+            }
+            other => panic!("expected UnsupportedSchema, got {other:?}"),
+        }
+    }
+
+    // v3 테스트 (Phase 3-rework2: supports_moachigi/bidirectional_combine/chord_window_ms)
+
+    // E1~E4: 옛한글 거부 테스트 (유지 — Phase 3-rework2에서도 절대 규칙)
+
+    /// E1: layout에 U+318D(ㆍ 아래아 compat) 진입 → `ArchaicJamoNotSupported`.
+    #[test]
+    fn e1_layout_archaic_jamo_rejected() {
+        let json = r#"{
+            "schema_version": 3,
+            "language": "korean",
+            "name": "e1_test",
+            "type": "3bul",
+            "layout": {
+                "upper": {},
+                "lower": { "2nd": ["ᄀ", "ㆍ"] }
+            },
+            "combinations": {"cho":[],"jung":[],"jong":[]},
+            "supports_moachigi": true
+        }"#;
+        let err = parse_profile_str(json).unwrap_err();
+        match err {
+            LoadError::ArchaicJamoNotSupported { codepoint, .. } => {
+                assert_eq!(codepoint, 0x318D, "U+318D (ㆍ) 거부");
+            }
+            other => panic!("expected ArchaicJamoNotSupported, got {other:?}"),
+        }
+    }
+
+    /// E2: combinations.jong에 U+11C3 (현대 종성 마지막 U+11C2 이후) 진입 → 거부.
+    #[test]
+    fn e2_combinations_archaic_jong_rejected() {
+        let json = r#"{
+            "schema_version": 3,
+            "language": "korean",
+            "name": "e2_test",
+            "type": "3bul",
+            "layout": {"upper": {}, "lower": {}},
+            "combinations": {
+                "cho": [],
+                "jung": [],
+                "jong": [{"first": "ᆨ", "second": "ᆯ", "result": "ᇃ"}]
+            },
+            "supports_moachigi": true
+        }"#;
+        let err = parse_profile_str(json).unwrap_err();
+        match err {
+            LoadError::ArchaicJamoNotSupported { codepoint, .. } => {
+                assert_eq!(codepoint, 0x11C3, "U+11C3 거부");
+            }
+            other => panic!("expected ArchaicJamoNotSupported, got {other:?}"),
+        }
+    }
+
+    /// E3: `rule_sets` combinations에 옛한글 코드포인트 → 거부.
+    #[test]
+    fn e3_rule_sets_archaic_jamo_rejected() {
+        let json = r#"{
+            "schema_version": 1,
+            "language": "korean",
+            "name": "e3_test",
+            "type": "3bul",
+            "layout": {"upper": {}, "lower": {}},
+            "combinations": {"cho":[],"jung":[],"jong":[]},
+            "rule_sets": {
+                "bad_set": {
+                    "active": true,
+                    "combinations": [{"first": "ᆨ", "second": "ᆯ", "result": "ᇃ"}]
+                }
+            }
+        }"#;
+        let err = parse_profile_str(json).unwrap_err();
+        match err {
+            LoadError::ArchaicJamoNotSupported { codepoint, .. } => {
+                assert_eq!(codepoint, 0x11C3, "rule_sets 내 U+11C3 거부");
+            }
+            other => panic!("expected ArchaicJamoNotSupported, got {other:?}"),
+        }
+    }
+
+    // ── v4: schema_version 선검사 ─────────────────────────────
+
+    #[test]
+    fn vowel_pull_needs_schema_v4() {
+        for v in [
+            "",
+            r#""schema_version":1,"#,
+            r#""schema_version":2,"#,
+            r#""schema_version":3,"#,
+        ] {
+            let json = format!(
+                r#"{{{v}"language":"korean","name":"x","type":"2bul","layout":{{"upper":{{}},"lower":{{}}}},
+                    "combinations":{{"cho":[],"jung":[],"jong":[]}},"supports_vowel_pull":true}}"#
+            );
+            assert!(
+                matches!(parse_profile_str(&json), Err(LoadError::FieldNeedsVersion { .. })),
+                "{json}"
+            );
+            // false 라도 v4 필드라 버전이 필요하다.
+            let off = json.replace("\"supports_vowel_pull\":true", "\"supports_vowel_pull\":false");
+            assert!(
+                matches!(parse_profile_str(&off), Err(LoadError::FieldNeedsVersion { .. })),
+                "{off}"
+            );
+        }
+    }
+
+    #[test]
+    fn unpack_lone_double_needs_schema_v4() {
+        for v in ["", r#""schema_version":1,"#, r#""schema_version":2,"#, r#""schema_version":3,"#] {
+            let json = format!(
+                r#"{{{v}"language":"korean","name":"x","type":"3bul","layout":{{"upper":{{}},"lower":{{}}}},
+                    "combinations":{{"cho":[],"jung":[],"jong":[]}},"unpack_lone_double_on_space":true}}"#
+            );
+            assert!(
+                matches!(parse_profile_str(&json), Err(LoadError::FieldNeedsVersion { .. })),
+                "{json}"
+            );
+            let off = json.replace("\"unpack_lone_double_on_space\":true", "\"unpack_lone_double_on_space\":false");
+            assert!(
+                matches!(parse_profile_str(&off), Err(LoadError::FieldNeedsVersion { .. })),
+                "{off}"
+            );
+        }
+        let ok = r#"{"schema_version":4,"language":"korean","name":"x","type":"3bul",
+            "layout":{"upper":{},"lower":{}},"combinations":{"cho":[],"jung":[],"jong":[]},
+            "unpack_lone_double_on_space":true}"#;
+        let p = parse_profile_str(ok).unwrap();
+        assert_eq!(p.unpack_lone_double_on_space, Some(true));
+        assert!(p.unpack_lone_double_default());
+    }
+}

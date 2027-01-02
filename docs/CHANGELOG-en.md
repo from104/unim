@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
+- Sebeolsik: an option (off by default) to type the finals `ㄲ` and `ㅆ` only with their own keys. When on, pressing the final `ㄱ` or `ㅅ` twice no longer makes them. It is under Layout Options and appears only in layouts that have both keys (390, Final, 3-P3 and others).
+- Symbol tables for double consonants. Type one double consonant and press the Hanja key: ㄲ opens extended Latin, ㄸ hiragana, ㅃ katakana and ㅆ Cyrillic
+- `€` in the ㄹ symbol table, and `®`, `▒` and `㉾` in the ㅁ table
 - Signed apt and dnf repository at `unim.atit.dev/linux`. The one-line installer registers it, so new versions arrive with `apt upgrade` or `dnf upgrade`. On an existing installation, run `install.sh --update` once to register it. Distributions that cannot use the repository still get a direct download, which `--no-repo` also selects.
 - Undo an automatic correction with `Backspace`. Delete back to the corrected spot and press it once more to get back what you typed and the Korean/English mode you were in. It works even if you typed a few more letters before noticing, for up to 15 presses. Holding the key down, or moving the cursor first, only deletes
 - Typing without the Korean/English key. Each time you finish a word with Space, it is set to the likelier language. It works best with Dubeolsik; one-letter words and text that often mixes Korean and English can come out wrong. Turn it on under Typo Correction in the settings app or with `unim-cli config set auto-typefix-keyless true`. It is off by default
@@ -35,6 +38,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - GNOME Wayland: clicking a candidate after turning the page of the Hanja or special-character popup entered the one at the same place on the first page. Right-click favorites in the Hanja popup now also apply to the candidate you click
 - Voice input (Linux): the small voice bar appeared even when the voice package (`unim-voice`) was not installed
 - The daemon's `GetConfig` and `GetConfigJson` returned the old value right after you turned numeric keypad input or AutoTypeFix on or off with a shortcut, or changed a setting with `unim-cli`
+- The Hanja dictionary had no `범용(汎用)`, and the Hanja for `범용전자계산기`, `희토류광물` and `희토류코발트자석` was partly left in Hangul
+- `◇` was listed twice in the ㅎ symbol table. The first one is now `♢`, the pair of `♦`
+- The symbol category table in the user guide did not match the actual contents for ㅅ, ㅈ and ㅊ
+- Standard Dubeolsik: typing the same final consonant twice no longer makes `ㄲ` or `ㅆ`. Use Shift for them. Repeating a consonant works only in the no-shift Dubeolsik layout.
 - Sebeolsik 390 and Final: five shifted keys typed the wrong character. In 390, `Shift+S` is ㄶ. In Final, `Shift+F` is ㄻ, `Shift+4` is ㄿ, `Shift+5` is ㄾ, and `Shift+=` is `+`. Both layout definitions are now version 1.2
 - Ahnmatae keyboard guide: the order for tense consonants, the places of the double quotes and typography symbols, and the relation between moachigi and bidirectional combining did not match the actual behavior
 - Settings app: if you deleted a suppressed word, a user dictionary word, a Hanja user dictionary entry or a text snippet and pressed [Undo], the deleted content was lost when the file could not be written. [Undo] now comes back so you can press it again

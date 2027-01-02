@@ -6295,6 +6295,8 @@ dependencies = [
  "serde_norway",
  "toml 0.8.23",
  "unim-asr",
+ "unim-env",
+ "unim-hangul",
  "windows",
 ]
 
@@ -6408,6 +6410,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "unim-env"
+version = "0.5.3"
+dependencies = [
+ "dirs",
+ "jiff",
+]
+
+[[package]]
 name = "unim-gen-help"
 version = "0.5.3"
 dependencies = [
@@ -6443,6 +6453,15 @@ dependencies = [
  "unim-num",
  "windows",
  "zbus",
+]
+
+[[package]]
+name = "unim-hangul"
+version = "0.5.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "unim-env",
 ]
 
 [[package]]

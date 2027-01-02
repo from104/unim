@@ -718,19 +718,24 @@ unim-cli dict hanja path                                   # 파일 위치
 <tr><td>ㄱ</td><td>특수기호</td><td><code>!</code>, <code>@</code>, <code>÷</code>, <code>≠</code>, <code>∞</code></td></tr>
 <tr><td>ㄴ</td><td>괄호류</td><td><code>「」</code>, <code>『』</code>, <code>≪≫</code></td></tr>
 <tr><td>ㄷ</td><td>수학기호</td><td><code>∂</code>, <code>∇</code>, <code>√</code>, <code>∫</code></td></tr>
-<tr><td>ㄹ</td><td>단위기호</td><td><code>＄</code>, <code>％</code>, <code>℃</code>, <code>Å</code></td></tr>
+<tr><td>ㄹ</td><td>단위기호</td><td><code>＄</code>, <code>％</code>, <code>℃</code>, <code>€</code></td></tr>
 <tr><td>ㅁ</td><td>도형기호</td><td><code>■</code>, <code>□</code>, <code>●</code>, <code>○</code></td></tr>
 <tr><td>ㅂ</td><td>선문자</td><td><code>─</code>, <code>│</code>, <code>┌</code>, <code>┐</code></td></tr>
-<tr><td>ㅅ</td><td>한글 자모</td><td><code>ㄱ</code>, <code>ㄴ</code>, <code>ㅏ</code>, <code>ㅑ</code></td></tr>
+<tr><td>ㅅ</td><td>한글기호</td><td><code>㉠</code>, <code>㉮</code>, <code>㈀</code>, <code>㈎</code></td></tr>
 <tr><td>ㅇ</td><td>원문자</td><td><code>①</code>, <code>②</code>, <code>ⓐ</code></td></tr>
-<tr><td>ㅈ</td><td>괄호한글</td><td><code>㈀</code>, <code>㈁</code></td></tr>
-<tr><td>ㅊ/ㅋ</td><td>괄호숫자</td><td><code>⑴</code>, <code>⑵</code></td></tr>
+<tr><td>ㅈ</td><td>로마숫자</td><td><code>Ⅰ</code>, <code>Ⅱ</code>, <code>ⅰ</code></td></tr>
+<tr><td>ㅊ</td><td>분수/첨자</td><td><code>½</code>, <code>¼</code>, <code>²</code>, <code>₁</code></td></tr>
+<tr><td>ㅋ</td><td>괄호숫자</td><td><code>⑴</code>, <code>⑵</code></td></tr>
 <tr><td>ㅌ</td><td>괄호영문</td><td><code>⒜</code>, <code>⒝</code></td></tr>
 <tr><td>ㅍ</td><td>그리스문자</td><td><code>Α</code>, <code>β</code>, <code>γ</code></td></tr>
 <tr><td>ㅎ</td><td>기타기호</td><td><code>●</code>, <code>♨</code>, <code>☏</code></td></tr>
+<tr><td>ㄲ</td><td>라틴 확장</td><td><code>Æ</code>, <code>Ø</code>, <code>ß</code>, <code>œ</code></td></tr>
+<tr><td>ㄸ</td><td>히라가나</td><td><code>あ</code>, <code>い</code>, <code>う</code></td></tr>
+<tr><td>ㅃ</td><td>가타카나</td><td><code>ア</code>, <code>イ</code>, <code>ウ</code></td></tr>
+<tr><td>ㅆ</td><td>키릴문자</td><td><code>Б</code>, <code>Д</code>, <code>Ж</code></td></tr>
 </tbody></table>
 </div>
-<p>예: <code>ㅁ</code> 입력 → 한자 키 → 도형기호 그리드 → <code>2</code> 선택 → <code>□</code> 커밋.</p>
+<p>예: <code>ㅁ</code> 입력 → 한자 키 → 도형기호 그리드에서 <code>□</code> 선택 → <code>□</code> 커밋.</p>
 <h4 id="user-guide--44-자동-오타-교정-autotypefix">4.4 자동 오타 교정 (AutoTypeFix)</h4>
 <p>타자가 모드를 잘못 둔 채 친 글을 자동으로 되살리는 기능. 두 방향이 있다.</p>
 <ul>
@@ -1628,6 +1633,7 @@ systemctl --user start unim-daemon
 </tbody></table>
 </div>
 <p>설정 앱 「자판 옵션」에서 「겹받침 확장」(<code>double_final_ext</code>)을 켜면 모음 뒤에서 Shift 와 함께 겹받침을 한 번에 넣는다(3-P3 에서 <code>m</code> <code>f</code> <code>E</code> = <code>핥</code>). 원 자판의 기호 확장 배열과 옛한글은 지원하지 않는다.</p>
+<p>세벌식 자판은 받침 ㄱ·ㅅ 을 두 번 쳐도 ㄲ·ㅆ 이 된다. 「자판 옵션」에서 「받침 ㄲ·ㅆ 을 그 글쇠로만 넣습니다」(<code>strict_double_final</code>)를 켜면 ㄲ·ㅆ 글쇠로만 나온다. 두 글쇠가 모두 있는 자판(390, 최종, 3-P3 등)에만 있고 기본은 꺼짐이다.</p>
 <h5 id="faq--그-밖의-세벌식-자판">그 밖의 세벌식 자판</h5>
 <p>여러 사람이 만든 세벌식 자판이다. 배열표와 대조해 넣었고, 자판마다 만든 이와 출처를 자판 파일에 적었다.</p>
 <div class="tablewrap"><table><thead><tr><th>자판</th><th>만든 이</th><th>특징</th><th>배열표</th></tr></thead><tbody>

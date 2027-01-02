@@ -4,9 +4,10 @@
 //! - `eng_to_kor`: 영문 타이핑을 한글로 변환 ("gksrmf" → "한글")
 //! - `kor_to_eng`: 한글을 영문 키스트로크로 변환 ("한글" → "gksrmf")
 
-use crate::hangul::input_context::{ComposerType, HangulInputContext};
+use crate::hangul::input_context::ComposerType;
 use crate::hangul::jamo::JamoEnum;
 use crate::keystroke::korean_to_keystrokes::korean_to_keystrokes;
+use unim_hangul::HangulInput;
 use std::collections::HashMap;
 
 /// 영문 키스트로크 → 한글 조합 시뮬레이터.
@@ -20,12 +21,7 @@ use std::collections::HashMap;
 /// 없다. 순차(non-chord) 입력 결과만 시뮬레이션하며, `bidirectional_combine=true`의
 /// 순차 역순 재결합은 컨텍스트가 그대로 처리한다.
 pub struct KoreanSimulator {
-    keyboard_map: HashMap<char, JamoEnum>,
-    key_meta: HashMap<char, crate::keystroke::profile::KeyMeta>,
-    symbols: HashMap<char, char>,
-    context: HangulInputContext,
-    /// 자판 프로필의 조합 규칙 `(앞, 뒤, 결과)` — 키열 탐색의 가지치기용.
-    combos: Vec<(String, String, String)>,
+    input: HangulInput,
 }
 
 thread_local! {
@@ -72,9 +68,6 @@ impl Drop for CachedSimulator {
 /// 스레드마다 기억하는 시뮬레이터 수. QWERTY 아닌 영문 자판에서 한/영 판정이 QWERTY 자리 것을 하나 더 쓴다.
 const SIM_CACHE_SLOTS: usize = 2;
 
-/// 지문 재확인 최소 간격.
-pub(crate) const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
-
 /// 사용자 자판 폴더 지문을 최대 1초에 한 번만 다시 계산한다(그 사이엔 직전 값).
 fn throttled_user_fingerprint() -> String {
     throttled_fingerprint_with(|| format!("{:?}", crate::keystroke::profile::user_dir_fingerprint()))
@@ -84,7 +77,7 @@ fn throttled_fingerprint_with(compute: impl FnOnce() -> String) -> String {
     FP_CHECK.with(|c| {
         let mut c = c.borrow_mut();
         if let Some((at, fp)) = c.as_ref()
-            && at.elapsed() < FP_RECHECK {
+            && at.elapsed() < crate::keystroke::FP_RECHECK {
                 return fp.clone();
             }
         let fp = compute();
@@ -113,22 +106,11 @@ impl KoreanSimulator {
         } else {
             ComposerType::TwoBul
         };
-        let keyboard_map = resolved.keyboard_map;
-        let key_meta = resolved.key_meta;
-        let symbols = resolved.symbols;
-        let combos = resolved.combos;
-
         let mut context = crate::input_engine::build_korean_context(&registry, config, composer_type);
         // 시뮬레이터는 확정 글자를 자기 버퍼에 쥐고 있으므로 끌어오기(순아래)가 앞 글자를 바로
         // 고칠 수 있다. 엔진과 같은 결과를 내야 ATF 의 글자 수 계산이 화면과 맞는다.
         context.set_vowel_pull_retract_allowed(true);
-        Self {
-            keyboard_map,
-            key_meta,
-            symbols,
-            context,
-            combos,
-        }
+        Self { input: HangulInput { keymap: resolved, context } }
     }
 
     /// 설정이 같으면 스레드마다 한 번 만든 시뮬레이터를 다시 빌려준다.
@@ -163,73 +145,12 @@ impl KoreanSimulator {
 
     /// 받침이 다음 글자의 첫소리로 넘어가는 두벌식인가.
     pub(crate) fn is_two_bul(&self) -> bool {
-        self.context.get_composer_type() == ComposerType::TwoBul
+        self.input.context.get_composer_type() == ComposerType::TwoBul
     }
 
     /// 영문 키스트로크를 한글로 변환한다. 호출마다 조합 상태를 비우고 시작한다.
     pub fn convert(&mut self, text: &str) -> String {
-        use crate::keystroke::profile::ContextCondition as C;
-
-        self.context.clear();
-
-        for c in text.chars() {
-            let mut alt_jamo: Option<JamoEnum> = None;
-            // 엔진 룰 B (`key_meta.context_alt`): 조건 불충족이면 조합을 닫고 리터럴 commit.
-            if let Some(alt) = self.key_meta.get(&c).and_then(|m| m.context_alt.clone()) {
-                let ctx = &mut self.context;
-                let cond_ok = match alt.when {
-                    C::Empty => !ctx.is_composing(),
-                    C::Composing => ctx.is_composing(),
-                    C::ChoseongOnly => ctx.is_only_cho_filled(),
-                    C::JungseongOnly => ctx.is_only_jung_filled(),
-                    C::ChoJungFilled => ctx.is_cho_jung_filled(),
-                    C::JongseongFilled => ctx.is_jong_filled(),
-                    C::LastIsCho => ctx.last_jamo_is_cho(),
-                    C::LastIsJung => ctx.last_jamo_is_jung(),
-                    C::LastIsJong => ctx.last_jamo_is_jong(),
-                };
-                if !cond_ok {
-                    ctx.commit();
-                    for fc in alt.fallback.chars() {
-                        ctx.append_to_committed(fc);
-                    }
-                    continue;
-                }
-                // 엔진과 같이 `to` 단일 자모가 있으면 그 자모로 처리한다.
-                alt_jamo = crate::input_engine::resolve_context_alt_jamo(
-                    &alt.to,
-                    self.context.get_composer_type(),
-                    self.keyboard_map.get(&c).copied(),
-                );
-            }
-
-            // 갈마들이 (`key_meta.galma`): 엔진과 같은 판정 함수로 모음·받침을 고른다.
-            if let Some(g) = self.key_meta.get(&c).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
-                alt_jamo = self.context.resolve_galma(g, self.keyboard_map.get(&c).copied());
-            }
-            match alt_jamo.or_else(|| self.keyboard_map.get(&c).copied()) {
-                Some(JamoEnum::Special(special)) => {
-                    self.context.commit();
-                    self.context.append_to_committed(special);
-                }
-                Some(jamo) => {
-                    let meta = self
-                        .key_meta
-                        .get(&c)
-                        .map(super::keystroke::profile::schema::KeyMeta::to_jamo_meta)
-                        .unwrap_or_default();
-                    self.context.process_jamo_with_meta(jamo, meta);
-                }
-                None => {
-                    // 자모가 없는 자리는 엔진처럼 QWERTY 자리의 글자를 낸다. 글쇠가 아닌 글자는 그대로 통과한다.
-                    self.context.commit();
-                    self.context.append_to_committed(self.symbols.get(&c).copied().unwrap_or(c));
-                }
-            }
-        }
-
-        self.context.commit();
-        self.context.get_committed().to_string()
+        self.input.convert(text)
     }
 }
 
@@ -362,7 +283,7 @@ fn syllable_keystrokes_in(sim: &mut KoreanSimulator, syllable: char, shift: bool
         set.insert(seed);
         loop {
             let before = set.len();
-            for (a, b, r) in &sim.combos {
+            for (a, b, r) in &sim.input.keymap.combos {
                 let (Some(a), Some(b), Some(r)) = (
                     a.chars().next().map(to_compat_jamo),
                     b.chars().next().map(to_compat_jamo),
@@ -383,7 +304,7 @@ fn syllable_keystrokes_in(sim: &mut KoreanSimulator, syllable: char, shift: bool
     };
     let strict = Some((closure(tc), closure(tj), tt.map(closure)));
 
-    let mut keys: Vec<char> = sim.keyboard_map.keys().copied().filter(|&k| shift || !is_shifted_key(k)).collect();
+    let mut keys: Vec<char> = sim.input.keymap.keyboard_map.keys().copied().filter(|&k| shift || !is_shifted_key(k)).collect();
     keys.sort_unstable();
     search_syllable_keys(sim, &keys, syllable, (tc, tj, tt), strict.as_ref())
         .or_else(|| search_syllable_keys(&mut *sim, &keys, syllable, (tc, tj, tt), None))
@@ -624,7 +545,7 @@ mod tests {
         config.engine.korean.layout = "ko_3bul390".to_string();
         let mut sim = super::KoreanSimulator::new(&config);
         assert_eq!(sim.convert("kfx"), "각");
-        sim.key_meta.insert(
+        sim.input.keymap.key_meta.insert(
             'x',
             KeyMeta {
                 vowel_combine_head: None,
@@ -645,5 +566,22 @@ mod tests {
         assert_eq!(eng_to_kor("gkrryy", "ko_2bul_noshift", "qwerty"), "하꾜");
         assert_eq!(eng_to_kor("sorryy", "ko_2bul_noshift", "qwerty"), "내꾜");
         assert_eq!(eng_to_kor("dkqqkk", "ko_2bul_noshift", "qwerty"), "아빠");
+    }
+
+    /// 홀로 쓴 자모가 변환 결과에서 사라지면 선택 영역 바꾸기가 사용자의 글을 지운다.
+    #[test]
+    fn lone_jamo_is_not_dropped() {
+        for (layout, text, keys) in [
+            ("ko_2bulstd", "ㅠㅠ ㅋㅋ ㄳ ㅘ ㆍ", "bb zz rt hk ㆍ"),
+            ("ko_2bulstd", "ㅗ디ㅣㅐ", "hello"),
+            ("ko_3bul390", "ㅠㅠ ㅋㅋ ㄳ", "55 00 xq"),
+            ("ko_3bul_p3", "ㅠㅠ ㅋㅋ", "55 00"),
+            ("ko_3bul390", "왜", "j/r"),
+        ] {
+            assert_eq!(crate::typefix::kor_to_eng(text, layout, "en_qwerty"), keys, "{layout}");
+        }
+        // 안마태는 ㅋ·ㅔ 글쇠가 없어 두 글쇠를 합쳐 친다.
+        let keys = crate::typefix::kor_to_eng("카페", "ko_3bul_anmatae", "en_qwerty");
+        assert_eq!(crate::typefix::eng_to_kor(&keys, "ko_3bul_anmatae", "en_qwerty"), "카페");
     }
 }

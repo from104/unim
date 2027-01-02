@@ -209,7 +209,8 @@ fn test_sun_arae_3bul391_same_rules() {
 fn sebeolsik_390_and_final_batchim_keys_match_published_layout() {
     const TOP: &str = "~!@#$%^&*()_+|";
     const ROWS: [&str; 4] = [TOP, "QWERTYUIOP{}", "ASDFGHJKL:\"", "ZXCVBNM<>?"];
-    let cases: [(&str, &[(char, &str)], usize); 2] = [
+    type KeyBatchim = (char, &'static str);
+    let cases: [(&str, &[KeyBatchim], usize); 2] = [
         ("ko_3bul390", &[('S', "ᆭ"), ('D', "ᆰ"), ('C', "ᆱ"), ('V', "ᆶ")], 21),
         (
             "ko_3bul391",

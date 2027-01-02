@@ -10,7 +10,7 @@ use std::time::SystemTime;
 pub use unim_asr::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};
 
 mod mode;
-mod layout;
+use unim_hangul::layout;
 mod auto_typefix;
 mod notify;
 mod snippet;

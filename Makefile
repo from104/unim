@@ -606,7 +606,7 @@ clean-rpm:
 # 경로도 코어가 %APPDATA% 로 분기하므로, Windows 에서 변환·config 서브커맨드가
 # 그대로 동작한다(trigger·daemon 은 데몬이 없어 런타임 미지원). 여기에 넣어 두면
 # 리눅스 전용 API 가 새로 섞여 들어올 때 즉시 잡힌다.
-WIN_CRATES := -p unim -p unim-capi -p unim-tsf -p unim-charhook -p unim-imm32 -p unim-dbus -p unim-cli -p unim-popup-win
+WIN_CRATES := -p unim -p unim-env -p unim-hangul -p unim-capi -p unim-tsf -p unim-charhook -p unim-imm32 -p unim-dbus -p unim-cli -p unim-popup-win
 
 ifeq ($(OS),Windows_NT)
     WIN_NATIVE  := 1
@@ -733,7 +733,7 @@ clippy:
 # 준비: rustup target add x86_64-pc-windows-msvc. ring 을 빌드하는 크레이트(설정·음성 등)는 빠진다.
 clippy-windows:
 	cargo clippy --target x86_64-pc-windows-msvc --all-targets --locked \
-		-p unim -p unim-capi -p unim-tsf -p unim-charhook -p unim-imm32 -p unim-windows-common -p unim-popup-win \
+		-p unim -p unim-env -p unim-hangul -p unim-capi -p unim-tsf -p unim-charhook -p unim-imm32 -p unim-windows-common -p unim-popup-win \
 		-- -D warnings
 
 # 보안 권고(RustSec)·라이선스·출처 검사. 설정은 tools/deny.toml. 준비: cargo install cargo-deny --locked

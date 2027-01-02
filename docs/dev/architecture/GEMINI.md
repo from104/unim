@@ -124,7 +124,7 @@ unim_log!("DAEMON", "연결 수: {}", count);
 | 모듈명 | 컴포넌트 |
 | ------ | -------- |
 | `ENGINE` | `src/input_engine.rs` |
-| `HANGUL` | `crates/core/unim/src/hangul/*.rs` |
+| `HANGUL` | `crates/core/unim-hangul/src/hangul/*.rs` |
 | `DAEMON` | `unim-daemon` |
 | `DBUS` | `unim-dbus` |
 | `XIM` | `crates/linux/unim-frontends/xim` |
@@ -186,7 +186,7 @@ unimError('INDICATOR', `DBus 연결 실패: ${e.message}`);
 
 | 언어 | 로깅 구현 파일 |
 | ---- | -------------- |
-| Rust | `crates/core/unim/src/logging.rs` |
+| Rust | `crates/core/unim-env/src/logging.rs` |
 | JavaScript | `crates/linux/unim-gnome-extension/logging.js` |
 | C/C++ | 각 컴포넌트의 소스 파일 내 `unim_log_message()` 함수 |
 

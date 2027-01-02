@@ -73,6 +73,11 @@ jobs:
         # 대상③ 교체 전 expect 대조(unim_replace_expect_matches)를 시험한다. glib dev 는 build-dep 로 이미 설치됨.
         run: make test-gtk-logic
 
+      # 위 시험은 기능 `unim` 을 켠 채로만 짓는다. 다른 크레이트 없이 쓰는 구성을 따로 확인한다.
+      - name: Unit tests (unim-hangul 단독)
+        timeout-minutes: 5
+        run: cargo test -p unim-hangul
+
       - name: Clippy (cargo clippy --workspace --all-targets)
         # 위 RUSTFLAGS=-Dwarnings 로 clippy 경고도 실패다. 로컬: `make clippy`.
         timeout-minutes: 15

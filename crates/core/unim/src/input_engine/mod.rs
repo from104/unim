@@ -9,7 +9,7 @@
 
 mod candidates;
 mod chord_buffer;
-pub mod chord_compose;
+pub use unim_hangul::hangul::chord_compose;
 mod engine;
 mod engine_state;
 mod hanja_lookup;
@@ -57,8 +57,6 @@ mod tests_popup_change_page;
 #[cfg(test)]
 mod tests_profile;
 #[cfg(test)]
-mod tests_chord_compose;
-#[cfg(test)]
 mod tests_toggle;
 #[cfg(test)]
 mod tests_atf_hotkey;
@@ -77,38 +75,7 @@ mod tests_snippet;
 #[cfg(test)]
 mod tests_keypad;
 
-/// 룰 B (`key_meta.context_alt`) 의 `to` 한 글자를 **이 자판이 그 키로 내는 자모**로 해석한다.
-///
-/// `to` 는 호환 자모(`ㅅ`)로 적히는 경우가 많아 역할(초성/종성)이 글자에 없다. 자판 종류와 그 키의
-/// 평소 자모(`normal`)로 가른다.
-/// - 두벌식: 종성 키가 따로 없고 조합기가 초성→종성을 정하므로 자음은 초성이다
-///   (명시 종성 자모가 오면 같은 자음의 초성으로 바꾼다).
-/// - 세벌식: 그 키가 평소 **종성**을 내는 키면 자음 `to` 는 종성이다(초성·종성이 서로 다른 키에 있으므로
-///   종성 키 자리를 이어받는다). 평소 초성·중성 키면 호환 자음은 초성, 명시 종성 자모는 종성.
-///
-/// `to` 가 한 글자가 아니거나 자모가 아니면 `None` — 호출자가 키맵의 평소 자모를 쓴다.
-pub(crate) fn resolve_context_alt_jamo(
-    to: &str,
-    composer_type: ComposerType,
-    normal: Option<crate::hangul::jamo::JamoEnum>,
-) -> Option<crate::hangul::jamo::JamoEnum> {
-    use crate::hangul::jamo::JamoEnum;
-    let mut chars = to.chars();
-    let (t, None) = (chars.next()?, chars.next()) else {
-        return None;
-    };
-    let jamo = crate::keystroke::KeyboardMap::char_to_jamo(t, true)
-        .filter(|j| !matches!(j, JamoEnum::Special(_)))?;
-    Some(match (composer_type, jamo) {
-        (ComposerType::TwoBul, JamoEnum::Jong(jg)) => {
-            jg.to_cho().map_or(jamo, JamoEnum::Cho)
-        }
-        (ComposerType::ThreeBul, JamoEnum::Cho(c)) if matches!(normal, Some(JamoEnum::Jong(_))) => {
-            c.to_jong().map_or(jamo, JamoEnum::Jong)
-        }
-        _ => jamo,
-    })
-}
+pub(crate) use unim_hangul::input::resolve_context_alt_jamo;
 
 /// Config로부터 `HangulInputContext`를 구성.
 ///
@@ -154,59 +121,17 @@ fn build_korean_context_inner(
     config: &Config,
     fallback_type: ComposerType,
 ) -> HangulInputContext {
-    use crate::keystroke::profile::resolve_inherits;
-
-    let name = config.engine.korean.effective_layout_name();
-
-    let Some(raw) = registry.find_raw(&name) else {
-        eprintln!(
-            "[UNIM] 프로필 '{name}'을(를) 찾지 못함 → enum 경로로 폴백"
-        );
-        return HangulInputContext::new(fallback_type);
+    let korean = &config.engine.korean;
+    let name = korean.effective_layout_name();
+    let options = unim_hangul::InputOptions {
+        active_rule_sets: korean.active_rule_sets.clone(),
+        bidirectional_combine: korean.bidirectional_combine.unwrap_or(false),
+        chord_window_ms: korean.chord_window_ms.unwrap_or(0),
+        vowel_pull_stretch_cancel: korean.vowel_pull.stretch_cancel,
+        unpack_lone_double: korean.unpack_lone_double.as_override(),
     };
-
-    let mut resolved = match resolve_inherits(&raw, registry) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!(
-                "[UNIM] 프로필 '{name}' 상속 해석·검증 실패: {e} → enum 경로로 폴백"
-            );
-            return HangulInputContext::new(fallback_type);
-        }
-    };
-
-    // Config의 active_rule_sets가 `Some(_)`이면 프로필 값을 override (§3.1).
-    // 의미 일치:
-    //   None         → 프로필 기본값(rule_sets.<name>.active 그대로) 사용
-    //   Some(list)   → 명시적 활성 목록 (빈 list 포함, 빈 list = 모두 OFF)
-    if let Some(list) = config.engine.korean.active_rule_sets.as_ref() {
-        resolved.active_rule_sets = Some(list.clone());
-    }
-
-    // Phase 7 와이어링: 사용자 config 의 moachigi 값을 profile.moachigi 에 주입.
-    // profile 자체의 bidirectional_combine/chord_window_ms 는 deprecated(항상 false/0)
-    // 이므로, supports_moachigi 자판이면 사용자 config 값으로 덮어쓴다.
-    // composer 의 is_bidirectional_combine() 는 이 필드를 읽으므로, 주입 누락 시
-    // (a,b) 실패 → (b,a) 역순 재시도 경로가 영영 발화하지 않는다.
-    if resolved.moachigi.is_some() {
-        use crate::keystroke::profile::MoachigiSpec;
-        resolved.moachigi = Some(MoachigiSpec {
-            bidirectional_combine: config
-                .engine
-                .korean
-                .bidirectional_combine
-                .unwrap_or(false),
-            chord_window_ms: config.engine.korean.chord_window_ms.unwrap_or(0),
-        });
-    }
-
-    match HangulInputContext::new_with_profile(&resolved) {
-        Ok(ctx) => ctx,
-        Err(e) => {
-            eprintln!(
-                "[UNIM] 프로필 '{name}' 빌드 실패: {e:?} → enum 경로로 폴백"
-            );
-            HangulInputContext::new(fallback_type)
-        }
-    }
+    unim_hangul::input::context_for_layout(registry, &name, &options).unwrap_or_else(|e| {
+        eprintln!("[UNIM] 자판 '{name}': {e} → enum 경로로 폴백");
+        HangulInputContext::new(fallback_type)
+    })
 }

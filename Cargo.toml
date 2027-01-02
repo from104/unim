@@ -11,6 +11,8 @@ authors = ["from104 <from104@github.com>"]
 members = [
     # core: 입력 엔진과 C ABI
     "crates/core/unim",
+    "crates/core/unim-env",
+    "crates/core/unim-hangul",
     "crates/core/unim-num",
     "crates/core/unim-capi",
     # linux: 데몬·D-Bus·팝업·트레이·IM 프런트 (GTK·Qt 모듈과 GNOME 확장도 이 폴더에 있다)
@@ -52,7 +54,7 @@ members = [
     "crates/dev/unim-gen-help",
 ]
 # 옵션 없는 cargo 명령은 전처럼 코어만 다룬다.
-default-members = ["crates/core/unim"]
+default-members = ["crates/core/unim", "crates/core/unim-env", "crates/core/unim-hangul"]
 resolver = "3"
 
 # sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받는다 — `--workspace` 명령에서 빼고
@@ -76,6 +78,8 @@ pedantic = { level = "warn", priority = -1 }
 doc_broken_link = "allow"
 
 [workspace.dependencies]
+unim-env = { path = "crates/core/unim-env" }
+unim-hangul = { path = "crates/core/unim-hangul" }
 unim-num = { path = "crates/core/unim-num" }
 clap = "4.5.1"
 dirs = "5.0"
