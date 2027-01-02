@@ -468,7 +468,6 @@ mod tests {
         }
         // 종성 11
         let jong = [
-            (Jong::Giyeok, Jong::Giyeok, Jong::SsangGiyeok),
             (Jong::Giyeok, Jong::Siot, Jong::GiyeokSiot),
             (Jong::Nieun, Jong::Jieut, Jong::NieunJieut),
             (Jong::Nieun, Jong::Hieuh, Jong::NieunHieuh),
@@ -480,7 +479,6 @@ mod tests {
             (Jong::Rieul, Jong::Pieup, Jong::RieulPieup),
             (Jong::Rieul, Jong::Hieuh, Jong::RieulHieuh),
             (Jong::Bieup, Jong::Siot, Jong::BieupSiot),
-            (Jong::Siot, Jong::Siot, Jong::SsangSiot),
         ];
         for (a, b, c) in jong {
             m.insert((JamoEnum::Jong(a), JamoEnum::Jong(b)), JamoEnum::Jong(c));
@@ -490,9 +488,12 @@ mod tests {
 
     /// 재사용용: 3벌식 base 조합 규칙(중성 7 + 종성 11 + 초성 5).
     fn expected_3bul_base_combinations() -> CombinedJamoMap {
-        use crate::hangul::jamo::{Cho, JamoEnum};
+        use crate::hangul::jamo::{Cho, JamoEnum, Jong};
         let mut m = expected_2bul_combinations();
-        // 초성 5 (3벌식 전용)
+        // 쌍받침 2 · 초성 5 (3벌식 전용)
+        for (a, b) in [(Jong::Giyeok, Jong::SsangGiyeok), (Jong::Siot, Jong::SsangSiot)] {
+            m.insert((JamoEnum::Jong(a), JamoEnum::Jong(a)), JamoEnum::Jong(b));
+        }
         let cho = [
             (Cho::Giyeok, Cho::Giyeok, Cho::SsangGiyeok),
             (Cho::Digeut, Cho::Digeut, Cho::SsangDigeut),

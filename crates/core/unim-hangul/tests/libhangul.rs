@@ -51,8 +51,7 @@ fn matches_libhangul() {
         for line in include_str!("libhangul.tsv").lines() {
             let mut cols = line.split('\t');
             let (name, keys, want) = (cols.next().unwrap(), cols.next().unwrap(), cols.next().unwrap());
-            // 두벌식에서 같은 받침을 두 번 쳐 쌍받침을 만드는 것은 UNIM 만의 규칙이다(`double_stroke_...` 시험).
-            if name != layout || (name == "ko_2bulstd" && (keys.contains("tt") || keys.contains("rr"))) {
+            if name != layout {
                 continue;
             }
             total += 1;
@@ -70,8 +69,13 @@ fn matches_libhangul() {
 }
 
 #[test]
-fn double_stroke_makes_double_batchim() {
-    let mut input = HangulInput::new("ko_2bulstd").unwrap();
-    assert_eq!(input.convert("dltt"), "있");
-    assert_eq!(input.convert("dlTek"), "있다");
+fn only_noshift_two_bul_doubles_by_repeating() {
+    let mut standard = HangulInput::new("ko_2bulstd").unwrap();
+    for (keys, want) in [("rrk", "ㄱ가"), ("dltt", "잇ㅅ"), ("qkrr", "박ㄱ"), ("ajrrh", "먹고"), ("dlT", "있"), ("qkR", "밖")] {
+        assert_eq!(standard.convert(keys), want, "{keys}");
+    }
+    let mut noshift = HangulInput::new("ko_2bul_noshift").unwrap();
+    for (keys, want) in [("rrk", "까"), ("dltt", "있"), ("qkrr", "밖")] {
+        assert_eq!(noshift.convert(keys), want, "{keys}");
+    }
 }

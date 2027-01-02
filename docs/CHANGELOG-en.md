@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - The Hanja dictionary had no `범용(汎用)`, and the Hanja for `범용전자계산기`, `희토류광물` and `희토류코발트자석` was partly left in Hangul
 - `◇` was listed twice in the ㅎ symbol table. The first one is now `♢`, the pair of `♦`
 - The symbol category table in the user guide did not match the actual contents for ㅅ, ㅈ and ㅊ
+- Standard Dubeolsik: typing the same final consonant twice no longer makes `ㄲ` or `ㅆ`. Use Shift for them. Repeating a consonant works only in the no-shift Dubeolsik layout.
 - Sebeolsik 390 and Final: five shifted keys typed the wrong character. In 390, `Shift+S` is ㄶ. In Final, `Shift+F` is ㄻ, `Shift+4` is ㄿ, `Shift+5` is ㄾ, and `Shift+=` is `+`. Both layout definitions are now version 1.2
 - Ahnmatae keyboard guide: the order for tense consonants, the places of the double quotes and typography symbols, and the relation between moachigi and bidirectional combining did not match the actual behavior
 - Settings app: if you deleted a suppressed word, a user dictionary word, a Hanja user dictionary entry or a text snippet and pressed [Undo], the deleted content was lost when the file could not be written. [Undo] now comes back so you can press it again

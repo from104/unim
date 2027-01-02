@@ -7,7 +7,7 @@
     "display_name": "두벌식 표준",
     "author": "한국공업규격 KS X 5002 (1982)",
     "description": "한국에서 가장 많이 쓰이는 표준 두벌식 자판. 자음은 왼손, 모음은 오른손에 두어 익히기 쉬움. 국가 표준 KS X 5002 (1982).",
-    "version": "1.0",
+    "version": "1.1",
     "tags": ["korean", "2bul", "standard", "default"]
   },
   "layout": {
@@ -36,7 +36,6 @@
       { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" }
     ],
     "jong": [
-      { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },
       { "first": "ᆨ", "second": "ᆺ", "result": "ᆪ" },
       { "first": "ᆫ", "second": "ᆽ", "result": "ᆬ" },
       { "first": "ᆫ", "second": "ᇂ", "result": "ᆭ" },
@@ -47,8 +46,7 @@
       { "first": "ᆯ", "second": "ᇀ", "result": "ᆴ" },
       { "first": "ᆯ", "second": "ᇁ", "result": "ᆵ" },
       { "first": "ᆯ", "second": "ᇂ", "result": "ᆶ" },
-      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
-      { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
+      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" }
     ]
   }
 }
