@@ -134,6 +134,10 @@ LTS 가 바뀌면 그 잡의 이미지 태그를 올리고, 기존 러너 잡은
 앞으로 호환), **Qt IM 플러그인은 Qt GuiPrivate 에 링크**해 Qt 마이너 간 ABI
 보장이 없다. GTK 모듈은 공개 ABI 만 쓰지만 Qt 쪽이 전체의 하한을 정한다.
 
+apt·dnf 저장소(`unim.atit.dev/linux`)도 같은 기준선으로 나뉜다. `install.sh` 의 `pick_manifest` 가
+고른 기준선이 apt 의 suite 이름이 되고, Fedora 는 `$releasever` 로 고른다. 만드는 법은
+[`RELEASE.md`](../release/RELEASE.md) 의 「apt·dnf 저장소 올리기」에 있다.
+
 ### 기준선과 glibc
 
 | 레그 | 컨테이너 | glibc | 자산 식별 |

@@ -98,12 +98,15 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 ```
 
-배포판을 감지해 apt 또는 dnf로 설치해 드립니다. 불변 시스템(Silverblue·Kinoite·Bazzite)은
-`rpm-ostree` 레이어링으로 처리합니다. 모든 패키지는 SHA256으로 검증하며, 검증에 실패하면
-아무것도 설치하지 않고 멈춥니다.
+배포판을 감지해 서명된 UNIM 저장소(`unim.atit.dev/linux`)를 등록하고 apt 또는 dnf로 설치합니다.
+한 번 등록하면 새 버전은 `sudo apt upgrade`나 `sudo dnf upgrade`로 함께 올라갑니다.
+
+저장소를 쓸 수 없는 배포판, 불변 시스템(Silverblue·Kinoite·Bazzite, `rpm-ostree` 레이어링), 버전을
+고정한 설치는 GitHub 릴리스에서 패키지를 한 번에 내려받아 설치합니다. 저장소는 GPG 서명으로,
+내려받은 패키지는 SHA256으로 검증하며, 검증에 실패하면 아무것도 설치하지 않고 멈춥니다.
 
 ```bash
-# 업데이트 (이미 최신이면 내려받지 않습니다)
+# 업데이트 (이미 최신이면 내려받지 않습니다. 배포판 버전을 올린 뒤에도 한 번 실행합니다)
 curl -fsSL .../install.sh | bash -s -- --update
 
 # 확인만 (아무것도 바꾸지 않습니다)
@@ -113,6 +116,9 @@ curl -fsSL .../install.sh | bash -s -- --check
 # 묻지 않고 함께 설치 / 묻지 않고 제외
 curl -fsSL .../install.sh | bash -s -- --with-voice
 curl -fsSL .../install.sh | bash -s -- --no-voice
+
+# 저장소를 등록하지 않고 내려받아 설치
+curl -fsSL .../install.sh | bash -s -- --no-repo
 
 # 버전 고정
 curl -fsSL .../install.sh | UNIM_VERSION=v0.5.3 bash

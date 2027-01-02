@@ -392,12 +392,12 @@ explorer "$env:APPDATA\unim\layouts"
 
 `curl -fsSL .../install.sh | bash` 는 편리하지만 "정체불명 스크립트를 통째로 실행"하는 것이므로 걱정될 수 있다. UNIM 설치 스크립트에는 다음 4가지 안전장치가 있다.
 
-1. **SHA256 체크섬 검증** — 릴리스에 포함된 `SHA256SUMS` 를 매니페스트로 삼아 내려받은 모든 `.deb` 를 검증한다. 하나라도 불일치하면 **설치 단계로 넘어가지 않고 중단**한다(부분 설치 없음).
-2. **임시 디렉토리 격리** — 모든 다운로드는 `mktemp` 로 만든 임시 디렉토리에 저장되고, 성공/실패/중단 어느 경우든 `trap` 으로 자동 삭제된다. 시스템에 남는 파일이 없다.
+1. **서명·체크섬 검증** — UNIM 저장소에서 설치할 때는 `apt`·`dnf` 가 저장소의 GPG 서명을 검증한다. 저장소 없이 내려받을 때는 릴리스에 포함된 배포판별 `SHA256SUMS-*` 로 모든 패키지를 검증한다. 하나라도 불일치하면 **설치 단계로 넘어가지 않고 중단**한다(부분 설치 없음).
+2. **임시 디렉토리 격리** — 모든 다운로드는 `mktemp` 로 만든 임시 디렉토리에 저장되고, 성공/실패/중단 어느 경우든 `trap` 으로 자동 삭제된다. 패키지 외에 시스템에 남는 것은 저장소 등록 파일(`/etc/apt/sources.list.d/unim.sources`, 또는 `/etc/yum.repos.d/unim.repo` 와 공개 열쇠 `/etc/pki/rpm-gpg/RPM-GPG-KEY-unim`)이며, `--no-repo` 를 쓰면 이것도 만들지 않는다.
 3. **apt 트랜잭션** — 설치는 `dpkg -i` 가 아니라 `apt install` 로 하므로, 외부 런타임 의존성까지 apt 의 원자적 트랜잭션으로 해결된다. 실패 시 부분 설치가 남지 않는다.
 4. **스크립트 전문 공개** — 스크립트는 [main 브랜치](https://github.com/from104/unim/blob/main/install.sh)에 그대로 공개돼 있다. 실행 전에 `curl ... -o install.sh` 로 받아 직접 읽어볼 수 있다.
 
-> 한계: `SHA256SUMS` 가 `.deb` 와 **같은 출처(GitHub Releases)**에 있으므로, 전송 무결성은 보장되지만 출처 인증은 GitHub 의 TLS 신뢰에 의존한다. GPG/minisign 서명은 향후 과제다. 최소 권한을 원하면 방법 2(수동 다운로드)로 각 파일을 직접 검증해 설치하면 된다.
+> 한계: 저장소의 공개 열쇠는 처음 등록할 때 `unim.atit.dev` 에서 HTTPS 로 받으므로, 첫 등록은 그 사이트의 TLS 신뢰에 의존한다. 저장소 없이 내려받을 때는 `SHA256SUMS-*` 가 패키지와 **같은 출처(GitHub Releases)**에 있어 출처 인증을 GitHub 의 TLS 신뢰에 의존한다. 최소 권한을 원하면 방법 2(수동 다운로드)로 각 파일을 직접 검증해 설치하면 된다.
 
 ---
 <!-- @endplatform -->
@@ -726,7 +726,7 @@ sudo apt remove 'unim*'
 
 `-Check`(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · `-Update`(최신으로 갱신) · `-Force` 옵션이 있다.
 
-> 한계: MSI 자체가 미서명이라 SmartScreen 경고는 그대로다(Q25). 또 `SHA256SUMS-msi` 가 MSI와 **같은 출처(GitHub Releases)**에 있으므로, 전송 무결성은 보장되지만 출처 인증은 GitHub의 TLS 신뢰에 의존한다 — 리눅스판과 같은 한계다.
+> 한계: MSI 자체가 미서명이라 SmartScreen 경고는 그대로다(Q25). 또 `SHA256SUMS-msi` 가 MSI와 **같은 출처(GitHub Releases)**에 있으므로, 전송 무결성은 보장되지만 출처 인증은 GitHub의 TLS 신뢰에 의존한다 — 리눅스판을 저장소 없이 내려받을 때와 같은 한계다.
 
 ---
 
