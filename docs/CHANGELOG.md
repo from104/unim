@@ -12,6 +12,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 - `Backspace` 로 자동 오타 교정 되돌리기. 교정된 자리까지 지운 뒤 한 번 더 누르면 친 글과 한/영 상태가 돌아온다. 교정된 줄 모르고 몇 글자를 더 쳤어도 되고, 교정 뒤 15번까지 된다. 누르고 있거나 커서를 옮긴 뒤에는 지우기만 한다
 - 한/영 키 없이 쓰기. 스페이스로 낱말을 끝낼 때마다 더 그럴듯한 언어로 맞춘다. 두벌식에서 잘 맞고, 한 글자 낱말이나 한글과 영어가 자주 섞이는 글에서는 틀릴 수 있다. 설정 앱 「오타 교정」이나 `unim-cli config set auto-typefix-keyless true` 로 켠다. 기본은 꺼져 있다
+- 릴리스 파일마다 이 저장소의 GitHub Actions 에서 빌드했다는 출처 증명. `gh attestation verify <파일> --repo from104/unim` 으로 확인한다. 공개한 릴리스의 파일은 바꿀 수 없게 잠근다
 
 ### 변경됨
 

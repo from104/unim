@@ -8,9 +8,15 @@ License:        MIT
 URL:            https://github.com/from104/unim
 Source0:        https://github.com/from104/unim/archive/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 
-# deb 릴리스가 ddeb(디버그 심볼)를 게시하지 않는 정책을 미러 — debuginfo/
-# debugsource 서브패키지를 생성하지 않는다 (rpm 개수 확인 게이트 유지).
+# 기호는 unim-debuginfo 하나로 모은다. tools/ci/build-rpm.sh 가 꺼내 symbols/ 로 묶고 rpms/ 에는 넣지 않는다.
+# 줄 번호 표만 만들므로 debugsource 는 없고, 사용자 꾸러미가 커지지 않게 minidebuginfo 도 끈다.
+%undefine _debugsource_packages
+%undefine _debuginfo_subpackages
+%undefine _include_minidebuginfo
+# 이어 쓰기 빌드(release)에는 기호가 없다.
+%if "%{getenv:UNIM_BUILD_CACHE}" != ""
 %global debug_package %{nil}
+%endif
 # 배포본은 작게(dist), 로컬 매트릭스의 이어 쓰기 빌드는 빠르게(release) — Cargo.toml 의 [profile.dist].
 %global unim_profile %(if [ -n "$UNIM_BUILD_CACHE" ]; then echo release; else echo dist; fi)
 # /usr/lib/unim-voice 는 unim-voice 안에서만 쓰는 음성 엔진 라이브러리다 — 다른 꾸러미가 기대지 않게 알리지 않는다.
@@ -322,9 +328,9 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
 [ -z "${UNIM_BUILD_CACHE:-}" ] || python3 tools/ci/build-cache.py "$UNIM_BUILD_CACHE"
 
 %build
-# 배포판 기본 RUSTFLAGS 는 디버그 정보를 끝까지 만든다(-Cdebuginfo=2). debug_package 를 꺼 둬서
-# 어차피 버리는 정보라 만들지 않는다 — 컴파일·링크 시간만 든다. 뒤에 온 값이 이긴다.
-export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=0"
+# 배포판 기본 RUSTFLAGS 는 디버그 정보를 끝까지 만든다(-Cdebuginfo=2). deb 와 같이 줄 번호 표까지만
+# 만들고, 이어 쓰기 빌드에서는 만들지 않는다. 뒤에 온 값이 이긴다.
+export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=$([ -n "${UNIM_BUILD_CACHE:-}" ] && echo 0 || echo line-tables-only)"
 # packaging/debian/rules:62-63 미러: make build + make gnome-extension.
 # MULTIARCH= 강제: Fedora 에는 dpkg-architecture 가 없고 gcc -print-multiarch 도
 # 빈 값이지만(Makefile:16-25 → REAL_LIBDIR=LIBDIR), 환경 편차에 흔들리지 않게

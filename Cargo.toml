@@ -127,17 +127,19 @@ panic = "abort"
 inherits = "release"
 lto = "fat"
 codegen-units = 1
-strip = true
+# 기호는 여기서 지우지 않고 꾸러미 도구가 떼어 내 따로 보관한다(deb dbgsym·rpm debuginfo·Windows PDB,
+# docs/dev/release/debug-symbols.md). 사용자 꾸러미에는 들어가지 않는다. 함수 이름과 줄 번호까지만 만든다.
+debug = "line-tables-only"
+strip = false
 
 # 창을 가진 앱과 그리는 엔진은 크기를 줄이는 쪽으로 만든다. 그림은 Skia(C++)와 GPU 가 그려서 느려지지 않는다.
 # 입력 엔진·데몬·입력 모듈이 쓰는 크레이트는 적지 않는다(속도 우선 그대로). 무거운 것만 적으면 된다.
-# 이렇게 따로 적은 패키지에는 위의 strip 이 이어지지 않아, 링크까지 하는 것에는 다시 적는다.
 [profile.dist.package]
-unim-gui = { opt-level = "s", strip = true }
-unim-settings = { opt-level = "s", strip = true }
-unim-keymap-studio = { opt-level = "s", strip = true }
-unim-typing-practice = { opt-level = "s", strip = true }
-unim-osk = { opt-level = "s", strip = true }
+unim-gui = { opt-level = "s" }
+unim-settings = { opt-level = "s" }
+unim-keymap-studio = { opt-level = "s" }
+unim-typing-practice = { opt-level = "s" }
+unim-osk = { opt-level = "s" }
 unim-osk-common = { opt-level = "s" }
 unim-osk-pad = { opt-level = "s" }
 unim-gui-common = { opt-level = "s" }

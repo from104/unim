@@ -50,8 +50,11 @@ if [ -x "$HOME/.cargo/bin/cargo" ]; then
     export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 fi
 rpmbuild --define "_topdir $TOPDIR" -bb "$TOPDIR/SPECS/unim.spec"
-mkdir -p rpms
-find "$TOPDIR/RPMS" -name '*.rpm' -exec cp -f {} rpms/ \;
+rm -rf symbols
+mkdir -p rpms symbols/pkgs
+find "$TOPDIR/RPMS" -name '*.rpm' -not -name '*-debuginfo-*' -exec cp -f {} rpms/ \;
+find "$TOPDIR/RPMS" -name '*-debuginfo-*.rpm' -exec cp -f {} symbols/pkgs/ \;
+[ -n "${UNIM_BUILD_CACHE:-}" ] || tools/ci/pack-symbols.sh "$TAG" symbols/pkgs rpms
 
 # ── 3. 게이트 ───────────────────────────────────────────────────────────────
 shopt -s nullglob

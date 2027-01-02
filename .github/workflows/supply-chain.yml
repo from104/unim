@@ -1,0 +1,58 @@
+name: Weekly supply chain
+
+# 매주 월요일 오전(KST)에 의존성 보안 권고(RustSec)만 본다. 코드가 그대로여도 권고는 새로 나온다.
+# 0.5.3 은 공개하는 날에야 zbus 권고를 알아 늦어졌다. 라이선스·출처까지 보는 검사는 linux-ci.yml 에 있다.
+# 예약 실행은 기본 가지(main)에 있는 이 파일로만 돈다. 고치면 main 에도 들어가야 적용된다.
+# 저장소에 60일 동안 활동이 없으면 GitHub 이 예약을 끈다.
+on:
+  schedule:
+    - cron: '17 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    name: cargo deny advisories (${{ matrix.ref }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # main = 사용자가 쓰는 판, develop = 다음 판.
+        ref: [main, develop]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+
+      # 두 가지의 폴더 구성이 다를 수 있어 경로를 찾아 쓴다.
+      - name: Locate config and the TinyASR engine
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=$(git ls-files -- deny.toml tools/deny.toml)
+          tinyasr=$(git ls-files -- '*/tinyasr/Cargo.toml')
+          [[ -f "$config" && -f "$tinyasr" ]] || { echo "::error::deny.toml 이나 tinyasr/Cargo.toml 을 하나로 정하지 못했다"; exit 1; }
+          echo "config=$config" >> "$GITHUB_OUTPUT"
+          echo "tinyasr=$tinyasr" >> "$GITHUB_OUTPUT"
+
+      - name: cargo deny check advisories
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+          arguments: --workspace --config ${{ steps.paths.outputs.config }}
+          rust-version: stable
+
+      # TinyASR 엔진은 워크스페이스 밖이라 따로 본다. 앞 단계가 실패해도 본다.
+      - name: cargo deny check advisories (TinyASR engine)
+        if: ${{ !cancelled() && steps.paths.outcome == 'success' }}
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+          arguments: --all-features --config ${{ steps.paths.outputs.config }}
+          rust-version: stable
+          manifest-path: ./${{ steps.paths.outputs.tinyasr }}

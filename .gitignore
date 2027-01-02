@@ -117,6 +117,7 @@ gnome-smoke-fail.log
 
 # 배포판 매트릭스 빌드 산출물 (tools/build-linux-matrix.sh)
 rpms/
+symbols/
 dist/
 
 # 개인 도구·별도 빌드 산출물 (저장소 밖에 둔다)

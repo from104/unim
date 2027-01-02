@@ -1,25 +1,17 @@
 name: Linux rpm Release
 
-# 릴리스는 태그에서만 — linux-deb.yml 과 동일 정책.
-#  - v* 태그 push → 같은 태그의 릴리스에 .rpm 자산 append (softprops upsert)
-#  - workflow_dispatch(tag 입력) → 해당 태그로 릴리스
-#  - workflow_dispatch(tag 미입력) → 빌드/검증 리허설만 (릴리스 미생성)
+# .rpm 을 빌드하고 검증해 아티팩트로 올린다. 태그를 올리면 release.yml 이 불러 릴리스에 붙인다.
+# 손으로 돌리면 빌드와 검증만 한다.
 #
 # 배포판 매트릭스: fedora(지원 중 릴리스) + el10(RHEL 10 계열 — Rocky·Alma).
 # el10 은 glibc 2.39 로 Ubuntu 24.04 와 같은 기준선이라, EOL 된 Fedora
 # 40~42 사용자층의 "24.04 수준" 요구를 실질 대체한다. Fedora 새 릴리스가
 # 나오면 매트릭스에 추가하고 EOL 레그를 내린다 — tools/build-linux-matrix.sh
-# 의 표와 publish 팬인 검증 수도 함께.
+# 의 표와 tools/ci/assemble-release.sh 의 목록도 함께.
 # 빌드·게이트 로직은 tools/ci/ 에 있다 (linux-deb.yml 과 같은 구조).
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: '릴리스할 태그 (예: v0.4.0). 비우면 현재 ref 를 빌드+검증만 하고 릴리스는 만들지 않습니다.'
-        required: false
-        type: string
 
 # 같은 ref 의 중복 실행은 취소하지 않는다 (릴리스 파이프라인은 끝까지 완주).
 concurrency:
@@ -37,7 +29,7 @@ jobs:
     container: ${{ matrix.image }}
     timeout-minutes: 90
     strategy:
-      fail-fast: false   # 레그 독립 — publish-rpm 이 전 레그 성공을 요구
+      fail-fast: false   # 레그 독립 — release.yml 이 전 레그 성공을 요구
       matrix:
         include:
           - { image: 'fedora:43',    tag: fedora43 }
@@ -56,15 +48,10 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Verify version sync (Cargo.toml / rpm spec / tag)
         id: guard
         shell: bash
-        # dispatch 입력값은 셸 보간 대신 env 간접 전달 (linux-deb.yml 동일 하드닝).
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
           # 컨테이너 uid 불일치로 git 이 워크스페이스를 거부하지 않도록.
@@ -78,11 +65,8 @@ jobs:
             exit 1
           fi
 
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="$INPUT_TAG"
-          fi
+          TAG=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; fi
           if [[ -n "$TAG" ]]; then
             if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "::error::태그 형식이 올바르지 않습니다: '$TAG' (예: v0.4.0)"
@@ -130,78 +114,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # 자산 append 는 이 잡 하나만 한다 (매트릭스 레그의 동시 upsert 경합 차단).
-  # body / name / make_latest 는 의도적으로 미지정 — 릴리스 본문·이름의 단일
-  # 저자는 linux-deb.yml 의 publish-deb 다 (softprops 는 upsert 시 미지정
-  # 필드를 보존한다). 자산 파일명은 %{?dist}(.fc43/.el10)로 deb 와 안 겹친다.
-  publish-rpm:
-    name: Attach RPMs (fan-in)
-    runs-on: ubuntu-24.04
-    needs: build-rpm
-    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != ''
-    timeout-minutes: 15
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout (version read)
-        uses: actions/checkout@v4
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-
-      - name: Read version
-        id: ver
-        shell: bash
-        run: |
-          set -euo pipefail
-          CARGO_VER=$(grep -E '^version *= *"' Cargo.toml | head -1 | sed -E 's/.*"([0-9.]+)".*/\1/')
-          echo "version=$CARGO_VER" >> "$GITHUB_OUTPUT"
-
-      - name: Download all distro artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: unim-rpm-${{ steps.ver.outputs.version }}-*
-          path: rpms
-          merge-multiple: true   # %{?dist} 로 파일명이 갈려 충돌 없음
-
-      - name: Verify fan-in completeness + legacy manifest alias
-        shell: bash
-        run: |
-          set -euo pipefail
-          ls -la rpms/
-          # 레그당 14개 × 3 레그 = 42. 매트릭스 변경 시 이 수도 함께 갱신.
-          count=$(ls rpms/*.rpm | wc -l)
-          if [[ "$count" -ne 42 ]]; then
-            echo "::error::팬인된 .rpm 이 42개가 아닙니다 (실제 $count) — 누락 레그 의심"
-            exit 1
-          fi
-          for t in fedora43 fedora44 el10; do
-            [[ -f "rpms/SHA256SUMS-$t" ]] || { echo "::error::SHA256SUMS-$t 누락"; exit 1; }
-          done
-          # 구버전 install.sh 보호용 별칭 (publish-deb 의 SHA256SUMS 와 동일 정책).
-          cp rpms/SHA256SUMS-fedora43 rpms/SHA256SUMS-rpm
-
-      - name: Attach RPMs to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: |
-            rpms/*.rpm
-            rpms/SHA256SUMS-fedora43
-            rpms/SHA256SUMS-fedora44
-            rpms/SHA256SUMS-el10
-            rpms/SHA256SUMS-rpm
-
-      - name: Verify release asset names match manifests
-        # 릴리스 생성 직후 대조 — 빌드·업로드가 그린이어도 "올라간 이름"이
-        # 매니페스트와 다르면 install.sh 가 404 를 맞는다 (v0.4.2 실측).
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: |
-          tools/ci/verify-release-assets.sh "$RELEASE_TAG" \
-            rpms/SHA256SUMS-fedora43 \
-            rpms/SHA256SUMS-fedora44 \
-            rpms/SHA256SUMS-el10 \
-            rpms/SHA256SUMS-rpm
+          name: unim-symbols-${{ matrix.tag }}
+          path: symbols/unim-symbols-${{ matrix.tag }}.tar.xz
+          if-no-files-found: error
+          retention-days: 30
