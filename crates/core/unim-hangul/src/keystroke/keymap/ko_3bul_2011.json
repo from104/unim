@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 7,
   "language": "korean",
   "name": "ko_3bul_2011",
   "type": "3bul",
@@ -11,7 +11,7 @@
       "ko": "팥알이 세벌식 최종(391)을 다듬은 문장용 공세벌식.",
       "en": "Sebeolsik for prose, refined from Sebeolsik 391 by 팥알 (pat.im)."
     },
-    "version": "1.0",
+    "version": "1.1",
     "source_url": "https://pat.im/855",
     "tags": ["korean", "3bul"]
   },
@@ -63,5 +63,18 @@
       { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
       { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
     ]
+  },
+  "rule_sets": {
+    "strict_double_final": {
+      "active": false,
+      "description": {
+        "ko": "받침 ㄲ·ㅆ 을 그 글쇠로만 넣습니다. 꺼져 있으면 받침 ㄱ·ㅅ 을 두 번 쳐도 ㄲ·ㅆ 이 됩니다.",
+        "en": "Type the finals ㄲ and ㅆ only with their own keys. When off, pressing the final ㄱ or ㅅ twice also makes them."
+      },
+      "remove_combinations": [
+        { "first": "ᆨ", "second": "ᆨ" },
+        { "first": "ᆺ", "second": "ᆺ" }
+      ]
+    }
   }
 }

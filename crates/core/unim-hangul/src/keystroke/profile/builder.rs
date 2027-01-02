@@ -332,6 +332,9 @@ pub fn build_combined_jamo_map(profile: &LayoutProfile) -> Result<CombinedJamoMa
         let rs = profile.rule_sets.get(name).expect("filtered by resolve");
         apply_rule_set(&mut map, name, rs)?;
     }
+    for name in &active {
+        remove_rule_set_pairs(&mut map, name, &profile.rule_sets[name])?;
+    }
 
     Ok(map)
 }
@@ -436,6 +439,23 @@ fn apply_rule_set(map: &mut CombinedJamoMap, name: &str, rs: &RuleSet) -> Result
                 map.insert((JamoEnum::Jong(a), JamoEnum::Jong(b)), JamoEnum::Jong(c));
             }
         }
+    }
+    Ok(())
+}
+
+fn remove_rule_set_pairs(map: &mut CombinedJamoMap, name: &str, rs: &RuleSet) -> Result<(), BuildError> {
+    let rule = Some(name);
+    for t in &rs.remove_combinations {
+        let scope = infer_scope(first_char_of(&t.first, "first", rule)?).ok_or_else(|| BuildError::ScopeInferenceFailed {
+            text: t.first.clone(),
+            rule_set: name.to_string(),
+        })?;
+        let key = match scope {
+            Scope::Cho => (JamoEnum::Cho(parse_cho(&t.first, rule)?), JamoEnum::Cho(parse_cho(&t.second, rule)?)),
+            Scope::Jung => (JamoEnum::Jung(parse_jung(&t.first, rule)?), JamoEnum::Jung(parse_jung(&t.second, rule)?)),
+            Scope::Jong => (JamoEnum::Jong(parse_jong(&t.first, rule)?), JamoEnum::Jong(parse_jong(&t.second, rule)?)),
+        };
+        map.remove(&key);
     }
     Ok(())
 }

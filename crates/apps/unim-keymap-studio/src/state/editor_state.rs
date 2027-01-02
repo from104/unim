@@ -1034,6 +1034,7 @@ mod tests {
     #[test]
     fn fill_galma_reads_both_levels_and_saves_as_v5() {
         let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        p.schema_version = 2;
         p.key_meta = None;
         p.rule_sets.clear();
         for rows in [&mut p.layout.lower, &mut p.layout.upper] {
@@ -1201,6 +1202,7 @@ mod tests {
     fn unpack_lone_double_switch_saves_v4_and_roundtrips() {
         with_temp_config(|_, layouts| {
             let (mut ed, reg) = open_kid(layouts);
+            ed.buf.schema_version = 1;
             assert!(!ed.buf.unpack_lone_double_on_space.unwrap_or(false));
             // 끈 채로 두면 값을 적지 않는다(상속분도 없음).
             ed.set_unpack_lone_double_on_space(false);

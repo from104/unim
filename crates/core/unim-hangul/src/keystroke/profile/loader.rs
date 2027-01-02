@@ -51,7 +51,7 @@ pub enum LoadError {
 }
 
 /// 이 UNIM 이 읽을 수 있는 가장 높은 자판 명세 버전.
-pub const MAX_SCHEMA_VERSION: u8 = 6;
+pub const MAX_SCHEMA_VERSION: u8 = 7;
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -253,6 +253,15 @@ pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
             profile_name: raw.name.clone(),
             field: "key_meta.galma",
             min_version: 5,
+        });
+    }
+    if raw.schema_version.unwrap_or(1) < 7
+        && raw.rule_sets.iter().flat_map(|m| m.values()).any(|rs| !rs.remove_combinations.is_empty())
+    {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "rule_sets.remove_combinations",
+            min_version: 7,
         });
     }
     if raw.is_v3() {

@@ -1,5 +1,5 @@
 {
-  "schema_version": 5,
+  "schema_version": 7,
   "language": "korean",
   "name": "ko_3bul_2015m",
   "type": "3bul",
@@ -10,7 +10,7 @@
       "ko": "메탈리쟈가 3-2015 의 ㅓ·ㅐ 자리를 세벌식 390·최종과 같게 되돌린 갈마들이 공세벌식(k f d = 갛).",
       "en": "Galma three-set layout by 메탈리쟈: 3-2015 with ㅓ and ㅐ back where Sebeolsik 390 and 391 have them (k f d = 갛)."
     },
-    "version": "1.0",
+    "version": "1.1",
     "source_url": "https://pat.im/1374",
     "tags": ["korean", "3bul", "galma"]
   },
@@ -64,6 +64,17 @@
     ]
   },
   "rule_sets": {
+    "strict_double_final": {
+      "active": false,
+      "description": {
+        "ko": "받침 ㄲ·ㅆ 을 그 글쇠로만 넣습니다. 꺼져 있으면 받침 ㄱ·ㅅ 을 두 번 쳐도 ㄲ·ㅆ 이 됩니다.",
+        "en": "Type the finals ㄲ and ㅆ only with their own keys. When off, pressing the final ㄱ or ㅅ twice also makes them."
+      },
+      "remove_combinations": [
+        { "first": "ᆨ", "second": "ᆨ" },
+        { "first": "ᆺ", "second": "ᆺ" }
+      ]
+    },
     "double_final_ext": {
       "active": false,
       "description": {

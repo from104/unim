@@ -1,5 +1,5 @@
 {
-  "schema_version": 5,
+  "schema_version": 7,
   "language": "korean",
   "name": "ko_3bul_2015",
   "type": "3bul",
@@ -10,7 +10,7 @@
       "ko": "소인배가 3-2014 의 홑받침 자리를 다듬은 갈마들이 공세벌식(k f d = 갛). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다.",
       "en": "Galma three-set layout by 소인배, with single finals rearranged from 3-2014 (k f d = 갛). The extra tense-consonant and reversed double-final rules proposed with it are not included."
     },
-    "version": "1.0",
+    "version": "1.1",
     "source_url": "https://pat.im/1374",
     "tags": ["korean", "3bul", "galma"]
   },
@@ -63,6 +63,17 @@
     ]
   },
   "rule_sets": {
+    "strict_double_final": {
+      "active": false,
+      "description": {
+        "ko": "받침 ㄲ·ㅆ 을 그 글쇠로만 넣습니다. 꺼져 있으면 받침 ㄱ·ㅅ 을 두 번 쳐도 ㄲ·ㅆ 이 됩니다.",
+        "en": "Type the finals ㄲ and ㅆ only with their own keys. When off, pressing the final ㄱ or ㅅ twice also makes them."
+      },
+      "remove_combinations": [
+        { "first": "ᆨ", "second": "ᆨ" },
+        { "first": "ᆺ", "second": "ᆺ" }
+      ]
+    },
     "double_final_ext": {
       "active": false,
       "description": {

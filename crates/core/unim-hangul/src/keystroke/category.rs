@@ -125,7 +125,7 @@ mod tests {
 
         let mut json: serde_json::Value =
             serde_json::from_str(crate::keystroke::get_keymap_json("ko_3bul390")).unwrap();
-        json["schema_version"] = 5.into();
+        json["schema_version"] = 7.into();
         json["key_meta"]["f"] = serde_json::json!({ "galma": { "jung": "ㅏ" } });
         let p = parse_profile_str(&json.to_string()).unwrap();
         assert_eq!(layout_category(&p, &reg), LayoutCategory::Galma);

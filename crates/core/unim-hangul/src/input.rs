@@ -300,4 +300,45 @@ mod tests {
         assert!(input.is_empty());
         assert_eq!(input.flush(), "");
     }
+
+    /// 받침 ㄲ·ㅆ 글쇠가 둘 다 있는 세벌식에만 연타를 막는 규칙이 있고, 켜도 그 글쇠로는 칠 수 있다.
+    #[test]
+    fn strict_double_final_exists_exactly_where_both_keys_exist() {
+        let registry = ProfileRegistry::builtin_only();
+        for name in registry.list_names().iter().filter(|n| n.starts_with("ko_3bul")) {
+            let rule = "strict_double_final".to_string();
+            let has_rule = registry.find_raw(name).unwrap().rule_sets.contains_key(&rule);
+            let make = |on: bool| {
+                let active_rule_sets = on.then(|| vec![rule.clone()]);
+                let options = InputOptions { active_rule_sets, ..Default::default() };
+                HangulInput::with_registry(&registry, name, "en_qwerty", &options).unwrap()
+            };
+            let (mut loose, mut strict) = (make(false), make(true));
+            let all: Vec<char> = (' '..='~').collect();
+            let find = |input: &mut HangulInput, prefix: &str, want: &str| {
+                all.iter().find(|k| input.convert(&format!("{prefix}{k}")) == want).copied()
+            };
+            // 홀로 친 받침 ㅇ 도 `ㅇ` 으로 보이므로 뒤에 ㅏ 가 붙는 글쇠를 고른다.
+            let open = all
+                .iter()
+                .filter(|k| loose.convert(&k.to_string()) == "ㅇ")
+                .copied()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .find_map(|cho| find(&mut loose, &cho.to_string(), "아").map(|jung| format!("{cho}{jung}")))
+                .unwrap_or_else(|| panic!("{name}: 아"));
+            let single_keys = ["앆", "았"].map(|w| find(&mut strict, &open, w));
+            assert_eq!(has_rule, single_keys.iter().all(Option::is_some) && name != "ko_3bul_anmatae", "{name} {single_keys:?}");
+            for (single, double) in [("악", "앆"), ("앗", "았")] {
+                let Some(k) = find(&mut loose, &open, single) else { panic!("{name}: {single}") };
+                let twice = format!("{open}{k}{k}");
+                if name != "ko_3bul_anmatae" {
+                    assert_eq!(loose.convert(&twice), double, "{name} {twice}");
+                }
+                if has_rule {
+                    assert_ne!(strict.convert(&twice), double, "{name} {twice}");
+                }
+            }
+        }
+    }
 }

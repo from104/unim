@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 7,
   "language": "korean",
   "name": "ko_3bul_95",
   "type": "3bul",
@@ -10,7 +10,7 @@
       "ko": "김창용이 1995년에 제안한 공세벌식 개선안. 한글은 세벌식 최종(391), 숫자는 390 을 따르고 기호는 영문 자판에 맞췄다.",
       "en": "Sebeolsik revision proposed by Kim Chang-yong in 1995. Hangul follows Sebeolsik 391, digits follow 390, and symbols follow QWERTY."
     },
-    "version": "1.0",
+    "version": "1.1",
     "source_url": "https://pat.im/1369",
     "tags": ["korean", "3bul"]
   },
@@ -60,5 +60,18 @@
       { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
       { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
     ]
+  },
+  "rule_sets": {
+    "strict_double_final": {
+      "active": false,
+      "description": {
+        "ko": "받침 ㄲ·ㅆ 을 그 글쇠로만 넣습니다. 꺼져 있으면 받침 ㄱ·ㅅ 을 두 번 쳐도 ㄲ·ㅆ 이 됩니다.",
+        "en": "Type the finals ㄲ and ㅆ only with their own keys. When off, pressing the final ㄱ or ㅅ twice also makes them."
+      },
+      "remove_combinations": [
+        { "first": "ᆨ", "second": "ᆨ" },
+        { "first": "ᆺ", "second": "ᆺ" }
+      ]
+    }
   }
 }

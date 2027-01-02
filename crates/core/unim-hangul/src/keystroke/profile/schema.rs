@@ -289,6 +289,14 @@ pub struct CombinationsBlock {
 /// `(first, second) → result` 조합 엔트리 (해석 전 문자열).
 ///
 /// 자모 enum으로의 변환은 Phase 2 `builder`에서. 여기서는 순수 문자열.
+/// 결과 없는 조합 `앞 + 뒤` — 조합을 빼는 규칙에 쓴다.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RawPair {
+    pub first: String,
+    pub second: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RawTriple {
@@ -323,6 +331,9 @@ pub struct RuleSet {
     /// 세트에 속하는 pair combinations. scope는 first 자모 코드포인트로 자동 판별.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combinations: Vec<RawTriple>,
+    /// `schema_version` 7 — 세트를 켜면 빠지는 조합. 켜진 세트의 `combinations` 를 모두 더한 뒤에 뺀다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_combinations: Vec<RawPair>,
     /// 초안 시기 `reinterpret` 필드. v1 최종 스키마에서는 `combinations`로 통합되었으나
     /// 기존 드래프트 JSON 호환을 위해 필드를 남겨 둠. 로더가 `combinations`로 흡수.
     /// 직렬화 시에는 제외(deprecated; 새 파일은 `combinations`로만 저장).

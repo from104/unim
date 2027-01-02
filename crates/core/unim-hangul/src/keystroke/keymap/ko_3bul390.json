@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 7,
   "language": "korean",
   "name": "3bul390",
   "type": "3bul",
@@ -7,7 +7,7 @@
     "display_name": "세벌식 390",
     "author": "공병우 (1990)",
     "description": "공병우 박사가 1990년 발표한 세벌식 자판. 초성·중성·종성을 따로 두어 손가락 부담이 적고 빠른 입력이 가능.",
-    "version": "1.2",
+    "version": "1.3",
     "tags": ["korean", "3bul", "standard"]
   },
   "layout": {
@@ -58,6 +58,17 @@
     ]
   },
   "rule_sets": {
+    "strict_double_final": {
+      "active": false,
+      "description": {
+        "ko": "받침 ㄲ·ㅆ 을 그 글쇠로만 넣습니다. 꺼져 있으면 받침 ㄱ·ㅅ 을 두 번 쳐도 ㄲ·ㅆ 이 됩니다.",
+        "en": "Type the finals ㄲ and ㅆ only with their own keys. When off, pressing the final ㄱ or ㅅ twice also makes them."
+      },
+      "remove_combinations": [
+        { "first": "ᆨ", "second": "ᆨ" },
+        { "first": "ᆺ", "second": "ᆺ" }
+      ]
+    },
     "sun_arae_batchim": {
       "active": false,
       "description": "받침을 8개(ㄱㄴㄹㅁㅂㅅㅇㅎ)만 쓰는 단순화된 자판을 함께 쓸 때 켭니다. ㄴ+ㄴ→ㄷ, ㄱ+ㅎ→ㅋ처럼 두 키 조합으로 겹받침과 거센소리 받침을 만듭니다. 기본 390에는 받침이 직접 배치되어 있어 꺼져 있습니다.",

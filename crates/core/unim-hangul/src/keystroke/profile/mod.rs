@@ -40,5 +40,5 @@ pub use localized::LocalizedText;
 pub use registry::{user_dir_fingerprint, user_dir_fingerprint_in, ProfileRegistry, ScanReport};
 pub use schema::{
     CombinationsBlock, ContextAlt, ContextCondition, GalmaAlt, KeyLayout, KeyMeta, LayoutMetadata,
-    LayoutProfile, LayoutRows, MoachigiSpec, RawTriple, ReinterpretTriple, RuleSet,
+    LayoutProfile, LayoutRows, MoachigiSpec, RawPair, RawTriple, ReinterpretTriple, RuleSet,
 };

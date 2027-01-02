@@ -408,7 +408,7 @@ mod tests {
     /// T1-D: 4축 정합성 — `BUILTIN_NAMES` 전수에 대해
     /// (a) `get_keymap_json(name) != KO_2BULSTD` (영문/한글 모두 fallback 미발생)
     /// (b) `profile::get_builtin_json(name).is_some()`
-    /// (c) 프로필 JSON parse 가능 + `schema_version` 1..=4
+    /// (c) 프로필 JSON parse 가능 + `schema_version` 1..=MAX
     /// (d) `combinations` 필드가 있는 경우 비어있지 않은 구조 (한글 빌트인 4종)
     ///     영문 빌트인 5종은 `combinations` 없음을 허용.
     ///
@@ -472,7 +472,7 @@ mod tests {
                 .unwrap_or_else(|e| panic!("builtin '{name}' profile parse failed: {e}"));
             assert!(
                 (1..=profile::MAX_SCHEMA_VERSION).contains(&profile.schema_version),
-                "{name}: profile must declare schema_version 1..=4 (was {}, v0 schema is rejected)",
+                "{name}: profile must declare a supported schema_version (was {}, v0 schema is rejected)",
                 profile.schema_version
             );
 

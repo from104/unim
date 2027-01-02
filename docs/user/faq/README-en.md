@@ -286,6 +286,8 @@ Three-set layouts made by [팥알](https://pat.im). One key types a vowel after 
 
 Turn on the double-final option (`double_final_ext`) under Layout Options in the settings app to type a double final in one stroke with Shift after a vowel (`m` `f` `E` = `핥` on 3-P3). The symbol extension and old Hangul of the original layouts are not supported.
 
+In Sebeolsik layouts, pressing the final ㄱ or ㅅ twice also makes ㄲ or ㅆ. Turn on the strict double-final option (`strict_double_final`) under Layout Options to type them only with their own keys. It appears only in layouts that have both keys (390, Final, 3-P3 and others) and is off by default.
+
 #### Other Sebeolsik layouts
 
 Three-set layouts made by various people. They were checked against the charts below, and each layout file names its author and source.
