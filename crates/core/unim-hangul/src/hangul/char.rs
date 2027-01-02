@@ -5,7 +5,7 @@
  * 유니코드 5.2 기준의 한글 음절 규칙을 따릅니다.
  */
 use crate::hangul::jamo::{Cho, Jung, Jong, get_cho_by_sequence, get_jung_by_sequence, get_jong_by_sequence, Jamo, JamoEnum};
-use unim_env::unim_log;
+use crate::unim_log;
 
 /**
  * 한글 처리 관련 오류를 나타내는 열거형입니다.

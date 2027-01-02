@@ -9,7 +9,7 @@ use crate::hangul::jamo::{Cho, Jong, Jung, JamoEnum};
 use crate::hangul::keypad::KeypadComposer;
 use crate::keystroke::profile::keypad_english::LatinTap;
 use crate::hangul::chord_compose::{ChordEntry, ChordEntryKind, compose_chord};
-use unim_env::unim_log;
+use crate::unim_log;
 
 mod galma;
 mod pad;

@@ -270,8 +270,15 @@ pub struct ScanReport {
     pub errors: Vec<(PathBuf, String)>,
 }
 
+#[cfg(feature = "unim")]
 fn default_user_dir() -> Option<PathBuf> {
     unim_env::paths::config_dir().map(|p| p.join("unim").join("layouts"))
+}
+
+/// 단독으로 쓸 때는 사용자 폴더를 스스로 뒤지지 않는다. 필요하면 [`ProfileRegistry::with_user_dir`] 로 준다.
+#[cfg(not(feature = "unim"))]
+const fn default_user_dir() -> Option<PathBuf> {
+    None
 }
 
 fn dir_mtime(dir: &Path) -> Option<SystemTime> {

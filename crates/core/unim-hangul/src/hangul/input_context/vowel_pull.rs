@@ -27,7 +27,7 @@ use super::{ComposerType, HangulInputContext};
 use crate::hangul::composer::{HangulComposer, JamoMeta, JamoOrigin};
 use crate::hangul::composer_with_2bul::HangulComposer2Bul;
 use crate::hangul::jamo::{Cho, JamoEnum, Jung};
-use unim_env::unim_log;
+use crate::unim_log;
 
 /// 한 run 에서 기억하는 키 수 상한. 넘으면 run 을 버린다(그 낱말에서는 끌어오기 없음).
 const RUN_KEYS_MAX: usize = 48;

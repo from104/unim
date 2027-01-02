@@ -3,16 +3,22 @@ name = "unim-hangul"
 version.workspace = true
 rust-version.workspace = true
 edition = "2024"
-description = "UNIM: 한글 조합, 자판, 글쇠 해석"
+description = "한글 입력 라이브러리: 조합기, 자판, 글쇠 해석"
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "README.md"
 publish = false
+
+[features]
+# UNIM 안에서만 켠다: 개발 로그를 남기고 `~/.config/unim/layouts` 의 사용자 자판을 읽는다.
+# 끄면 다른 UNIM 크레이트에 기대지 않고, 파일도 환경 변수도 읽지 않는다.
+unim = ["dep:unim-env"]
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-unim-env.workspace = true
+unim-env = { workspace = true, optional = true }
 
 [lints]
 workspace = true
